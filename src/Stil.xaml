@@ -36,6 +36,20 @@
     </ControlTemplate></Setter.Value></Setter>
   </Style>
 
+  <Style x:Key="Gruppe" TargetType="ToggleButton">
+    <Setter Property="Foreground" Value="{DynamicResource Text}"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{StaticResource Fokus}"/>
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ToggleButton">
+      <Border Background="Transparent" Padding="0,3"><DockPanel>
+        <Path x:Name="p" Data="M4 2 L9 7 L4 12" Width="14" Height="14" Margin="0,0,8,0" Stroke="{DynamicResource Leise}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5"/>
+        <ContentPresenter VerticalAlignment="Center"/>
+      </DockPanel></Border>
+      <ControlTemplate.Triggers>
+        <Trigger Property="IsChecked" Value="True"><Setter TargetName="p" Property="RenderTransform"><Setter.Value><RotateTransform Angle="90"/></Setter.Value></Setter></Trigger>
+        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="p" Property="Stroke" Value="{DynamicResource Ak}"/></Trigger>
+      </ControlTemplate.Triggers>
+    </ControlTemplate></Setter.Value></Setter>
+  </Style>
+
   <Style TargetType="TextBox">
     <Setter Property="Background" Value="{DynamicResource Fl}"/><Setter Property="Foreground" Value="{DynamicResource Text}"/><Setter Property="CaretBrush" Value="{DynamicResource Text}"/>
     <Setter Property="SelectionBrush" Value="{DynamicResource Ak}"/>

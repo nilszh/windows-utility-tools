@@ -34,9 +34,12 @@ namespace WindowsUtilityTools
         static void Listen()
         {
             var pr = Json.Lade<Dictionary<string, string[][]>>("programme.json"); var alle = pr.Values.SelectMany(x => x).ToList();
-            Ist(string.Join("|", pr.Keys) == "Browser|Kommunikation & Medien|Launcher|Werkzeuge|Entwicklung|Runtimes & Treiber", "Kategorien");
+            Ist(string.Join("|", pr.Keys) == "Browser|Kommunikation|Launcher|Medien|Werkzeuge|Entwicklung|Runtimes & Treiber", "Kategorien");
             Ist(alle.Select(p => p[0]).Distinct().Count() == alle.Count, "Programm-Kennungen eindeutig");
             foreach (var p in alle) Ist(p.Length >= 3 && (p[0].StartsWith("https://") || GitHub.Ist(p[0]) || Winget.Gueltig(p[0])), "Programm " + p[0]);
+            var ic = Json.Lade<Dictionary<string, string>>("icons.json"); Ist(alle.All(p => ic.ContainsKey(p[0])) && ic.Count == alle.Count, "Icon-Quelle für jedes Programm");
+            Ist(ic.Values.SelectMany(Symbole.Adressen).All(a => { Uri u; return Uri.TryCreate(a, UriKind.Absolute, out u) && u.Scheme == "https"; }), "Icon-Adressen");
+            Ist(Symbole.Dekodiere(new byte[] { 1, 2, 3 }) == null && Symbole.Dekodiere(new byte[0]) == null, "kaputtes Icon wird übergangen");
             var tw = Json.Lade<Dictionary<string, Tweak[]>>("tweaks.json"); var t = tw.Values.SelectMany(x => x).ToList();
             Ist(tw.ContainsKey("Windows Update"), "Windows-Update-Modi"); Ist(t.Select(x => x.id).Distinct().Count() == t.Count, "Tweak-Kennungen eindeutig");
             foreach (var x in t)
@@ -136,7 +139,7 @@ namespace WindowsUtilityTools
         static void Bilder(string ordner, string stil)
         {
             Directory.CreateDirectory(ordner); new Application(); System.Threading.SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
-            var f = new Fenster { Left = -6000, Top = 0, WindowStartupLocation = WindowStartupLocation.Manual, ShowInTaskbar = false, ShowActivated = false }; f.Show();
+            var f = new Fenster { merkeGruppen = false, Left = -6000, Top = 0, WindowStartupLocation = WindowStartupLocation.Manual, ShowInTaskbar = false, ShowActivated = false }; f.Show();
             var ende = DateTime.Now.AddSeconds(90); do Pumpe(300); while (!f.Bereit && DateTime.Now < ende);
             Ist(f.Bereit, "Daten geladen");
             foreach (var s in Fenster.Stile.Keys.Where(x => x == stil)) foreach (var h in s == "technik" ? new[] { "dark" } : new[] { "light", "dark" })
@@ -156,7 +159,7 @@ namespace WindowsUtilityTools
         {
             var b = Alle<System.Windows.Controls.Primitives.ButtonBase>(f).FirstOrDefault(x => (System.Windows.Automation.AutomationProperties.GetName(x) == name || x.Content as string == name) && x.IsVisible && x.IsEnabled);
             Ist(b != null, "Knopf " + name); if (b == null) return;
-            var c = b as System.Windows.Controls.CheckBox; if (c != null) c.IsChecked = c.IsChecked != true;
+            var c = b as System.Windows.Controls.Primitives.ToggleButton; if (c != null && !(c is System.Windows.Controls.RadioButton)) c.IsChecked = c.IsChecked != true;
             b.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Pumpe(200);
         }
         static bool Steht(Fenster f, string text) { return Alle<System.Windows.Controls.TextBlock>(f).Any(x => x.IsVisible && x.Text.Contains(text)); }
@@ -164,6 +167,11 @@ namespace WindowsUtilityTools
         // Klickt durch die Oberfläche. Bestätigt nie „Jetzt anwenden“, ausgeführt werden nur harmlose Probe-Posten.
         static void Ablauf(Fenster f, string ordner)
         {
+            f.Oeffne("Programme"); Pumpe(200); f.AllesAuf(); Knips(f, System.IO.Path.Combine(ordner, "ablauf-auf.png"));
+            Console.WriteLine("ohne Icon: " + string.Join(", ", f.OhneIcon()));
+            Klick(f, "Browser"); Ist(!Steht(f, "LibreWolf") && Steht(f, "Discord"), "Browser eingeklappt"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-zu.png")); Klick(f, "Browser"); Ist(Steht(f, "LibreWolf"), "Browser ausgeklappt");
+            Klick(f, "Alle einklappen"); Ist(!Steht(f, "Discord") && !Steht(f, "Blender"), "alle eingeklappt"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-allezu.png")); Klick(f, "Alle ausklappen"); Ist(Steht(f, "Discord"), "alle ausgeklappt");
+            var gross = f.Height; f.Height = 3400; Pumpe(400); Knips(f, System.IO.Path.Combine(ordner, "ablauf-lang.png")); f.Oeffne("Windows-Apps"); Pumpe(300); Knips(f, System.IO.Path.Combine(ordner, "ablauf-apps.png")); f.Height = gross;
             f.Oeffne("Tweaks"); Pumpe(200); Klick(f, "Aktivitätsverlauf ausschalten"); Klick(f, "Standort sperren"); Ist(Steht(f, "2 Änderungen vorgemerkt"), "zwei vorgemerkt");
             f.Oeffne("Programme"); Pumpe(200); if (!Symbole.Installiert("TailRemote")) { Klick(f, "TailRemote"); Ist(Steht(f, "3 Änderungen vorgemerkt") || Steht(f, "4 Änderungen vorgemerkt"), "TailRemote bringt Tailscale mit"); } Knips(f, System.IO.Path.Combine(ordner, "ablauf-tailremote.png"));
             Klick(f, "Anwenden"); Ist(Steht(f, "Das wird geändert") && Steht(f, "EnableActivityFeed"), "Vorschau"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-vorschau.png")); Klick(f, "Abbrechen");

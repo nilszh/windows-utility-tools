@@ -63,6 +63,8 @@ namespace WindowsUtilityTools
         }
         public IEnumerable<string> SeitenNamen { get { return Seiten.Keys; } }
         public void Oeffne(string s) { Gehe(s); }
+        internal void AllesAuf() { zugeklappt.Clear(); Zeichne(); }
+        internal IEnumerable<string> OhneIcon() { return programme.Values.SelectMany(x => x).Where(p => !bilder.ContainsKey("p:" + p[0])).Select(p => p[1]).Concat(apps.Where(a => vorhandeneApps != null && vorhandeneApps.Contains(a[0]) && !bilder.ContainsKey("a:" + a[0])).Select(a => a[1])); }
         internal void OhneLadefehler() { ladefehler.Clear(); }
 
         // ---------- Daten ----------
@@ -71,6 +73,8 @@ namespace WindowsUtilityTools
         readonly Dictionary<string, Werkzeug[]> werkzeuge = Json.Lade<Dictionary<string, Werkzeug[]>>("werkzeuge.json");
         readonly string[][] apps = Json.Lade<string[][]>("windows-apps.json");
         readonly Dictionary<string, string[]> profile = Json.Lade<Dictionary<string, string[]>>("profile.json");
+        readonly Dictionary<string, string> iconQuellen = Json.Lade<Dictionary<string, string>>("icons.json");
+        readonly HashSet<string> zugeklappt = new HashSet<string>((Registrierung.Lies(Einstellungen, "Eingeklappt") as string ?? "").Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries));
         readonly HashSet<string> offen = new HashSet<string>();
         HashSet<string> installiert, vorhandeneApps;
         List<ProgrammUpdate> updates;
@@ -81,6 +85,7 @@ namespace WindowsUtilityTools
         internal GitHub.Release neueVersion; string updateStand; bool updateGesucht;
         bool muellFertig;
         readonly Dictionary<string, string> ladefehler = new Dictionary<string, string>();
+        readonly Dictionary<ImageSource, double> helligkeit = new Dictionary<ImageSource, double>();
         readonly Dictionary<string, ImageSource> bilder = new Dictionary<string, ImageSource>();
         int runde;
         public bool Bereit { get { return ladezahl == 0; } }
@@ -93,7 +98,8 @@ namespace WindowsUtilityTools
             muell = Aufraeumen.Liste(); muellFertig = false; installiert = null; updates = null; punkte = null; vorhandeneApps = null;
             Zeichne();
             Lade("Programme", () => { var i = Winget.Installiert(); foreach (var p in AlleProgramme) if (GitHub.Ist(p[0]) && Symbole.Installiert(p[1])) i.Add(p[0]); return i; }, x => installiert = x, "Übersicht");
-            Lade("Programm-Updates", Winget.Updates, x => updates = x, "Übersicht");
+            Lade("Programm-Updates", () => { var l = Winget.Updates(); return Tuple.Create(l, l.ToDictionary(u => u, u => Symbole.Lade(Symbole.PfadFuer(u.Name.TrimEnd('…', ' '))))); },
+                x => { updates = x.Item1; ImageSource b; foreach (var u in x.Item2) if (u.Value != null && !(bilder.TryGetValue("p:" + u.Key.Id, out b) && b != null)) bilder["p:" + u.Key.Id] = u.Value; }, "Übersicht");
             Lade("Windows-Apps", () => WindowsApps.Vorhanden(Admin()), x => vorhandeneApps = x, "Programme");
             Lade("Aufräumen", () => { foreach (var m in muell) m.Groesse = m.Messe(); return true; }, x => muellFertig = true, "Übersicht");
             Lade("Wiederherstellung", Wiederherstellung.Liste, x => punkte = x);
@@ -104,8 +110,15 @@ namespace WindowsUtilityTools
                 var d = new Dictionary<string, ImageSource>();
                 foreach (var p in programme.Values.SelectMany(x => x)) d["p:" + p[0]] = Symbole.Lade(Symbole.PfadFuer(p[1]));
                 foreach (var a in autostart) d["s:" + a.Schluessel] = Symbole.Lade(Environment.ExpandEnvironmentVariables(a.Exe));
+                foreach (var a in apps) d["a:" + a[0]] = Symbole.App(a[0]);
                 return d;
-            }, x => { foreach (var k in x) bilder[k.Key] = k.Value; }, "Programme", "Autostart");
+            }, x => { foreach (var k in x) if (k.Value != null) bilder[k.Key] = k.Value; LadeNetzIcons(); }, "Programme", "Autostart", "Windows-Apps");
+        }
+        // Was auf diesem PC kein Icon hat, bekommt eins aus dem Internet.
+        void LadeNetzIcons()
+        {
+            var fehlt = iconQuellen.Where(x => !bilder.ContainsKey("p:" + x.Key)).ToList(); if (fehlt.Count == 0) return;
+            Lade("Icons aus dem Internet", () => Symbole.Netz(fehlt.Select(x => x.Value)), d => { ImageSource b; foreach (var x in fehlt) if (d.TryGetValue(x.Value, out b)) bilder["p:" + x.Key] = b; }, "Programme", "Programm-Updates");
         }
         static bool Admin() { using (var i = System.Security.Principal.WindowsIdentity.GetCurrent()) return new System.Security.Principal.WindowsPrincipal(i).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator); }
 
@@ -129,7 +142,7 @@ namespace WindowsUtilityTools
         Posten PostenProgramm(string[] p)
         {
             var weg = IstInstalliert(p); var id = p[0];
-            return new Posten { K = "p:" + id, Name = p[1], Art = weg ? "Programm deinstallieren" : "Programm installieren", VerlaufArt = weg ? "Programm deinstalliert" : "Programm installiert", Tun = z => { if (weg) { if (p.Length > 3) WindowsApps.Entferne(p[3]); else Winget.Entferne(id, z); } else if (GitHub.Ist(id)) GitHub.Installiere(id, z); else Winget.Installiere(id, z); }, Details = !GitHub.Ist(id) ? (Func<string>)null : () => "Installer von github.com/" + GitHub.Projekt(id) + "\nWird mit der Prüfsumme von GitHub verglichen und öffnet ein eigenes Fenster." };
+            return new Posten { K = "p:" + id, Name = p[1], Art = weg ? "Programm deinstallieren" : "Programm installieren", VerlaufArt = weg ? "Programm deinstalliert" : "Programm installiert", Tun = z => { if (weg) { if (p.Length > 3 && p[3] != null) WindowsApps.Entferne(p[3]); else Winget.Entferne(id, z); } else if (GitHub.Ist(id)) GitHub.Installiere(id, z); else Winget.Installiere(id, z); }, Details = !GitHub.Ist(id) ? (Func<string>)null : () => "Installer von github.com/" + GitHub.Projekt(id) + "\nWird mit der Prüfsumme von GitHub verglichen und öffnet ein eigenes Fenster." };
         }
         // Manche Programme brauchen ein zweites. Das kommt zuerst in den Auftrag.
         void MerkeProgramm(string[] p)
@@ -168,6 +181,10 @@ namespace WindowsUtilityTools
             var t = Text(s, "Text", true); AutomationProperties.SetHeadingLevel(t, AutomationHeadingLevel.Level2);
             var d = new DockPanel(); if (rechts != null) { DockPanel.SetDock(rechts, Dock.Right); d.Children.Add(rechts); }
             d.Children.Add(t);
+            return Rahmen(d);
+        }
+        Border Rahmen(UIElement d)
+        {
             var b = new Border { Child = d, Margin = new Thickness(0, Kompakt ? 14 : 22, 0, Kompakt ? 3 : 8) };
             if (stil != "technik") return b;
             b.Margin = new Thickness(0, 22, 0, 0); b.Padding = new Thickness(12, 7, 12, 7); b.BorderThickness = new Thickness(3, 0, 0, 0);
@@ -175,13 +192,50 @@ namespace WindowsUtilityTools
             return b;
         }
 
+        // Überschrift zum Auf- und Zuklappen. Beim Suchen ist immer alles offen.
+        void Gruppe(StackPanel p, string name, int anzahl, UIElement rechts, Action<StackPanel> fuelleSie)
+        {
+            var k = seite + "/" + name; var auf = suche != "" || !zugeklappt.Contains(k);
+            var t = Text(name, "Text", true); AutomationProperties.SetHeadingLevel(t, AutomationHeadingLevel.Level2);
+            var z = Text(anzahl.ToString(), "Leise", false, "FsKlein"); z.Margin = new Thickness(8, 0, 0, 0); z.VerticalAlignment = VerticalAlignment.Center;
+            var s = new StackPanel { Orientation = Orientation.Horizontal }; s.Children.Add(t); s.Children.Add(z);
+            var b = new System.Windows.Controls.Primitives.ToggleButton { Style = (Style)FindResource("Gruppe"), Content = s, IsChecked = auf, IsEnabled = suche == "" }; AutomationProperties.SetName(b, name);
+            var d = new DockPanel(); if (rechts != null && auf) { DockPanel.SetDock(rechts, Dock.Right); d.Children.Add(rechts); }
+            d.Children.Add(b); p.Children.Add(Rahmen(d));
+            var i = new StackPanel(); p.Children.Add(i); if (auf) fuelleSie(i);
+            b.Click += (o, e) =>
+            {
+                if (b.IsChecked == true) { zugeklappt.Remove(k); i.Children.Clear(); fuelleSie(i); } else { zugeklappt.Add(k); i.Children.Clear(); }
+                if (rechts != null) { if (!d.Children.Contains(rechts)) { DockPanel.SetDock(rechts, Dock.Right); d.Children.Insert(0, rechts); } rechts.Visibility = b.IsChecked == true ? Visibility.Visible : Visibility.Collapsed; }
+                MerkeGruppen();
+            };
+        }
+        void MerkeGruppen() { if (merkeGruppen) Registrierung.Schreib(Einstellungen, "Eingeklappt", string.Join("|", zugeklappt), RegistryValueKind.String); }
+        internal bool merkeGruppen = true;
+        // Ein Knopf für alle Gruppen der Seite.
+        Button AlleKlappen(IEnumerable<string> namen)
+        {
+            var l = namen.Select(n => seite + "/" + n).ToList(); Button b = null;
+            b = Knopf("", () => { if (l.All(zugeklappt.Contains)) zugeklappt.ExceptWith(l); else zugeklappt.UnionWith(l); MerkeGruppen(); FuelleErgebnisse(); });
+            Action text = () => b.Content = l.All(zugeklappt.Contains) ? "Alle ausklappen" : "Alle einklappen"; text();
+            ergebnisseNeu = () => { text(); b.IsEnabled = suche == ""; };
+            return b;
+        }
+        Action ergebnisseNeu;
+
         FrameworkElement Symbol(string k, string name)
         {
             var g = Kompakt ? 20.0 : 32.0; ImageSource b;
             if (bilder.TryGetValue(k, out b) && b != null)
             {
                 var i = new Image { Source = b, Width = g, Height = g, Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
-                RenderOptions.SetBitmapScalingMode(i, BitmapScalingMode.HighQuality); return i;
+                RenderOptions.SetBitmapScalingMode(i, BitmapScalingMode.HighQuality);
+                // Schwarze Icons auf dunklem und weiße auf hellem Grund bekommen eine Fläche dahinter.
+                double l; if (!helligkeit.TryGetValue(b, out l)) helligkeit[b] = l = Symbole.Helligkeit((System.Windows.Media.Imaging.BitmapSource)b);
+                if (l < 0 || (Dunkel ? l > 55 : l < 225)) return i;
+                i.Margin = new Thickness(0); i.Width = i.Height = g * .78;
+                var u = new Border { Child = i, Width = g, Height = g, Margin = new Thickness(0, 0, 12, 0), Background = Dunkel ? Brushes.White : new SolidColorBrush(C("#2b3038")), VerticalAlignment = VerticalAlignment.Center };
+                u.SetResourceReference(Border.CornerRadiusProperty, "R"); return u;
             }
             int h = 7; foreach (var c in name) h = unchecked(h * 31 + c); h = ((h % 360) + 360) % 360;
             var t = new TextBlock { Text = name.Substring(0, 1).ToUpper(), Foreground = Brushes.White, FontWeight = FontWeights.SemiBold, FontSize = g * .47, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
@@ -257,7 +311,7 @@ namespace WindowsUtilityTools
         StackPanel ergebnisse; Action fuelle;
         void Suche(Action<StackPanel> f, params Button[] knoepfe)
         {
-            var d = new DockPanel();
+            var d = new DockPanel(); if (!knoepfe.Any(b => (b.Content as string ?? "").StartsWith("Alle "))) ergebnisseNeu = null;
             foreach (var b in knoepfe.Reverse()) { DockPanel.SetDock(b, Dock.Right); d.Children.Add(b); }
             var t = new TextBox { Text = suche }; AutomationProperties.SetName(t, "Suchen");
             var h = Text("Suchen", "Leise"); h.IsHitTestVisible = false; h.Margin = new Thickness(16, 0, 0, 0); h.Visibility = suche == "" ? Visibility.Visible : Visibility.Hidden;
@@ -268,7 +322,7 @@ namespace WindowsUtilityTools
         }
         void FuelleErgebnisse()
         {
-            ergebnisse.Children.Clear(); fuelle();
+            ergebnisse.Children.Clear(); fuelle(); if (ergebnisseNeu != null) ergebnisseNeu();
             if (ergebnisse.Children.Count == 0) ergebnisse.Children.Add(Leer(suche == "" ? "Hier ist nichts vorhanden." : "Nichts gefunden für „" + suche + "“."));
         }
         bool Passt(params string[] t) { return string.Join(" ", t).IndexOf(suche.Trim(), StringComparison.CurrentCultureIgnoreCase) >= 0; }
@@ -329,20 +383,19 @@ namespace WindowsUtilityTools
                     var l = g.Value.Where(x => Passt(x[1], x[2])).ToList(); if (l.Count == 0) continue;
                     Button alle = null; var vc = l.Where(x => x[0].StartsWith("Microsoft.VCRedist") && !IstInstalliert(x)).ToList();
                     if (vc.Count > 1) alle = Knopf("Alle Visual-C++-Runtimes vormerken", () => { foreach (var x in vc) Merke(PostenProgramm(x)); FuelleErgebnisse(); });
-                    p.Children.Add(Titel(g.Key, alle));
-                    p.Children.Add(Gitter(l.Select(x =>
+                    Gruppe(p, g.Key, l.Count, alle, i => i.Children.Add(Gitter(l.Select(x =>
                     {
                         var k = "p:" + x[0];
                         if (IstSeite(x)) { var b = Knopf("Website", () => Ausfuehrer.Oeffne(x[0])); AutomationProperties.SetName(b, x[1] + ": Website öffnen"); return Karte(Zeile(Symbol(k, x[1]), x[1], x[2], 0, false, b)); }
                         UIElement da = null; if (IstInstalliert(x)) { var t = Text("Installiert", "Ak", true, "FsKlein"); t.Margin = new Thickness(8, 0, 0, 0); da = t; }
                         var c = Haken(k, x[1], Zeile(Symbol(k, x[1]), x[1], x[2], 0, false, da), () => PostenProgramm(x), () => { if (x.Length > 4 && Vorgemerkt(k)) { Entmerke(k); MerkeProgramm(x); FuelleErgebnisse(); } });
                         c.IsEnabled = installiert != null && !(GitHub.Ist(x[0]) && IstInstalliert(x)); return (UIElement)c;
-                    })));
+                    }))));
                 }
-            }, ProfilKnoepfe());
+            }, ProfilKnoepfe(programme.Keys));
         }
 
-        Button[] ProfilKnoepfe() { return new[] { Knopf("Profil laden", () => { var x = ProfilLaden(); }), Knopf("Importieren", Importieren), Knopf("Exportieren", Exportieren) }; }
+        Button[] ProfilKnoepfe(IEnumerable<string> gruppen) { return new[] { AlleKlappen(gruppen), Knopf("Profil laden", () => { var x = ProfilLaden(); }), Knopf("Importieren", Importieren), Knopf("Exportieren", Exportieren) }; }
 
         async Task ProfilLaden()
         {
@@ -444,16 +497,15 @@ namespace WindowsUtilityTools
                 foreach (var g in tweaks.Where(x => x.Key != "Windows Update"))
                 {
                     var l = g.Value.Where(t => Passt(t.name, t.text)).ToList(); if (l.Count == 0) continue;
-                    p.Children.Add(Titel(g.Key));
-                    foreach (var x in l)
+                    Gruppe(p, g.Key, l.Count, null, i => { foreach (var x in l)
                     {
                         var t = x; var an = TweakKern.Aktiv(t); var platz = new Border();
                         Action zeig = () => platz.Child = offen.Contains(t.id) ? Kasten(TweakKern.Vorschau(t, !an)) : null;
                         var b = Knopf("Details", () => { if (!offen.Remove(t.id)) offen.Add(t.id); zeig(); }, "Link"); AutomationProperties.SetName(b, "Details zu " + t.name);
-                        p.Children.Add(Schaltzeile("t:" + t.id, an, null, t.name, t.text, t.risiko, () => PostenTweak(t), b)); p.Children.Add(platz); zeig();
-                    }
+                        i.Children.Add(Schaltzeile("t:" + t.id, an, null, t.name, t.text, t.risiko, () => PostenTweak(t), b)); i.Children.Add(platz); zeig();
+                    } });
                 }
-            }, ProfilKnoepfe());
+            }, ProfilKnoepfe(tweaks.Keys.Where(x => x != "Windows Update")));
         }
 
         Tweak[] UpdateTweaks { get { return tweaks["Windows Update"]; } }
@@ -490,10 +542,9 @@ namespace WindowsUtilityTools
                 foreach (var g in werkzeuge)
                 {
                     var l = g.Value.Where(w => Passt(w.name, w.text)).ToList(); if (l.Count == 0) continue;
-                    p.Children.Add(Titel(g.Key));
-                    foreach (var x in l) { var w = x; var b = Knopf(w.knopf, () => { var y = Starte(w); }); AutomationProperties.SetName(b, w.name + ": " + w.knopf); p.Children.Add(Karte(Zeile(null, w.name, w.text, w.risiko, false, b))); }
+                    Gruppe(p, g.Key, l.Count, null, i => { foreach (var x in l) { var w = x; var b = Knopf(w.knopf, () => { var y = Starte(w); }); AutomationProperties.SetName(b, w.name + ": " + w.knopf); i.Children.Add(Karte(Zeile(null, w.name, w.text, w.risiko, false, b))); } });
                 }
-            });
+            }, AlleKlappen(werkzeuge.Keys));
         }
         async Task Starte(Werkzeug w)
         {

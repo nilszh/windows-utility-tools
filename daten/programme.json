@@ -7,27 +7,14 @@
   ["Opera.OperaGX","Opera GX","Browser für Spieler"],
   ["LibreWolf.LibreWolf","LibreWolf","Firefox-Ableger mit strengem Datenschutz"]
 ],
-"Kommunikation & Medien":[
+"Kommunikation":[
   ["Discord.Discord","Discord","Sprach- und Textchat"],
   ["OpenWhisperSystems.Signal","Signal","Verschlüsselter Messenger"],
   ["Mozilla.Thunderbird","Thunderbird","E-Mail und Kalender"],
   ["Telegram.TelegramDesktop","Telegram","Messenger mit Cloud-Speicher"],
   ["TeamSpeakSystems.TeamSpeakClient","TeamSpeak 3","Sprachchat über eigene Server"],
   ["Zoom.Zoom","Zoom","Videokonferenzen"],
-  ["Element.Element","Element","Chat über das Matrix-Netzwerk"],
-  ["VideoLAN.VLC","VLC","Spielt fast jedes Video ab"],
-  ["OBSProject.OBSStudio","OBS Studio","Aufnehmen und streamen"],
-  ["Spotify.Spotify","Spotify","Musik streamen"],
-  ["GIMP.GIMP.3","GIMP","Bildbearbeitung"],
-  ["KDE.Krita","Krita","Malen und zeichnen"],
-  ["Inkscape.Inkscape","Inkscape","Vektorgrafiken"],
-  ["Audacity.Audacity","Audacity","Ton aufnehmen und schneiden"],
-  ["HandBrake.HandBrake","HandBrake","Videos umwandeln"],
-  ["KDE.Kdenlive","Kdenlive","Videoschnitt"],
-  ["BlenderFoundation.Blender","Blender","3D-Modelle und Animation"],
-  ["dotPDN.PaintDotNet","Paint.NET","Einfache Bildbearbeitung"],
-  ["IrfanSkiljan.IrfanView","IrfanView","Schneller Bildbetrachter"],
-  ["github:PilzNagel/Sidekick-Monitor#Setup.*\\.exe$","Sidekick Monitor","Dashboard für den zweiten Bildschirm"]
+  ["Element.Element","Element","Chat über das Matrix-Netzwerk"]
 ],
 "Launcher":[
   ["Valve.Steam","Steam","Spiele-Bibliothek von Valve"],
@@ -46,6 +33,20 @@
   ["Overwolf.CurseForge","CurseForge","Mods für Minecraft und andere Spiele"],
   ["Gibbed.SteamAchievementManager","Steam Achievement Manager","Steam-Erfolge selbst verwalten, auf eigenes Risiko"]
 ],
+"Medien":[
+  ["VideoLAN.VLC","VLC","Spielt fast jedes Video ab"],
+  ["OBSProject.OBSStudio","OBS Studio","Aufnehmen und streamen"],
+  ["Spotify.Spotify","Spotify","Musik streamen"],
+  ["GIMP.GIMP.3","GIMP","Bildbearbeitung"],
+  ["KDE.Krita","Krita","Malen und zeichnen"],
+  ["Inkscape.Inkscape","Inkscape","Vektorgrafiken"],
+  ["Audacity.Audacity","Audacity","Ton aufnehmen und schneiden"],
+  ["HandBrake.HandBrake","HandBrake","Videos umwandeln"],
+  ["KDE.Kdenlive","Kdenlive","Videoschnitt"],
+  ["BlenderFoundation.Blender","Blender","3D-Modelle und Animation"],
+  ["dotPDN.PaintDotNet","Paint.NET","Einfache Bildbearbeitung"],
+  ["IrfanSkiljan.IrfanView","IrfanView","Schneller Bildbetrachter"]
+],
 "Werkzeuge":[
   ["7zip.7zip","7-Zip","Archive packen und entpacken"],
   ["Microsoft.PowerToys","PowerToys","Zusatzfunktionen von Microsoft"],
@@ -63,7 +64,7 @@
   ["Malwarebytes.Malwarebytes","Malwarebytes","Sucht nach Schadsoftware"],
   ["TheDocumentFoundation.LibreOffice","LibreOffice","Freies Office-Paket"],
   ["ONLYOFFICE.DesktopEditors","ONLYOFFICE","Office-Paket, nah an Microsoft Office"],
-  ["Adobe.Acrobat.Reader.64-bit","Adobe Acrobat Reader","PDFs lesen und kommentieren"],
+  ["Adobe.Acrobat.Reader.64-bit","Adobe Acrobat Reader","PDF-Betrachter"],
   ["SumatraPDF.SumatraPDF","Sumatra PDF","Schlanker PDF-Betrachter"],
   ["Obsidian.Obsidian","Obsidian","Notizen als Textdateien"],
   ["Notion.Notion","Notion","Notizen und Datenbanken online"],
@@ -83,7 +84,8 @@
   ["Microsoft.Office","Microsoft 365 (Office)","Word, Excel und mehr, braucht eine eigene Lizenz"],
   ["NZXT.CAM","NZXT CAM","Steuert Kühlung und Licht von NZXT"],
   ["github:krisgfx9/Wireless-Device-Battery-Monitor#^BatteryHub-Setup.*\\.exe$","BatteryHub","Akkustand kabelloser Geräte in der Taskleiste"],
-  ["github:LewisOrton/tailremote#^TailRemote-windows-x64-setup\\.exe$","TailRemote","Fernsteuerung im Browser, zusammen mit Tailscale",null,"Tailscale.Tailscale"]
+  ["github:LewisOrton/tailremote#^TailRemote-windows-x64-setup\\.exe$","TailRemote","Fernsteuerung im Browser, zusammen mit Tailscale",null,"Tailscale.Tailscale"],
+  ["github:PilzNagel/Sidekick-Monitor#Setup.*\\.exe$","Sidekick Monitor","Dashboard für den zweiten Bildschirm"]
 ],
 "Entwicklung":[
   ["Git.Git","Git","Versionsverwaltung"],

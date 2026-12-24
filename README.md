@@ -24,9 +24,13 @@ Das Programm braucht Administratorrechte. Die .exe ist nicht signiert, deshalb k
 
 Nichts wird sofort geändert. Alles sammelt sich als Auftrag und wird vor dem Anwenden mit altem und neuem Wert angezeigt. Ausnahme sind die Werkzeuge, sie starten einzeln nach einer Rückfrage.
 
+## Icons
+
+Icons installierter Programme liest das Programm vom PC. Die übrigen lädt es beim ersten Start von Google, DuckDuckGo, GitHub oder Microsoft und speichert sie unter `%LOCALAPPDATA%\Windows Utility Tools\Icons`. Im Repository liegen keine fremden Logos.
+
 ## Listen ergänzen
 
-Die Listen liegen als JSON unter `daten/`. Ein Programm ist eine Zeile: `["WinGet-Kennung", "Name", "Beschreibung"]`. Ein Registry-Eintrag bei Tweaks hat die Form `Pfad|Name|neuer Wert|Windows-Standard|Typ`. Ein leerer Standard heißt, dass es den Wert normalerweise nicht gibt, Typ `s` steht für Text.
+Die Listen liegen als JSON unter `daten/`. Ein Programm ist eine Zeile: `["WinGet-Kennung", "Name", "Beschreibung"]`. Dazu gehört ein Eintrag in `icons.json` mit der Website des Programms oder der Adresse eines Bildes. Ein Registry-Eintrag bei Tweaks hat die Form `Pfad|Name|neuer Wert|Windows-Standard|Typ`. Ein leerer Standard heißt, dass es den Wert normalerweise nicht gibt, Typ `s` steht für Text.
 
 ## Bauen
 

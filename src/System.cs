@@ -97,10 +97,10 @@ namespace WindowsUtilityTools
         public static bool Ist(string id) { return Form.IsMatch(id); }
         public static string Projekt(string id) { return Form.Match(id).Groups[1].Value; }
 
-        static Stream Hole(string url)
+        internal static Stream Hole(string url, int warten = 30000)
         {
             var a = (System.Net.HttpWebRequest)System.Net.WebRequest.Create(url);
-            a.UserAgent = "WindowsUtilityTools"; a.Timeout = 30000; a.ReadWriteTimeout = 60000;
+            a.UserAgent = "WindowsUtilityTools"; a.Timeout = warten; a.ReadWriteTimeout = 60000;
             return a.GetResponse().GetResponseStream();
         }
 
@@ -412,7 +412,7 @@ namespace WindowsUtilityTools
     public static class Symbole
     {
         static volatile Dictionary<string, string> anzeige;
-        // Icons kommen nur von diesem PC. Das Programm bringt keine fremden Logos mit.
+        // Das Programm bringt keine fremden Logos mit. Sie kommen von diesem PC, sonst aus dem Internet (siehe Netz).
         static Dictionary<string, string> Anzeige()
         {
             var fertig = anzeige;
@@ -439,6 +439,108 @@ namespace WindowsUtilityTools
         public static bool Installiert(string name) { return Anzeige().Keys.Any(x => x.StartsWith(name, StringComparison.OrdinalIgnoreCase)); }
         public static string PfadFuer(string name) { return Anzeige().Where(x => x.Value != null && x.Key.StartsWith(name, StringComparison.OrdinalIgnoreCase)).OrderBy(x => x.Key.Length).Select(x => x.Value).FirstOrDefault(); }
         public static void Vergiss() { anzeige = null; }
+
+        // Icon einer Windows-App aus ihrem Paketordner.
+        public static ImageSource App(string name)
+        {
+            const string pakete = @"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages";
+            try
+            {
+                using (var k = Registry.CurrentUser.OpenSubKey(pakete))
+                {
+                    if (k == null) return null;
+                    foreach (var n in k.GetSubKeyNames().Where(x => x.StartsWith(name + "_", StringComparison.OrdinalIgnoreCase)))
+                    using (var u = k.OpenSubKey(n))
+                    {
+                        var o = u.GetValue("PackageRootFolder") as string; if (o == null || !File.Exists(Path.Combine(o, "AppxManifest.xml"))) continue;
+                        var m = Regex.Match(File.ReadAllText(Path.Combine(o, "AppxManifest.xml")), "Square44x44Logo=\"([^\"]+)\""); if (!m.Success) continue;
+                        var bild = Path.Combine(o, m.Groups[1].Value); var ordner = Path.GetDirectoryName(bild); if (!Directory.Exists(ordner)) continue;
+                        var d = Directory.GetFiles(ordner, Path.GetFileNameWithoutExtension(bild) + "*.png").Where(x => !Regex.IsMatch(x, "contrast|lightunplated", RegexOptions.IgnoreCase))
+                            .OrderBy(x => { var g = Regex.Match(x, @"targetsize-(\d+)"); return g.Success ? Math.Abs(int.Parse(g.Groups[1].Value) - 64) : 1000; }).ThenBy(x => x.Contains("unplated") ? 0 : 1).ThenByDescending(x => new FileInfo(x).Length).FirstOrDefault();
+                        if (d != null) return Dekodiere(File.ReadAllBytes(d));
+                    }
+                }
+            }
+            catch (IOException) { } catch (UnauthorizedAccessException) { } catch (System.Security.SecurityException) { }
+            return null;
+        }
+
+        public static readonly string Zwischenspeicher = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Windows Utility Tools", "Icons");
+
+        // Quelle ist eine Domain (Icon-Dienst von Google, ersatzweise DuckDuckGo) oder eine feste Adresse.
+        public static string[] Adressen(string quelle)
+        {
+            if (quelle.StartsWith("https://")) return new[] { quelle };
+            return new[] { "https://www.google.com/s2/favicons?sz=64&domain_url=" + Uri.EscapeDataString("https://" + quelle), "https://icons.duckduckgo.com/ip3/" + quelle.Split('/')[0] + ".ico" };
+        }
+
+        // Lädt fehlende Icons gleichzeitig und merkt sie sich auf der Festplatte. Was nicht klappt, fehlt im Ergebnis.
+        public static Dictionary<string, ImageSource> Netz(IEnumerable<string> quellen)
+        {
+            var d = new System.Collections.Concurrent.ConcurrentDictionary<string, ImageSource>();
+            System.Net.ServicePointManager.DefaultConnectionLimit = Math.Max(8, System.Net.ServicePointManager.DefaultConnectionLimit);
+            try { Directory.CreateDirectory(Zwischenspeicher); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            int fehler = 0;
+            System.Threading.Tasks.Parallel.ForEach(quellen.Distinct(), new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 8 }, q =>
+            {
+                string name; using (var s = System.Security.Cryptography.SHA256.Create()) name = BitConverter.ToString(s.ComputeHash(Encoding.UTF8.GetBytes(q))).Replace("-", "").Substring(0, 32);
+                var datei = Path.Combine(Zwischenspeicher, name + ".img"); ImageSource b = null;
+                try { if (File.Exists(datei)) b = Dekodiere(File.ReadAllBytes(datei)); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                foreach (var a in Adressen(q))
+                {
+                    // Nach vielen Fehlschlägen gibt es wohl kein Internet. Dann nicht weiter warten.
+                    if (b != null || System.Threading.Volatile.Read(ref fehler) > 12) break;
+                    try
+                    {
+                        var roh = Bytes(a); b = Dekodiere(roh);
+                        if (b != null) File.WriteAllBytes(datei, roh);
+                    }
+                    catch (System.Net.WebException x) { System.Threading.Interlocked.Increment(ref fehler); Protokoll.Schreib("Icon " + q + ": " + x.Message); }
+                    catch (IOException) { } catch (UnauthorizedAccessException) { }
+                }
+                if (b != null) d[q] = b;
+            });
+            return new Dictionary<string, ImageSource>(d);
+        }
+        static byte[] Bytes(string url)
+        {
+            using (var q = GitHub.Hole(url, 8000)) using (var z = new MemoryStream())
+            {
+                var p = new byte[16384]; int n;
+                while ((n = q.Read(p, 0, p.Length)) > 0) { z.Write(p, 0, n); if (z.Length > 1048576) throw new IOException("Das Bild ist zu groß."); }
+                return z.ToArray();
+            }
+        }
+
+        public static ImageSource Dekodiere(byte[] roh)
+        {
+            try
+            {
+                using (var m = new MemoryStream(roh))
+                {
+                    var bilder = BitmapDecoder.Create(m, BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames.OrderBy(x => x.PixelWidth).ToList();
+                    var b = bilder.FirstOrDefault(x => x.PixelWidth >= 64) ?? bilder.LastOrDefault();
+                    if (b == null || b.PixelWidth > 2048 || b.PixelHeight > 2048) return null;
+                    b.Freeze(); return b;
+                }
+            }
+            catch (NotSupportedException) { return null; }
+            catch (FileFormatException) { return null; }
+            catch (ArgumentException) { return null; }
+            catch (OverflowException) { return null; }
+            catch (COMException) { return null; }
+            catch (IOException) { return null; }
+        }
+
+        // Mittlere Helligkeit (0 bis 255) eines freigestellten Icons, -1 wenn es einen eigenen Hintergrund hat.
+        public static double Helligkeit(BitmapSource b)
+        {
+            var c = new FormatConvertedBitmap(b, PixelFormats.Bgra32, null, 0); var w = c.PixelWidth; var p = new byte[w * 4 * c.PixelHeight]; c.CopyPixels(p, w * 4, 0);
+            double summe = 0; int deckend = 0, frei = 0;
+            for (int i = 0; i < p.Length; i += 4)
+                if (p[i + 3] < 40) frei++; else if (p[i + 3] > 160) { deckend++; summe += .114 * p[i] + .587 * p[i + 1] + .299 * p[i + 2]; }
+            return deckend == 0 || frei * 6 < p.Length / 4 ? -1 : summe / deckend;
+        }
 
         public static ImageSource Lade(string datei)
         {
