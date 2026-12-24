@@ -1,4 +1,6 @@
-# Windows Utility Tools
+<img src="marke/wut-schriftzug.svg" alt="WUT – Windows Utility Tools" width="465">
+
+# WUT – Windows Utility Tools
 
 Programme installieren, Windows anpassen, aufräumen und Treiber finden. Alles in einem Fenster, auf Deutsch, für Windows 11.
 

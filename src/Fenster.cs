@@ -69,7 +69,7 @@ namespace WindowsUtilityTools
 
         public Fenster()
         {
-            Title = "Windows Utility Tools";
+            Title = "WUT – Windows Utility Tools";
             Width = 1240; Height = 800; MinWidth = 820; MinHeight = 520;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             UseLayoutRounding = true;
@@ -199,6 +199,7 @@ namespace WindowsUtilityTools
         void ZeichneNav()
         {
             nav.Children.Clear();
+            nav.Children.Add(Kopf());
             nav.Children.Add(NavKnopf("Übersicht"));
             foreach (var g in Gruppen)
             {
@@ -206,6 +207,22 @@ namespace WindowsUtilityTools
                 nav.Children.Add(t);
                 foreach (var s in g.Value) nav.Children.Add(NavKnopf(s));
             }
+        }
+
+        // Zeichen und Kürzel über dem Menü. Die Pfade sind dieselben wie in marke/wut.svg.
+        UIElement Kopf()
+        {
+            var c = new Canvas { Width = 16, Height = 16 };
+            foreach (var x in new[] { new[] { "M5 4H11M8 4V11", "Ak" }, new[] { "M3 3V10.5L4.5 12H6.5L8 10.5L9.5 12H11.5L13 10.5V3", "Text" } })
+            {
+                var p = new Path { Data = Geometry.Parse(x[0]), StrokeThickness = 2 };
+                Farbe(p, Shape.StrokeProperty, x[1]); c.Children.Add(p);
+            }
+            var g = Kompakt ? 24.0 : 32.0; // Rand im Zeichen: 2 von 16 Teilen
+            var t = Text("WUT", "Text", true); t.FontSize = Kompakt ? 17 : 21; t.Margin = new Thickness(7, 0, 0, 0);
+            var s = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(12 - g / 8, 0, 0, Kompakt ? 6 : 10), ToolTip = "Windows Utility Tools" };
+            s.Children.Add(new Viewbox { Width = g, Height = g, Child = c }); s.Children.Add(t);
+            return s;
         }
 
         Button NavKnopf(string s)

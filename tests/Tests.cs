@@ -142,7 +142,7 @@ namespace WindowsUtilityTools
             Directory.CreateDirectory(ordner); new Application(); System.Threading.SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
             var f = new Fenster { merkeGruppen = false, Left = -6000, Top = 0, WindowStartupLocation = WindowStartupLocation.Manual, ShowInTaskbar = false, ShowActivated = false }; f.Show();
             var ende = DateTime.Now.AddSeconds(90); do Pumpe(300); while (!f.Bereit && DateTime.Now < ende);
-            Ist(f.Bereit, "Daten geladen");
+            Ist(f.Bereit, "Daten geladen"); Ist(f.Title == "WUT – Windows Utility Tools" && Steht(f, "WUT"), "Kürzel in Titel und Menü");
             foreach (var s in Fenster.Stile.Keys.Where(x => x == stil)) foreach (var h in s == "technik" ? new[] { "dark" } : new[] { "light", "dark" })
             {
                 f.Stelle(s, "Türkis", h, false);
