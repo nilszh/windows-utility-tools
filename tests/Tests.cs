@@ -50,10 +50,12 @@ namespace WindowsUtilityTools
                 TweakKern.Aktiv(x); TweakKern.Vorschau(x, true); TweakKern.Vorschau(x, false);
             }
             var w = Json.Lade<Dictionary<string, Werkzeug[]>>("werkzeuge.json").Values.SelectMany(x => x).ToList();
+            // Windows Server, zum Beispiel auf GitHub, hat keine Systemwiederherstellung.
+            var server = (Registrierung.Lies(@"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion", "InstallationType") as string) != "Client";
             foreach (var x in w)
             {
                 Ist((x.befehl == null) != (x.starten == null), "Werkzeug " + x.id);
-                if (x.starten != null) Ist(File.Exists(Ausfuehrer.System32(x.starten)), "Datei " + x.starten);
+                if (x.starten != null && !(server && x.starten == "rstrui.exe")) Ist(File.Exists(Ausfuehrer.System32(x.starten)), "Datei " + x.starten);
             }
             var sk = string.Join(",", w.Select(x => x.befehl).Concat(t.Select(x => x.befehl)).Concat(t.Select(x => x.rueck)).Where(x => x != null).Select(s => "'" + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(s)) + "'"));
             Ausfuehrer.PowerShell("foreach($s in " + sk + "){$f=$null;[void][Management.Automation.Language.Parser]::ParseInput([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($s)),[ref]$null,[ref]$f);if($f){throw $f[0].Message}}", null);
