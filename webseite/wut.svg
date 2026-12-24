@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="512" height="512" role="img" aria-label="WUT">
+  <!-- Ein Zeichen, drei Buchstaben: das ganze W, darin zweimal U, in der Mitte das T. Raster 16 x 16. -->
+  <path fill="#15181d" d="M2 0H14L16 2V14L14 16H2L0 14V2Z"/>
+  <path fill="none" stroke="#2dd4bf" stroke-width="2" d="M5 4H11M8 4V11"/>
+  <path fill="none" stroke="#edf0f3" stroke-width="2" d="M3 3V10.5L4.5 12H6.5L8 10.5L9.5 12H11.5L13 10.5V3"/>
+</svg>

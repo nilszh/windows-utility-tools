@@ -1,0 +1,19 @@
+name: wut-web
+
+services:
+  web:
+    build: .
+    image: wut-web
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks:
+      npm:
+        aliases: [wut-web]
+
+networks:
+  npm:
+    name: nginx-proxy-manager
+    external: true

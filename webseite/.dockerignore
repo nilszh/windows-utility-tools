@@ -1,0 +1,7 @@
+*
+!*.html
+!*.css
+!*.js
+!*.svg
+!nginx.conf
+!bilder
