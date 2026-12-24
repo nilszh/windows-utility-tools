@@ -34,7 +34,8 @@ namespace WindowsUtilityTools
         static void Listen()
         {
             var pr = Json.Lade<Dictionary<string, string[][]>>("programme.json"); var alle = pr.Values.SelectMany(x => x).ToList();
-            Ist(string.Join("|", pr.Keys) == "Browser|Kommunikation|Launcher|Medien|Werkzeuge|Entwicklung|Runtimes & Treiber", "Kategorien");
+            Ist(string.Join("|", pr.Keys) == "Browser|Kommunikation|Launcher & Spiele|Medien|Werkzeuge|Entwicklung|Runtimes & Treiber", "Kategorien");
+            Ist(string.Join("|", pr["Launcher & Spiele"].Where(p => p.Length > 5 && p[5] == "Spiele").Select(p => p[1])) == "Valorant|League of Legends", "Spiele abgetrennt");
             Ist(alle.Select(p => p[0]).Distinct().Count() == alle.Count, "Programm-Kennungen eindeutig");
             foreach (var p in alle) Ist(p.Length >= 3 && (p[0].StartsWith("https://") || GitHub.Ist(p[0]) || Winget.Gueltig(p[0])), "Programm " + p[0]);
             var ic = Json.Lade<Dictionary<string, string>>("icons.json"); Ist(alle.All(p => ic.ContainsKey(p[0])) && ic.Count == alle.Count, "Icon-Quelle für jedes Programm");
@@ -62,7 +63,7 @@ namespace WindowsUtilityTools
             }
             var sk = string.Join(",", w.Select(x => x.befehl).Concat(t.Select(x => x.befehl)).Concat(t.Select(x => x.rueck)).Where(x => x != null).Select(s => "'" + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(s)) + "'"));
             Ausfuehrer.PowerShell("foreach($s in " + sk + "){$f=$null;[void][Management.Automation.Language.Parser]::ParseInput([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($s)),[ref]$null,[ref]$f);if($f){throw $f[0].Message}}", null);
-            foreach (var p in alle.Where(x => x.Length > 4)) Ist(alle.Any(x => x[0] == p[4]), "Zusatzprogramm zu " + p[1]);
+            foreach (var p in alle.Where(x => x.Length > 4 && x[4] != null)) Ist(alle.Any(x => x[0] == p[4]), "Zusatzprogramm zu " + p[1]);
             var ap = Json.Lade<string[][]>("windows-apps.json");
             foreach (var p in Json.Lade<Dictionary<string, string[]>>("profile.json").SelectMany(x => x.Value))
                 Ist(t.Any(x => "t:" + x.id == p) || alle.Any(x => "p:" + x[0] == p) || ap.Any(x => "a:" + x[0] == p), "Profil-Eintrag " + p);

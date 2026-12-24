@@ -16,7 +16,7 @@
   ["Zoom.Zoom","Zoom","Videokonferenzen"],
   ["Element.Element","Element","Chat über das Matrix-Netzwerk"]
 ],
-"Launcher":[
+"Launcher & Spiele":[
   ["Valve.Steam","Steam","Spiele-Bibliothek von Valve"],
   ["EpicGames.EpicGamesLauncher","Epic Games Launcher","Spiele-Bibliothek von Epic"],
   ["GOG.Galaxy","GOG Galaxy","Spiele ohne Kopierschutz"],
@@ -27,11 +27,11 @@
   ["9MV0B5HZVK9Z","Xbox","Spiele und Game Pass","Microsoft.GamingApp"],
   ["Blizzard.BattleNet","Battle.net","Spiele von Blizzard und Activision"],
   ["RockstarGames.Launcher","Rockstar Games Launcher","Spiele von Rockstar"],
-  ["RiotGames.Valorant.EU","Valorant","Taktik-Shooter von Riot"],
-  ["RiotGames.LeagueOfLegends.EUW","League of Legends","MOBA von Riot"],
   ["Modrinth.ModrinthApp","Modrinth","Minecraft-Mods und Modpacks"],
   ["Overwolf.CurseForge","CurseForge","Mods für Minecraft und andere Spiele"],
-  ["Gibbed.SteamAchievementManager","Steam Achievement Manager","Steam-Erfolge selbst verwalten, auf eigenes Risiko"]
+  ["Gibbed.SteamAchievementManager","Steam Achievement Manager","Steam-Erfolge selbst verwalten, auf eigenes Risiko"],
+  ["RiotGames.Valorant.EU","Valorant","Taktik-Shooter von Riot",null,null,"Spiele"],
+  ["RiotGames.LeagueOfLegends.EUW","League of Legends","MOBA von Riot",null,null,"Spiele"]
 ],
 "Medien":[
   ["VideoLAN.VLC","VLC","Spielt fast jedes Video ab"],

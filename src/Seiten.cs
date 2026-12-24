@@ -147,7 +147,7 @@ namespace WindowsUtilityTools
         // Manche Programme brauchen ein zweites. Das kommt zuerst in den Auftrag.
         void MerkeProgramm(string[] p)
         {
-            var dazu = p.Length > 4 && !IstInstalliert(p) ? AlleProgramme.First(x => x[0] == p[4]) : null;
+            var dazu = p.Length > 4 && p[4] != null && !IstInstalliert(p) ? AlleProgramme.First(x => x[0] == p[4]) : null;
             if (dazu != null && !IstInstalliert(dazu)) Merke(PostenProgramm(dazu));
             Merke(PostenProgramm(p));
         }
@@ -305,6 +305,9 @@ namespace WindowsUtilityTools
             return g;
         }
 
+        // Trennt Abschnitte innerhalb einer Kategorie.
+        UIElement Strich() { var b = new Border { Height = 2, Margin = new Thickness(0, 14, 0, 14) }; Farbe(b, Border.BackgroundProperty, "Rand"); return b; }
+
         UIElement Leer(string s) { var t = Text(s, "Leise"); t.Margin = new Thickness(0, 10, 0, 10); return t; }
 
         // ---------- Suche ----------
@@ -383,14 +386,14 @@ namespace WindowsUtilityTools
                     var l = g.Value.Where(x => Passt(x[1], x[2])).ToList(); if (l.Count == 0) continue;
                     Button alle = null; var vc = l.Where(x => x[0].StartsWith("Microsoft.VCRedist") && !IstInstalliert(x)).ToList();
                     if (vc.Count > 1) alle = Knopf("Alle Visual-C++-Runtimes vormerken", () => { foreach (var x in vc) Merke(PostenProgramm(x)); FuelleErgebnisse(); });
-                    Gruppe(p, g.Key, l.Count, alle, i => i.Children.Add(Gitter(l.Select(x =>
+                    Gruppe(p, g.Key, l.Count, alle, i => { foreach (var teil in l.GroupBy(x => x.Length > 5 ? x[5] : null)) { if (i.Children.Count > 0) i.Children.Add(Strich()); i.Children.Add(Gitter(teil.Select(x =>
                     {
                         var k = "p:" + x[0];
                         if (IstSeite(x)) { var b = Knopf("Website", () => Ausfuehrer.Oeffne(x[0])); AutomationProperties.SetName(b, x[1] + ": Website öffnen"); return Karte(Zeile(Symbol(k, x[1]), x[1], x[2], 0, false, b)); }
                         UIElement da = null; if (IstInstalliert(x)) { var t = Text("Installiert", "Ak", true, "FsKlein"); t.Margin = new Thickness(8, 0, 0, 0); da = t; }
-                        var c = Haken(k, x[1], Zeile(Symbol(k, x[1]), x[1], x[2], 0, false, da), () => PostenProgramm(x), () => { if (x.Length > 4 && Vorgemerkt(k)) { Entmerke(k); MerkeProgramm(x); FuelleErgebnisse(); } });
+                        var c = Haken(k, x[1], Zeile(Symbol(k, x[1]), x[1], x[2], 0, false, da), () => PostenProgramm(x), () => { if (x.Length > 4 && x[4] != null && Vorgemerkt(k)) { Entmerke(k); MerkeProgramm(x); FuelleErgebnisse(); } });
                         c.IsEnabled = installiert != null && !(GitHub.Ist(x[0]) && IstInstalliert(x)); return (UIElement)c;
-                    }))));
+                    }))); } });
                 }
             }, ProfilKnoepfe(programme.Keys));
         }
