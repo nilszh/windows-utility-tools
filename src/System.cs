@@ -92,7 +92,7 @@ namespace WindowsUtilityTools
     public static class GitHub
     {
         public class Datei { public string name, browser_download_url, digest; }
-        public class Release { public string tag_name; public Datei[] assets; }
+        public class Release { public string tag_name, body; public Datei[] assets; }
         static readonly Regex Form = new Regex(@"^github:([\w.-]+/[\w.-]+)#(.+)$");
         public static bool Ist(string id) { return Form.IsMatch(id); }
         public static string Projekt(string id) { return Form.Match(id).Groups[1].Value; }
@@ -114,23 +114,37 @@ namespace WindowsUtilityTools
             return d;
         }
 
+        public static Release Neueste(string id)
+        {
+            using (var l = new StreamReader(Hole("https://api.github.com/repos/" + Projekt(id) + "/releases/latest"), Encoding.UTF8)) return Json.Lies<Release>(l.ReadToEnd());
+        }
+
+        // Lädt in eine Datei und prüft sie. Der zurückgegebene Zugriff verhindert, dass sie vor dem Start jemand austauscht.
+        public static FileStream LadeGeprueft(Datei d, string ziel, FileShare teilen)
+        {
+            using (var q = Hole(d.browser_download_url)) using (var z = File.Create(ziel)) q.CopyTo(z);
+            return Pruefe(d, ziel, teilen);
+        }
+        public static FileStream Pruefe(Datei d, string ziel, FileShare teilen)
+        {
+            var f = new FileStream(ziel, FileMode.Open, FileAccess.Read, teilen);
+            string h; using (var s = System.Security.Cryptography.SHA256.Create()) h = "sha256:" + BitConverter.ToString(s.ComputeHash(f)).Replace("-", "").ToLowerInvariant();
+            if (h == d.digest) return f;
+            f.Dispose();
+            throw new InvalidOperationException("Die Prüfsumme stimmt nicht. Es wurde nichts gestartet.");
+        }
+
         public static void Installiere(string id, Action<string> zeile)
         {
-            Release r;
-            using (var l = new StreamReader(Hole("https://api.github.com/repos/" + Projekt(id) + "/releases/latest"), Encoding.UTF8)) r = Json.Lies<Release>(l.ReadToEnd());
-            var d = Waehle(r, id);
+            var r = Neueste(id); var d = Waehle(r, id);
             var ordner = Path.Combine(Path.GetTempPath(), "wut-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(ordner);
             var datei = Path.Combine(ordner, "setup.exe");
             try
             {
                 zeile(d.name + " wird geladen …");
-                using (var q = Hole(d.browser_download_url)) using (var z = File.Create(datei)) q.CopyTo(z);
-                // Die Datei bleibt ab der Prüfung geöffnet, damit sie niemand vor dem Start austauschen kann.
-                using (var f = new FileStream(datei, FileMode.Open, FileAccess.Read, FileShare.Read))
+                using (LadeGeprueft(d, datei, FileShare.Read))
                 {
-                    string h; using (var s = System.Security.Cryptography.SHA256.Create()) h = "sha256:" + BitConverter.ToString(s.ComputeHash(f)).Replace("-", "").ToLowerInvariant();
-                    if (h != d.digest) throw new InvalidOperationException("Die Prüfsumme stimmt nicht. Der Installer wurde nicht gestartet.");
-                    Protokoll.Schreib("GitHub: " + Projekt(id) + " " + r.tag_name + " " + h);
+                    Protokoll.Schreib("GitHub: " + Projekt(id) + " " + r.tag_name + " " + d.digest);
                     zeile("Der Installer ist geöffnet. Folge dort den Schritten.");
                     using (var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(datei) { UseShellExecute = false }))
                     {

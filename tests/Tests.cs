@@ -104,6 +104,8 @@ namespace WindowsUtilityTools
             Ist(Hardware.NvidiaVersion("32.0.15.9144") == "591.44", "NVIDIA-Version");
             var id = "github:A/B#^x-setup\\.exe$"; Func<string, string, string> gh = (url, dig) => { try { return GitHub.Waehle(new GitHub.Release { assets = new[] { new GitHub.Datei { name = "x-setup.exe", browser_download_url = url, digest = dig } } }, id).name; } catch (InvalidOperationException) { return null; } };
             var ok = "sha256:" + new string('a', 64); Ist(gh("https://github.com/A/B/x", ok) != null && gh("https://github.com/A/Bx/x", ok) == null && gh("https://github.com/A/B/x", null) == null, "GitHub-Installer nur mit Prüfsumme und richtiger Adresse");
+            Ist(Aktualisierung.LiesVersion("v1.2.10") > Aktualisierung.LiesVersion("1.2.9") && Aktualisierung.LiesVersion("neu") == null && Aktualisierung.LiesVersion("v1.2.3-beta") == null, "Versionen vergleichen");
+            var zeit = Wiederherstellung.LiesZeit("20261224232300.000000-000"); Ist(zeit.ToUniversalTime() == new DateTime(2026, 12, 24, 23, 23, 0), "Zeit der Wiederherstellungspunkte");
             var g = new Geraet { Modell = "B650 X" }; Hardware.Verlinke(g, "ASUSTeK COMPUTER INC.", Json.Lade<Hersteller[]>("hersteller.json")); Ist(g.Hersteller == "ASUS" && g.Url.EndsWith("B650%20X"), "Hersteller-Link");
             var s = Ausfuehrer.PowerShell("Write-Output 'äöü→'", null); Ist(s.Trim() == "äöü→", "Umlaute aus PowerShell: " + s);
         }
@@ -119,6 +121,12 @@ namespace WindowsUtilityTools
                 Ist(Ausfuehrer.Starte(Ausfuehrer.System32("cmd.exe"), "/c mklink /J \"" + o + "\\link\" \"" + ziel + "\"", null).Code == 0, "Verknüpfung angelegt");
                 Directory.SetCreationTime(o + @"\alt", frueher); var bis = DateTime.Now.AddDays(-1);
                 Ist(Aufraeumen.Gehe(o, "*", bis, false) == 5, "Messen"); Aufraeumen.Gehe(o, "*", bis, true);
+                var exe = o + @"\p.exe"; File.WriteAllText(exe, "alt"); File.WriteAllText(exe + ".neu", "neu");
+                var summe = "sha256:" + BitConverter.ToString(System.Security.Cryptography.SHA256.Create().ComputeHash(System.Text.Encoding.UTF8.GetBytes("neu"))).Replace("-", "").ToLowerInvariant();
+                bool falsch = false; try { GitHub.Pruefe(new GitHub.Datei { digest = "sha256:" + new string('0', 64) }, exe + ".neu", FileShare.Read).Dispose(); } catch (InvalidOperationException) { falsch = true; } Ist(falsch, "falsche Prüfsumme abgelehnt");
+                using (GitHub.Pruefe(new GitHub.Datei { digest = summe }, exe + ".neu", FileShare.Read | FileShare.Delete)) { bool zu = false; try { File.WriteAllText(exe + ".neu", "böse"); } catch (IOException) { zu = true; } Ist(zu, "geprüfte Datei gesperrt"); Aktualisierung.Tausche(exe, exe + ".neu"); }
+                Ist(File.ReadAllText(exe) == "neu" && File.ReadAllText(exe + ".alt") == "alt", "Update getauscht");
+                bool fehlt = false; try { Aktualisierung.Tausche(exe, exe + ".gibtsnicht"); } catch (IOException) { fehlt = true; } Ist(fehlt && File.ReadAllText(exe) == "neu", "misslungener Tausch stellt zurück");
                 Ist(!Directory.Exists(o + @"\alt") && File.Exists(o + @"\neu.txt"), "nur Altes gelöscht"); Ist(File.Exists(ziel + @"\wichtig.txt"), "Verknüpfungen nicht betreten");
             }
             finally { if (Directory.Exists(o + @"\link")) Directory.Delete(o + @"\link"); Directory.Delete(o, true); Directory.Delete(ziel, true); }
@@ -165,6 +173,16 @@ namespace WindowsUtilityTools
             Pumpe(250); Ist(Steht(f, "Schritt 1 von 2"), "Fortschritt"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-laeuft.png")); Pumpe(1200);
             Ist(Steht(f, "Nicht alles hat geklappt") && Steht(f, "Absichtlicher Fehler."), "Fehler gemeldet"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-ergebnis.png")); Klick(f, "Schließen");
             f.Oeffne("Werkzeuge"); Pumpe(200); Klick(f, "Systemdateien prüfen: Prüfen"); Ist(Steht(f, "dism.exe"), "Rückfrage Werkzeug"); Klick(f, "Abbrechen");
+            bool lief = false; var a1 = f.Fuehre(new List<Posten> { new Posten { K = "x:3", Name = "Probe", Art = "Probe", Tun = z => { lief = true; } } }, true); Pumpe(250);
+            Ist(Steht(f, "Vorher einen Wiederherstellungspunkt erstellen?") && !lief, "Nachfrage vor der Änderung"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-nachfrage.png")); Klick(f, "Abbrechen"); Pumpe(300); Ist(!lief, "Abbrechen ändert nichts");
+            var a2 = f.Fuehre(new List<Posten> { new Posten { K = "x:3", Name = "Probe", Art = "Probe", Tun = z => { lief = true; } } }, true); Pumpe(250); Klick(f, "Ohne Punkt fortfahren"); Pumpe(600); Ist(lief, "ohne Punkt läuft es"); Klick(f, "Schließen");
+            var ende = DateTime.Now.AddSeconds(60); do Pumpe(300); while (!f.Bereit && DateTime.Now < ende);
+            f.punkte = new List<Punkt> { new Punkt { Nummer = 2, Name = "Windows Utility Tools: vor 3 Änderungen", Zeitpunkt = new DateTime(2026, 12, 25, 1, 2, 3) }, new Punkt { Nummer = 1, Name = "Eigener Punkt", Zeitpunkt = new DateTime(2026, 12, 24, 18, 0, 0) } }; f.OhneLadefehler();
+            f.neueVersion = new GitHub.Release { tag_name = "v9.0.0", body = "Beispieltext", assets = new GitHub.Datei[0] };
+            f.Oeffne("Wiederherstellung"); Pumpe(200); Knips(f, System.IO.Path.Combine(ordner, "ablauf-punkte.png"));
+            Klick(f, "Eigener Punkt vom 24-12-2026 18:00:00 laden"); Ist(Steht(f, "startet dafür neu"), "Warnung vor dem Laden"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-laden.png")); Klick(f, "Abbrechen");
+            Klick(f, "Eigener Punkt vom 24-12-2026 18:00:00 löschen"); Ist(Steht(f, "nicht rückgängig"), "Warnung vor dem Löschen"); Klick(f, "Abbrechen");
+            f.Oeffne("Übersicht"); Pumpe(200); Klick(f, "Jetzt aktualisieren"); Ist(Steht(f, "Auf Version 9.0.0 aktualisieren?"), "Update-Rückfrage"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-update.png")); Klick(f, "Abbrechen");
         }
         static void Pumpe(int ms) { var r = new DispatcherFrame(); var u = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(ms) }; u.Tick += (o, e) => { u.Stop(); r.Continue = false; }; u.Start(); Dispatcher.PushFrame(r); }
         static void Knips(Fenster f, string datei)

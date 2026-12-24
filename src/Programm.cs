@@ -7,11 +7,17 @@ namespace WindowsUtilityTools
     public static class Programm
     {
         [STAThread]
-        public static void Main()
+        public static void Main(string[] args)
         {
             bool erste;
-            using (new Mutex(true, @"Local\WindowsUtilityTools", out erste))
+            using (var sperre = new Mutex(true, @"Local\WindowsUtilityTools", out erste))
             {
+                if (Array.IndexOf(args, Aktualisierung.Schalter) >= 0)
+                {
+                    // Nach einem Update kurz warten, bis die alte Version beendet ist.
+                    if (!erste) try { erste = sperre.WaitOne(20000); } catch (AbandonedMutexException) { erste = true; }
+                    System.Threading.Tasks.Task.Run(new Action(Aktualisierung.RaeumeAuf));
+                }
                 if (!erste) { MessageBox.Show("Windows Utility Tools läuft schon.", "Windows Utility Tools"); return; }
                 var app = new Application();
                 app.DispatcherUnhandledException += (o, e) =>

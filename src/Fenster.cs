@@ -312,18 +312,48 @@ namespace WindowsUtilityTools
                 var d = p.Details == null ? null : p.Details();
                 s.Children.Add(string.IsNullOrEmpty(d) ? new Border { Height = 10 } : Kasten(d));
             }
-            var punkt = new CheckBox { Content = "Vorher einen Wiederherstellungspunkt erstellen", IsChecked = true, Margin = new Thickness(0, 10, 0, 0) };
-            s.Children.Add(punkt);
-            if (auftrag.Any(p => p.K.StartsWith("c:"))) s.Children.Add(Hinweis("Gelöschte Dateien holt auch der Wiederherstellungspunkt nicht zurück."));
             if (auftrag.Any(p => p.K.StartsWith("p:") || p.K.StartsWith("v:"))) s.Children.Add(Hinweis("Beim Installieren stimmst du den Lizenzbedingungen der Programme zu."));
-            if (!await Frage("Das wird geändert", s, "Jetzt anwenden")) return;
-            await Fuehre(auftrag.ToList(), punkt.IsChecked == true);
+            if (!await Frage("Das wird geändert", s, "Weiter")) return;
+            await Fuehre(auftrag.ToList(), true);
         }
         static UIElement Hinweis(string s) { var t = Text(s, "Leise", false, "FsKlein"); t.Margin = new Thickness(0, 8, 0, 0); return t; }
 
-        internal async Task Fuehre(List<Posten> l, bool mitPunkt)
+        // Fragt vor jeder Änderung: 1 = mit Punkt, 0 = ohne, -1 = abbrechen.
+        Task<int> FragePunkt(List<Posten> l)
+        {
+            var t = new TaskCompletionSource<int>(); Action<int> fertig = w => { Weg(); t.TrySetResult(w); };
+            var s = new StackPanel(); s.Children.Add(Text("Damit kannst du Windows auf den jetzigen Stand zurücksetzen, falls etwas schiefgeht. Das dauert meist unter einer Minute."));
+            var schutz = Wiederherstellung.SchutzAn;
+            if (!schutz) s.Children.Add(Hinweis("Der Systemschutz ist ausgeschaltet. Für den Punkt wird er eingeschaltet und bleibt an."));
+            if (l.Any(p => p.K.StartsWith("c:"))) s.Children.Add(Hinweis("Gelöschte Dateien holt auch ein Wiederherstellungspunkt nicht zurück."));
+            Decke("Vorher einen Wiederherstellungspunkt erstellen?", s, Knopf("Abbrechen", () => fertig(-1)), Knopf("Ohne Punkt fortfahren", () => fertig(0)), Knopf(schutz ? "Punkt erstellen" : "Einschalten und Punkt erstellen", () => fertig(1), "Haupt"));
+            abbrechen = () => fertig(-1);
+            return t.Task;
+        }
+
+        // Zeigt einen Vorgang mit laufendem Balken. Liefert false und eine Meldung, wenn er scheitert.
+        async Task<bool> Warte(string titel, string text, Action<Action<string>> tu)
+        {
+            if (beschaeftigt) return false;
+            beschaeftigt = true; string fehler = null;
+            try
+            {
+                var t = Text(text); AutomationProperties.SetLiveSetting(t, AutomationLiveSetting.Polite);
+                var s = new StackPanel { Width = 480 }; s.Children.Add(new ProgressBar { IsIndeterminate = true, Margin = new Thickness(0, 4, 0, 12) }); s.Children.Add(t);
+                Decke(titel, s);
+                await Task.Run(() => tu(z => Dispatcher.BeginInvoke(new Action(() => t.Text = z))));
+            }
+            catch (Exception x) { Protokoll.Schreib(titel + ": " + x); fehler = x.Message; }
+            finally { beschaeftigt = false; Weg(); }
+            if (fehler != null) await Frage("Das hat nicht geklappt", Kasten(fehler), "Schließen", null);
+            return fehler == null;
+        }
+
+        internal async Task Fuehre(List<Posten> l, bool fragen)
         {
             if (beschaeftigt) return;
+            var mitPunkt = false;
+            if (fragen) { var w = await FragePunkt(l); if (w < 0 || beschaeftigt) return; mitPunkt = w == 1; }
             beschaeftigt = true;
             var fehler = new List<string>(); int fertig = 0; bool halt = false; var geschafft = new List<Posten>();
             try
@@ -340,7 +370,7 @@ namespace WindowsUtilityTools
                     schritt.Text = "Wiederherstellungspunkt wird erstellt …"; balken.IsIndeterminate = true;
                     Decke("Wird angewendet", mitte);
                     string grund = null;
-                    try { await Task.Run(() => Ausfuehrer.PowerShell("Checkpoint-Computer -Description 'Windows Utility Tools' -RestorePointType MODIFY_SETTINGS -WarningAction SilentlyContinue", null)); }
+                    try { await Task.Run(() => { if (!Wiederherstellung.SchutzAn) Wiederherstellung.SchutzEinschalten(); Wiederherstellung.Erstelle("Windows Utility Tools: vor " + (l.Count == 1 ? l[0].Name : Zahl(l.Count))); }); }
                     catch (Exception x) { grund = x.Message; Protokoll.Schreib("Wiederherstellungspunkt: " + grund); }
                     balken.IsIndeterminate = false;
                     if (grund != null && !await Frage("Kein Wiederherstellungspunkt", Text("Windows konnte keinen Wiederherstellungspunkt erstellen:\n" + grund + "\n\nTweaks lassen sich trotzdem über den Verlauf rückgängig machen."), "Trotzdem fortfahren")) return;

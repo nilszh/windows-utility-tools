@@ -1,0 +1,146 @@
+// Selbst-Update über GitHub und Wiederherstellungspunkte.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Management;
+using System.Net;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
+using System.Threading;
+
+namespace WindowsUtilityTools
+{
+    public static class Aktualisierung
+    {
+        const string Id = @"github:nilszh/windows-utility-tools#^WindowsUtilityTools\.exe$";
+        public const string Schalter = "--nach-update";
+        static string Exe { get { return Assembly.GetExecutingAssembly().Location; } }
+        public static Version Jetzige { get { var v = Assembly.GetExecutingAssembly().GetName().Version; return new Version(v.Major, v.Minor, v.Build); } }
+
+        public static Version LiesVersion(string tag)
+        {
+            var m = Regex.Match(tag ?? "", @"^v?(\d{1,6}\.\d{1,6}\.\d{1,6})$");
+            return m.Success ? new Version(m.Groups[1].Value) : null;
+        }
+
+        // Neuere Version oder null.
+        public static GitHub.Release Suche()
+        {
+            GitHub.Release r;
+            try { r = GitHub.Neueste(Id); }
+            catch (WebException x)
+            {
+                var a = x.Response as HttpWebResponse;
+                if (a != null && a.StatusCode == HttpStatusCode.NotFound) throw new InvalidOperationException("Auf GitHub gibt es noch keine öffentliche Version.");
+                throw new InvalidOperationException("GitHub ist nicht erreichbar: " + x.Message);
+            }
+            var v = LiesVersion(r.tag_name);
+            if (v == null) throw new InvalidOperationException("Die Version auf GitHub ist nicht lesbar: " + r.tag_name);
+            return v > Jetzige ? r : null;
+        }
+
+        // Lädt, prüft, tauscht die .exe aus und startet sie. Danach muss sich das Programm beenden.
+        public static void Installiere(GitHub.Release r, Action<string> zeile)
+        {
+            var d = GitHub.Waehle(r, Id); var neu = Exe + ".neu";
+            try
+            {
+                zeile("Version " + LiesVersion(r.tag_name) + " wird geladen …");
+                using (GitHub.LadeGeprueft(d, neu, FileShare.Read | FileShare.Delete))
+                {
+                    Tausche(Exe, neu);
+                    Protokoll.Schreib("Update auf " + r.tag_name + ", " + d.digest);
+                    zeile("Die neue Version wird gestartet …");
+                    try { using (Process.Start(new ProcessStartInfo(Exe, Schalter) { UseShellExecute = false })) { } }
+                    catch (Exception) { File.Move(Exe, neu); File.Move(Exe + ".alt", Exe); throw; }
+                }
+            }
+            finally { try { File.Delete(neu); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
+        }
+
+        // Windows erlaubt, eine laufende .exe umzubenennen, aber nicht, sie zu überschreiben.
+        public static void Tausche(string exe, string neu)
+        {
+            var alt = exe + ".alt";
+            File.Delete(alt);
+            File.Move(exe, alt);
+            try { File.Move(neu, exe); }
+            catch (Exception) { File.Move(alt, exe); throw; }
+        }
+
+        public static void RaeumeAuf()
+        {
+            for (int i = 0; i < 10 && File.Exists(Exe + ".alt"); i++)
+                try { File.Delete(Exe + ".alt"); } catch (IOException) { Thread.Sleep(500); } catch (UnauthorizedAccessException) { Thread.Sleep(500); }
+        }
+    }
+
+    public class Punkt { public uint Nummer; public string Name; public DateTime Zeitpunkt; }
+
+    public static class Wiederherstellung
+    {
+        const string Pfad = @"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore";
+        [DllImport("srclient.dll")]
+        static extern int SRRemoveRestorePoint(int nummer);
+
+        static string Laufwerk { get { return Path.GetPathRoot(Environment.GetFolderPath(Environment.SpecialFolder.Windows)); } }
+        public static bool SchutzAn { get { var v = Registrierung.Lies(Pfad, "RPSessionInterval"); return v is int && (int)v == 1; } }
+
+        public static List<Punkt> Liste()
+        {
+            try
+            {
+                using (var s = new ManagementObjectSearcher(@"root\default", "SELECT SequenceNumber,Description,CreationTime FROM SystemRestore"))
+                using (var c = s.Get())
+                    return c.Cast<ManagementBaseObject>().Select(o => new Punkt { Nummer = (uint)o["SequenceNumber"], Name = Convert.ToString(o["Description"]), Zeitpunkt = LiesZeit(Convert.ToString(o["CreationTime"])) }).OrderByDescending(p => p.Nummer).ToList();
+            }
+            catch (ManagementException x)
+            {
+                if (x.ErrorCode == ManagementStatus.AccessDenied) throw new InvalidOperationException("Dafür sind Administratorrechte nötig.");
+                throw;
+            }
+        }
+        // Windows liefert die Zeit in UTC.
+        public static DateTime LiesZeit(string s) { return DateTime.SpecifyKind(DateTime.ParseExact(s.Substring(0, 14), "yyyyMMddHHmmss", System.Globalization.CultureInfo.InvariantCulture), DateTimeKind.Utc).ToLocalTime(); }
+
+        static uint Rufe(string methode, params object[] werte)
+        {
+            using (var k = new ManagementClass(@"root\default", "SystemRestore", null)) return Convert.ToUInt32(k.InvokeMethod(methode, werte));
+        }
+
+        public static void Erstelle(string name)
+        {
+            if (!SchutzAn) throw new InvalidOperationException("Der Systemschutz ist ausgeschaltet. Unter „Wiederherstellung“ kannst du ihn einschalten.");
+            // Sonst überspringt Windows den Punkt still, wenn es in den letzten 24 Stunden schon einen gab.
+            var sperre = RegEintrag.Lies(Pfad + "|SystemRestorePointCreationFrequency|0|"); var alt = Registrierung.Merke(sperre);
+            var vorher = Hoechste(); uint r;
+            Registrierung.Setze(sperre, "0");
+            try { r = Rufe("CreateRestorePoint", name.Length > 200 ? name.Substring(0, 200) : name, 12u, 100u); }
+            finally { Registrierung.Stelle(sperre, alt); }
+            if (r != 0) throw new InvalidOperationException("Windows meldet Fehler " + r + ".");
+            for (int i = 0; i < 20; i++) { if (Hoechste() > vorher) return; Thread.Sleep(500); }
+            throw new InvalidOperationException("Windows hat keinen neuen Punkt angelegt.");
+        }
+        static uint Hoechste() { return Liste().Select(p => p.Nummer).DefaultIfEmpty(0u).Max(); }
+
+        public static void Loesche(Punkt p)
+        {
+            var r = SRRemoveRestorePoint((int)p.Nummer);
+            if (r != 0) throw new InvalidOperationException("Der Punkt ließ sich nicht löschen (Code " + r + ").");
+        }
+
+        // Merkt die Wiederherstellung vor und startet den PC neu. Windows stellt beim Hochfahren wieder her.
+        public static void Lade(Punkt p)
+        {
+            var r = Rufe("Restore", p.Nummer);
+            if (r != 0) throw new InvalidOperationException("Windows kann diesen Punkt nicht laden (Fehler " + r + ").");
+            var n = Ausfuehrer.Starte(Ausfuehrer.System32("shutdown.exe"), "/r /t 15 /c \"Der Wiederherstellungspunkt wird geladen.\"", null);
+            if (n.Code != 0) throw new InvalidOperationException("Der Punkt ist vorbereitet, aber der Neustart klappte nicht. Starte den PC bitte selbst neu.");
+        }
+
+        public static void SchutzEinschalten() { Ausfuehrer.PowerShell("Enable-ComputerRestore -Drive '" + Laufwerk + "'", null); if (!SchutzAn) throw new InvalidOperationException("Windows hat den Systemschutz nicht eingeschaltet."); }
+    }
+}

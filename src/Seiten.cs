@@ -23,7 +23,7 @@ namespace WindowsUtilityTools
         {
             { "Programme", new[] { "Programme", "Programm-Updates", "Windows-Apps", "Autostart" } },
             { "Windows", new[] { "Tweaks", "Windows Update", "Werkzeuge", "Aufräumen" } },
-            { "Dein PC", new[] { "Hardware", "Verlauf", "Einstellungen" } }
+            { "Dein PC", new[] { "Hardware", "Verlauf", "Wiederherstellung", "Einstellungen" } }
         };
         Dictionary<string, SeitenInfo> info;
         Dictionary<string, SeitenInfo> Info
@@ -43,6 +43,7 @@ namespace WindowsUtilityTools
                     { "Aufräumen", new SeitenInfo { Kenn = "c:", Icon = "M5 7h14 M10 4h4 M7 7l1 13h8l1-13 M10 11v5 M14 11v5", Kurz = () => muellFertig ? Groesse(muell.Sum(x => x.Groesse)) + " löschbar" : "Wird gemessen …" } },
                     { "Hardware", new SeitenInfo { Icon = "M7 7h10v10H7z M10 3v4 M14 3v4 M10 17v4 M14 17v4 M3 10h4 M3 14h4 M17 10h4 M17 14h4", Kurz = () => { if (geraete == null) return "Wird gelesen …"; var n = geraete.Count(g => g.Fehlt); return n == 0 ? "Alle Geräte haben Treiber" : n == 1 ? "1 Gerät ohne Treiber" : n + " Geräte ohne Treiber"; } } },
                     { "Verlauf", new SeitenInfo { Icon = "M12 4 A8 8 0 1 0 12.01 4 Z M12 8v4l3 2" } },
+                    { "Wiederherstellung", new SeitenInfo { Icon = "M4 13 A8 8 0 1 0 6 7 M4 5v5h5 M12 9v4l3 2" } },
                     { "Einstellungen", new SeitenInfo { Icon = "M12 9 A3 3 0 1 0 12.01 9 Z M12 3v3 M12 18v3 M3 12h3 M18 12h3 M5.6 5.6l2.1 2.1 M16.3 16.3l2.1 2.1 M18.4 5.6l-2.1 2.1 M7.7 16.3l-2.1 2.1" } }
                 });
             }
@@ -56,12 +57,13 @@ namespace WindowsUtilityTools
                 {
                     { "Übersicht", SeiteUebersicht }, { "Programme", SeiteProgramme }, { "Programm-Updates", SeiteUpdates }, { "Windows-Apps", SeiteApps }, { "Autostart", SeiteAutostart },
                     { "Tweaks", SeiteTweaks }, { "Windows Update", SeiteWindowsUpdate }, { "Werkzeuge", SeiteWerkzeuge }, { "Aufräumen", SeiteAufraeumen },
-                    { "Hardware", SeiteHardware }, { "Verlauf", SeiteVerlauf }, { "Einstellungen", SeiteEinstellungen }
+                    { "Hardware", SeiteHardware }, { "Verlauf", SeiteVerlauf }, { "Wiederherstellung", SeiteWiederherstellung }, { "Einstellungen", SeiteEinstellungen }
                 });
             }
         }
         public IEnumerable<string> SeitenNamen { get { return Seiten.Keys; } }
         public void Oeffne(string s) { Gehe(s); }
+        internal void OhneLadefehler() { ladefehler.Clear(); }
 
         // ---------- Daten ----------
         readonly Dictionary<string, string[][]> programme = Json.Lade<Dictionary<string, string[][]>>("programme.json");
@@ -75,6 +77,8 @@ namespace WindowsUtilityTools
         List<AutostartEintrag> autostart = new List<AutostartEintrag>();
         List<Muell> muell = Aufraeumen.Liste();
         List<Geraet> geraete;
+        internal List<Punkt> punkte;
+        internal GitHub.Release neueVersion; string updateStand; bool updateGesucht;
         bool muellFertig;
         readonly Dictionary<string, string> ladefehler = new Dictionary<string, string>();
         readonly Dictionary<string, ImageSource> bilder = new Dictionary<string, ImageSource>();
@@ -86,12 +90,14 @@ namespace WindowsUtilityTools
         {
             runde++; ladefehler.Clear(); Symbole.Vergiss();
             autostart = Autostart.Lies();
-            muell = Aufraeumen.Liste(); muellFertig = false; installiert = null; updates = null; vorhandeneApps = null;
+            muell = Aufraeumen.Liste(); muellFertig = false; installiert = null; updates = null; punkte = null; vorhandeneApps = null;
             Zeichne();
             Lade("Programme", () => { var i = Winget.Installiert(); foreach (var p in AlleProgramme) if (GitHub.Ist(p[0]) && Symbole.Installiert(p[1])) i.Add(p[0]); return i; }, x => installiert = x, "Übersicht");
             Lade("Programm-Updates", Winget.Updates, x => updates = x, "Übersicht");
             Lade("Windows-Apps", () => WindowsApps.Vorhanden(Admin()), x => vorhandeneApps = x, "Programme");
             Lade("Aufräumen", () => { foreach (var m in muell) m.Groesse = m.Messe(); return true; }, x => muellFertig = true, "Übersicht");
+            Lade("Wiederherstellung", Wiederherstellung.Liste, x => punkte = x);
+            if (!updateGesucht && SucheBeimStart) { updateGesucht = true; var y = SucheUpdate(false); }
             if (geraete == null) Lade("Hardware", Hardware.Lies, x => geraete = x, "Übersicht");
             Lade("Icons", () =>
             {
@@ -278,6 +284,7 @@ namespace WindowsUtilityTools
         void SeiteUebersicht()
         {
             Kopf("Übersicht", null);
+            if (neueVersion != null) { var u = Karte(Zeile(null, "Version " + Aktualisierung.LiesVersion(neueVersion.tag_name) + " ist da", "Du benutzt Version " + Aktualisierung.Jetzige + ".", 0, true, Knopf("Jetzt aktualisieren", () => { var y = InstalliereUpdate(); }, "Haupt"))); u.Margin = new Thickness(0, 12, 0, 0); inhalt.Children.Add(u); }
             if (Konto.Abweichend) inhalt.Children.Add(Kasten("Das Programm läuft unter dem Konto „" + Environment.UserName + "“, angemeldet ist aber „" + Konto.Angemeldet() + "“. Persönliche Einstellungen würden im falschen Konto geändert."));
             var g = new System.Windows.Controls.Primitives.UniformGrid { Columns = 4 };
             g.SizeChanged += (o, e) => { var n = Math.Max(2, (int)(e.NewSize.Width / 215)); if (g.Columns != n) g.Columns = n; };
@@ -498,7 +505,7 @@ namespace WindowsUtilityTools
             }
             var s = new StackPanel(); s.Children.Add(Text(w.text)); s.Children.Add(Kasten(w.befehl));
             if (!await Frage(w.name, s, w.knopf)) return;
-            await Fuehre(new List<Posten> { new Posten { K = "w:" + w.id, Name = w.name, Art = w.knopf, Neustart = w.neustart ? "pc" : null, VerlaufArt = "Werkzeug ausgeführt", Tun = z => Ausfuehrer.PowerShell(w.befehl, z) } }, false);
+            await Fuehre(new List<Posten> { new Posten { K = "w:" + w.id, Name = w.name, Art = w.knopf, Neustart = w.neustart ? "pc" : null, VerlaufArt = "Werkzeug ausgeführt", Tun = z => Ausfuehrer.PowerShell(w.befehl, z) } }, true);
         }
 
         void SeiteAufraeumen()
@@ -552,9 +559,77 @@ namespace WindowsUtilityTools
                     if (v.Schluessel.StartsWith("t:")) { var t = AlleTweaks.FirstOrDefault(y => y.id == id); if (t != null && TweakKern.Aktiv(t)) zurueck = () => PostenTweak(t); }
                     else { var a = autostart.FirstOrDefault(y => y.Schluessel == id); if (a != null && !a.An) zurueck = () => PostenAutostart(a); }
                 }
-                if (zurueck != null) { b = Knopf("Rückgängig", () => { var y = Fuehre(new List<Posten> { zurueck() }, false); }); AutomationProperties.SetName(b, v.Name + " rückgängig machen"); }
+                if (zurueck != null) { b = Knopf("Rückgängig", () => { var y = Fuehre(new List<Posten> { zurueck() }, true); }); AutomationProperties.SetName(b, v.Name + " rückgängig machen"); }
                 inhalt.Children.Add(Karte(Zeile(null, v.Name, v.Art + ", " + v.Zeit, 0, false, b)));
             }
+        }
+
+        void SeiteWiederherstellung()
+        {
+            Kopf("Wiederherstellung", "Ein Wiederherstellungspunkt merkt sich Systemdateien, Einstellungen und installierte Programme. Deine eigenen Dateien bleiben beim Laden unverändert.");
+            var k = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) }; inhalt.Children.Add(k);
+            if (!Wiederherstellung.SchutzAn)
+            {
+                var an = Knopf("Systemschutz einschalten", () => { var y = PunktArbeit("Systemschutz einschalten", "Der Systemschutz wird eingeschaltet …", Wiederherstellung.SchutzEinschalten); }, "Haupt"); an.Margin = new Thickness(0); k.Children.Add(an);
+                inhalt.Children.Add(Hinweis("Der Systemschutz ist ausgeschaltet. Windows kann deshalb keine neuen Punkte anlegen."));
+            }
+            else { var neu = Knopf("Punkt erstellen", () => { var y = PunktErstellen(); }, "Haupt"); neu.Margin = new Thickness(0); k.Children.Add(neu); }
+            if (!Zustand(inhalt, "Wiederherstellung", punkte != null, "Wiederherstellungspunkte werden gelesen …")) return;
+            if (punkte.Count == 0) inhalt.Children.Add(Leer("Es gibt noch keine Wiederherstellungspunkte."));
+            foreach (var x in punkte)
+            {
+                var p = x; var zeit = p.Zeitpunkt.ToString("dd-MM-yyyy HH:mm:ss");
+                var laden = Knopf("Laden", () => { var y = PunktLaden(p, zeit); }); AutomationProperties.SetName(laden, p.Name + " vom " + zeit + " laden");
+                var weg = Knopf("Löschen", () => { var y = PunktLoeschen(p, zeit); }); AutomationProperties.SetName(weg, p.Name + " vom " + zeit + " löschen");
+                inhalt.Children.Add(Karte(Zeile(null, p.Name, zeit, 0, false, laden, weg)));
+            }
+        }
+        async Task PunktArbeit(string titel, string text, Action tu)
+        {
+            var gut = await Warte(titel, text, z => tu()); LadeAlles();
+            if (gut) Melde(titel + ": erledigt.");
+        }
+        async Task PunktErstellen()
+        {
+            var t = new TextBox { Text = "Eigener Punkt", MaxLength = 100, Margin = new Thickness(0, 6, 0, 0) }; AutomationProperties.SetName(t, "Name des Punktes");
+            var s = new StackPanel(); s.Children.Add(Text("Name")); s.Children.Add(t);
+            if (!await Frage("Wiederherstellungspunkt erstellen", s, "Erstellen")) return;
+            var n = t.Text.Trim(); if (n == "") n = "Eigener Punkt";
+            await PunktArbeit("Punkt erstellen", "Der Wiederherstellungspunkt wird erstellt …", () => Wiederherstellung.Erstelle(n));
+        }
+        async Task PunktLoeschen(Punkt p, string zeit)
+        {
+            if (!await Frage("Wiederherstellungspunkt löschen?", Text("„" + p.Name + "“ vom " + zeit + " wird endgültig gelöscht. Das lässt sich nicht rückgängig machen."), "Löschen")) return;
+            await PunktArbeit("Punkt löschen", "Der Wiederherstellungspunkt wird gelöscht …", () => Wiederherstellung.Loesche(p));
+        }
+        async Task PunktLaden(Punkt p, string zeit)
+        {
+            var s = new StackPanel(); s.Children.Add(Text("Windows wird auf den Stand von „" + p.Name + "“ vom " + zeit + " zurückgesetzt."));
+            s.Children.Add(Hinweis("Der PC startet dafür neu. Speichere vorher alle offenen Dateien."));
+            s.Children.Add(Hinweis("Programme, Treiber und Tweaks, die danach dazukamen, sind dann wieder weg. Schalte den PC währenddessen nicht aus."));
+            if (!await Frage("Wiederherstellungspunkt laden?", s, "Laden und neu starten")) return;
+            if (await Warte("Punkt laden", "Die Wiederherstellung wird vorbereitet …", z => Wiederherstellung.Lade(p))) Melde("Der PC startet in 15 Sekunden neu.");
+        }
+
+        // ---------- Eigene Updates ----------
+        static bool SucheBeimStart { get { return Registrierung.Lies(Einstellungen, "UpdateSuche") as string != "aus"; } }
+        async Task SucheUpdate(bool melden)
+        {
+            updateStand = "Es wird nach Updates gesucht …"; if (seite == "Einstellungen") Zeichne();
+            try { neueVersion = await Task.Run(new Func<GitHub.Release>(Aktualisierung.Suche)); updateStand = neueVersion == null ? "Du hast die neueste Version." : "Version " + Aktualisierung.LiesVersion(neueVersion.tag_name) + " ist verfügbar."; }
+            catch (Exception x) { Protokoll.Schreib("Update-Suche: " + x); updateStand = x is InvalidOperationException ? x.Message : "Die Suche ist fehlgeschlagen: " + x.Message; }
+            if (beschaeftigt) return;
+            if (seite == "Einstellungen" || (seite == "Übersicht" && neueVersion != null)) Zeichne();
+            if (melden) Melde(updateStand);
+        }
+        async Task InstalliereUpdate()
+        {
+            var r = neueVersion; var s = new StackPanel();
+            s.Children.Add(Text("Die neue Version wird von GitHub geladen, mit der Prüfsumme verglichen und ersetzt diese Datei. Danach startet das Programm neu."));
+            if (auftrag.Count > 0) s.Children.Add(Hinweis(Zahl(auftrag.Count) + " vorgemerkt. Der Auftrag geht beim Neustart verloren."));
+            if (!string.IsNullOrWhiteSpace(r.body)) s.Children.Add(Kasten(r.body.Length > 1500 ? r.body.Substring(0, 1500) + " …" : r.body.Trim()));
+            if (!await Frage("Auf Version " + Aktualisierung.LiesVersion(r.tag_name) + " aktualisieren?", s, "Aktualisieren")) return;
+            if (await Warte("Update", "Die neue Version wird geladen …", z => Aktualisierung.Installiere(r, z))) Close();
         }
 
         void SeiteEinstellungen()
@@ -578,9 +653,14 @@ namespace WindowsUtilityTools
             inhalt.Children.Add(Titel("Helligkeit"));
             if (stil == "technik") inhalt.Children.Add(Leer("Dieser Stil ist immer dunkel."));
             else { inhalt.Children.Add(wahl("hell", "Hell", null, hell == "light", null, () => Stelle(null, null, "light", true))); inhalt.Children.Add(wahl("hell", "Dunkel", null, hell == "dark", null, () => Stelle(null, null, "dark", true))); }
-            inhalt.Children.Add(Titel("Über das Programm"));
-            var v = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
-            inhalt.Children.Add(Karte(Zeile(null, "Windows Utility Tools " + v.ToString(3), "Protokolle liegen in " + Protokoll.Ordner, 0, true, Knopf("Protokolle öffnen", () => { Directory.CreateDirectory(Protokoll.Ordner); Ausfuehrer.Oeffne(Protokoll.Ordner); }))));
+            inhalt.Children.Add(Titel("Updates"));
+            var knopf = neueVersion != null ? Knopf("Jetzt aktualisieren", () => { var y = InstalliereUpdate(); }, "Haupt") : Knopf("Nach Updates suchen", () => { var y = SucheUpdate(true); });
+            inhalt.Children.Add(Karte(Zeile(null, "Version " + Aktualisierung.Jetzige, updateStand ?? "Neue Versionen kommen von GitHub.", 0, true, knopf)));
+            var auto = new CheckBox { Style = (Style)FindResource("Schalter"), IsChecked = SucheBeimStart }; AutomationProperties.SetName(auto, "Beim Start nach Updates suchen");
+            auto.Click += (o, e) => Registrierung.Schreib(Einstellungen, "UpdateSuche", auto.IsChecked == true ? "an" : "aus", RegistryValueKind.String);
+            inhalt.Children.Add(Karte(Zeile(null, "Beim Start nach Updates suchen", "Fragt nur die neueste Version bei GitHub ab.", 0, false, auto)));
+            inhalt.Children.Add(Titel("Protokolle"));
+            inhalt.Children.Add(Karte(Zeile(null, "Protokolle", Protokoll.Ordner, 0, true, Knopf("Ordner öffnen", () => { Directory.CreateDirectory(Protokoll.Ordner); Ausfuehrer.Oeffne(Protokoll.Ordner); }))));
         }
     }
 }

@@ -18,6 +18,8 @@ Das Programm braucht Administratorrechte. Die .exe ist nicht signiert, deshalb k
 - **Programme:** installieren, aktualisieren und entfernen über WinGet, Auswahl als Datei speichern und laden
 - **Tweaks:** Datenschutz, Werbung, Explorer, Taskleiste, Spiele und System
 - **Windows-Apps, Autostart, Windows Update, Werkzeuge und Aufräumen**
+- **Wiederherstellung:** Wiederherstellungspunkte erstellen, laden und löschen. Vor jeder Änderung am System fragt das Programm, ob es einen Punkt anlegen soll.
+- **Updates:** Das Programm sucht beim Start auf GitHub nach einer neuen Version und installiert sie auf Wunsch. Die Suche lässt sich ausschalten.
 - **Verlauf:** vor jedem Tweak werden die bisherigen Werte gesichert und lassen sich zurückholen
 
 Nichts wird sofort geändert. Alles sammelt sich als Auftrag und wird vor dem Anwenden mit altem und neuem Wert angezeigt. Ausnahme sind die Werkzeuge, sie starten einzeln nach einer Rückfrage.
