@@ -1,0 +1,464 @@
+// Zugriff auf Programme, Apps, Autostart, Speicherplatz und Hardware dieses PCs.
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Management;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Microsoft.Win32;
+
+namespace WindowsUtilityTools
+{
+    public class ProgrammUpdate { public string Id, Name, Alt, Neu; }
+
+    public static class Winget
+    {
+        static readonly string Exe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Microsoft\WindowsApps\winget.exe");
+        const string Still = " --accept-source-agreements --disable-interactivity --source ";
+        // Kennungen wie 9MV0B5HZVK9Z stehen im Microsoft Store.
+        static string Quelle(string id) { return Regex.IsMatch(id, "^[9X][A-Z0-9]{11}$") ? "msstore" : "winget"; }
+        public static bool Da { get { return File.Exists(Exe); } }
+        static readonly Regex IdMuster = new Regex(@"^[A-Za-z0-9][A-Za-z0-9.+_-]*$");
+        public static bool Gueltig(string id) { return IdMuster.IsMatch(id); }
+
+        static Lauf Rufe(string a, string quelle, Action<string> zeile)
+        {
+            if (!Da) throw new InvalidOperationException("WinGet fehlt. Unter „Werkzeuge“ kannst du es reparieren.");
+            return Ausfuehrer.Starte(Exe, a + Still + quelle, zeile);
+        }
+
+        public static HashSet<string> Installiert()
+        {
+            var datei = Path.Combine(Path.GetTempPath(), "wut-" + Guid.NewGuid().ToString("N") + ".json");
+            try
+            {
+                Rufe("export -o \"" + datei + "\"", "winget", null);
+                if (!File.Exists(datei)) throw new InvalidOperationException("WinGet hat keine Programmliste geliefert.");
+                return LiesExport(File.ReadAllText(datei));
+            }
+            finally { File.Delete(datei); }
+        }
+
+        public static HashSet<string> LiesExport(string json)
+        {
+            return new HashSet<string>(Regex.Matches(json, "\"PackageIdentifier\"\\s*:\\s*\"([^\"]+)\"").Cast<Match>().Select(m => m.Groups[1].Value), StringComparer.OrdinalIgnoreCase);
+        }
+
+        public static List<ProgrammUpdate> Updates() { return LiesTabelle(Rufe("upgrade", "winget", null).Text); }
+
+        // WinGet gibt nur eine Texttabelle aus. Die Spalten stehen unter den Wörtern der Kopfzeile.
+        public static List<ProgrammUpdate> LiesTabelle(string text)
+        {
+            var l = new List<ProgrammUpdate>();
+            var z = text.Replace("\r", "").Split('\n').Where(s => s.Trim().Length > 0).ToArray();
+            int[] sp = null;
+            for (int i = 0; i < z.Length; i++)
+            {
+                if (i + 1 < z.Length && Regex.IsMatch(z[i + 1], "^-{20,}$"))
+                {
+                    sp = Regex.Matches(z[i], @"\S+").Cast<Match>().Select(m => m.Index).ToArray();
+                    i++; continue;
+                }
+                if (sp == null || sp.Length < 4 || z[i].Length <= sp[3] || Enumerable.Range(1, 3).Any(n => z[i][sp[n] - 1] != ' ')) continue;
+                Func<int, string> t = n => (n + 1 < sp.Length && z[i].Length > sp[n + 1] ? z[i].Substring(sp[n], sp[n + 1] - sp[n]) : z[i].Substring(sp[n])).Trim();
+                if (Gueltig(t(1)) && t(3).Length > 0) l.Add(new ProgrammUpdate { Name = t(0), Id = t(1), Alt = t(2), Neu = t(3) });
+            }
+            return l;
+        }
+
+        static void Fuehre(string a, string id, Action<string> zeile)
+        {
+            if (!Gueltig(id)) throw new ArgumentException("Ungültige Kennung: " + id);
+            var r = Rufe(a + " --id " + id + " --exact --silent", Quelle(id), zeile);
+            // Schon installiert oder schon aktuell ist kein Fehler.
+            if (r.Code == 0 || r.Code == unchecked((int)0x8A15002B) || r.Code == unchecked((int)0x8A150061)) return;
+            Protokoll.Schreib(r.Text);
+            var letzte = r.Text.Split('\n').Select(s => s.Trim()).LastOrDefault(s => s.Any(char.IsLetter));
+            throw new InvalidOperationException((letzte ?? "WinGet meldet einen Fehler.") + " (Code 0x" + r.Code.ToString("X8") + ")");
+        }
+        public static void Installiere(string id, Action<string> z) { Fuehre("install --accept-package-agreements", id, z); }
+        public static void Aktualisiere(string id, Action<string> z) { Fuehre("upgrade --accept-package-agreements", id, z); }
+        public static void Entferne(string id, Action<string> z) { Fuehre("uninstall", id, z); }
+    }
+
+    // Programme, die es nur als Installer in einem GitHub-Release gibt: "github:Besitzer/Projekt#Muster der Datei".
+    public static class GitHub
+    {
+        public class Datei { public string name, browser_download_url, digest; }
+        public class Release { public string tag_name; public Datei[] assets; }
+        static readonly Regex Form = new Regex(@"^github:([\w.-]+/[\w.-]+)#(.+)$");
+        public static bool Ist(string id) { return Form.IsMatch(id); }
+        public static string Projekt(string id) { return Form.Match(id).Groups[1].Value; }
+
+        static Stream Hole(string url)
+        {
+            var a = (System.Net.HttpWebRequest)System.Net.WebRequest.Create(url);
+            a.UserAgent = "WindowsUtilityTools"; a.Timeout = 30000; a.ReadWriteTimeout = 60000;
+            return a.GetResponse().GetResponseStream();
+        }
+
+        public static Datei Waehle(Release r, string id)
+        {
+            var m = new Regex(Form.Match(id).Groups[2].Value, RegexOptions.IgnoreCase);
+            var d = r.assets.FirstOrDefault(x => m.IsMatch(x.name));
+            if (d == null) throw new InvalidOperationException("Die neueste Version enthält keinen passenden Installer.");
+            if (!d.browser_download_url.StartsWith("https://github.com/" + Projekt(id) + "/", StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Der Download liegt nicht im erwarteten GitHub-Projekt.");
+            if (d.digest == null || !Regex.IsMatch(d.digest, "^sha256:[0-9a-f]{64}$")) throw new InvalidOperationException("GitHub nennt keine Prüfsumme für den Installer.");
+            return d;
+        }
+
+        public static void Installiere(string id, Action<string> zeile)
+        {
+            Release r;
+            using (var l = new StreamReader(Hole("https://api.github.com/repos/" + Projekt(id) + "/releases/latest"), Encoding.UTF8)) r = Json.Lies<Release>(l.ReadToEnd());
+            var d = Waehle(r, id);
+            var ordner = Path.Combine(Path.GetTempPath(), "wut-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(ordner);
+            var datei = Path.Combine(ordner, "setup.exe");
+            try
+            {
+                zeile(d.name + " wird geladen …");
+                using (var q = Hole(d.browser_download_url)) using (var z = File.Create(datei)) q.CopyTo(z);
+                // Die Datei bleibt ab der Prüfung geöffnet, damit sie niemand vor dem Start austauschen kann.
+                using (var f = new FileStream(datei, FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    string h; using (var s = System.Security.Cryptography.SHA256.Create()) h = "sha256:" + BitConverter.ToString(s.ComputeHash(f)).Replace("-", "").ToLowerInvariant();
+                    if (h != d.digest) throw new InvalidOperationException("Die Prüfsumme stimmt nicht. Der Installer wurde nicht gestartet.");
+                    Protokoll.Schreib("GitHub: " + Projekt(id) + " " + r.tag_name + " " + h);
+                    zeile("Der Installer ist geöffnet. Folge dort den Schritten.");
+                    using (var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(datei) { UseShellExecute = false }))
+                    {
+                        p.WaitForExit();
+                        if (p.ExitCode != 0) throw new InvalidOperationException("Der Installer wurde abgebrochen oder meldet einen Fehler (Code " + p.ExitCode + ").");
+                    }
+                }
+            }
+            finally { try { Directory.Delete(ordner, true); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
+        }
+    }
+
+    public static class WindowsApps
+    {
+        public static HashSet<string> Vorhanden(bool alleNutzer)
+        {
+            var t = Ausfuehrer.PowerShell("Get-AppxPackage " + (alleNutzer ? "-AllUsers " : "") + "| ForEach-Object Name | Sort-Object -Unique", null);
+            return new HashSet<string>(t.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).Select(s => s.Trim()), StringComparer.OrdinalIgnoreCase);
+        }
+        public static void Entferne(string name)
+        {
+            if (!Winget.Gueltig(name)) throw new ArgumentException("Ungültiger App-Name: " + name);
+            Ausfuehrer.PowerShell("Get-AppxPackage -AllUsers -Name '" + name + "' | Remove-AppxPackage -AllUsers\nGet-AppxProvisionedPackage -Online | Where-Object DisplayName -eq '" + name + "' | Remove-AppxProvisionedPackage -Online -AllUsers | Out-Null\nif (Get-AppxPackage -Name '" + name + "') { throw 'Windows lässt diese App nicht entfernen.' }", null);
+        }
+    }
+
+    public class AutostartEintrag
+    {
+        public string Name, Befehl, Quelle, Freigabe, Exe;
+        public bool An;
+        public string Schluessel { get { return Freigabe + "|" + Name; } }
+    }
+
+    public static class Autostart
+    {
+        const string Lauf = @"Software\Microsoft\Windows\CurrentVersion\Run";
+        const string Frei = @"\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\";
+
+        public static List<AutostartEintrag> Lies()
+        {
+            var l = new List<AutostartEintrag>();
+            Run(l, @"HKCU\" + Lauf, "HKCU" + Frei + "Run", "Nur für dich");
+            Run(l, @"HKLM\" + Lauf, "HKLM" + Frei + "Run", "Für alle Benutzer");
+            Run(l, @"HKLM\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run", "HKLM" + Frei + "Run32", "Für alle Benutzer");
+            Ordner(l, Environment.SpecialFolder.Startup, "HKCU" + Frei + "StartupFolder");
+            Ordner(l, Environment.SpecialFolder.CommonStartup, "HKLM" + Frei + "StartupFolder");
+            return l.OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        }
+
+        static void Run(List<AutostartEintrag> l, string pfad, string frei, string quelle)
+        {
+            string rest;
+            using (var w = Registrierung.Wurzel(pfad, out rest))
+            using (var k = w.OpenSubKey(rest))
+            {
+                if (k == null) return;
+                foreach (var n in k.GetValueNames().Where(x => x.Length > 0))
+                {
+                    var b = Convert.ToString(k.GetValue(n));
+                    if (b.Length > 0) l.Add(new AutostartEintrag { Name = n, Befehl = b, Quelle = quelle, Freigabe = frei, Exe = ExeAus(b), An = IstAn(Registrierung.Lies(frei, n) as byte[]) });
+                }
+            }
+        }
+
+        static void Ordner(List<AutostartEintrag> l, Environment.SpecialFolder o, string frei)
+        {
+            var p = Environment.GetFolderPath(o);
+            if (!Directory.Exists(p)) return;
+            foreach (var f in Directory.GetFiles(p).Where(x => !x.EndsWith("desktop.ini", StringComparison.OrdinalIgnoreCase)))
+            {
+                var n = Path.GetFileName(f);
+                l.Add(new AutostartEintrag { Name = n, Befehl = f, Quelle = "Autostart-Ordner", Freigabe = frei, Exe = f, An = IstAn(Registrierung.Lies(frei, n) as byte[]) });
+            }
+        }
+
+        public static string ExeAus(string befehl)
+        {
+            var m = Regex.Match(befehl, "^\\s*\"([^\"]+)\"|^\\s*(.+?\\.exe)", RegexOptions.IgnoreCase);
+            return m.Success ? (m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value) : befehl;
+        }
+
+        // Gleiche Ablage wie im Task-Manager: gerades erstes Byte = an, ungerades = aus.
+        public static bool IstAn(byte[] b) { return b == null || b.Length == 0 || b[0] % 2 == 0; }
+        public static byte[] Wert(bool an)
+        {
+            var b = new byte[12];
+            b[0] = (byte)(an ? 2 : 3);
+            if (!an) BitConverter.GetBytes(DateTime.Now.ToFileTime()).CopyTo(b, 4);
+            return b;
+        }
+        public static void Setze(AutostartEintrag e, bool an) { Registrierung.Schreib(e.Freigabe, e.Name, Wert(an), RegistryValueKind.Binary); }
+    }
+
+    public class Muell { public string Id, Name, Text; public int Risiko; public long Groesse; public Func<long> Messe; public Action Loesche; }
+
+    public static class Aufraeumen
+    {
+        [StructLayout(LayoutKind.Sequential)]
+        struct Korb { public int Laenge; public long Groesse; public long Anzahl; }
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+        static extern int SHQueryRecycleBin(string pfad, ref Korb k);
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+        static extern int SHEmptyRecycleBin(IntPtr fenster, string pfad, int flags);
+
+        public static List<Muell> Liste()
+        {
+            var win = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+            var temp = new[] { Path.GetTempPath(), Path.Combine(win, "Temp") };
+            var update = Path.Combine(win, @"SoftwareDistribution\Download");
+            var bilder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Microsoft\Windows\Explorer");
+            var alt = Path.Combine(Path.GetPathRoot(win), "Windows.old");
+            var gestern = DateTime.Now.AddDays(-1);
+            return new List<Muell>
+            {
+                new Muell { Id = "temp", Name = "Temporäre Dateien", Text = "Reste von Programmen, älter als ein Tag",
+                    Messe = () => temp.Sum(o => Gehe(o, "*", gestern, false)), Loesche = () => { foreach (var o in temp) Gehe(o, "*", gestern, true); } },
+                new Muell { Id = "update", Name = "Update-Reste", Text = "Heruntergeladene Installationsdateien von Windows Update",
+                    Messe = () => Gehe(update, "*", DateTime.MaxValue, false),
+                    Loesche = () => { Ausfuehrer.PowerShell("Stop-Service wuauserv,bits -Force", null); try { Gehe(update, "*", DateTime.MaxValue, true); } finally { Ausfuehrer.PowerShell("Start-Service bits -ErrorAction SilentlyContinue", null); } } },
+                new Muell { Id = "bilder", Name = "Miniaturansichten", Text = "Windows legt sie bei Bedarf neu an",
+                    Messe = () => Gehe(bilder, "thumbcache_*.db", DateTime.MaxValue, false), Loesche = () => Gehe(bilder, "thumbcache_*.db", DateTime.MaxValue, true) },
+                new Muell { Id = "korb", Name = "Papierkorb", Text = "Der Inhalt lässt sich danach nicht wiederherstellen", Risiko = 1,
+                    Messe = () => { var k = new Korb { Laenge = Marshal.SizeOf(typeof(Korb)) }; return SHQueryRecycleBin(null, ref k) == 0 ? k.Groesse : 0; },
+                    Loesche = () => { var r = SHEmptyRecycleBin(IntPtr.Zero, null, 7); if (r != 0) throw new InvalidOperationException("Der Papierkorb ließ sich nicht leeren (Code 0x" + r.ToString("X8") + ")."); } },
+                new Muell { Id = "windowsalt", Name = "Vorherige Windows-Version", Text = "Danach kannst du nicht mehr zur alten Version zurück", Risiko = 1,
+                    Messe = () => Gehe(alt, "*", DateTime.MaxValue, false),
+                    Loesche = () => { // Die Datenträgerbereinigung hat als Einzige die nötigen Rechte dafür.
+                        Registrierung.Schreib(@"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches\Previous Installations", "StateFlags0417", 2, RegistryValueKind.DWord);
+                        Ausfuehrer.Starte(Ausfuehrer.System32("cleanmgr.exe"), "/sagerun:417", null);
+                        if (Directory.Exists(alt)) throw new InvalidOperationException("Windows hat die alte Version nicht vollständig gelöscht."); } }
+            };
+        }
+
+        // Misst oder löscht. Verknüpfte Ordner werden nie betreten, Dateien in Benutzung bleiben liegen.
+        public static long Gehe(string ordner, string muster, DateTime vor, bool loeschen)
+        {
+            long summe = 0;
+            var o = new DirectoryInfo(ordner);
+            if (!o.Exists || (o.Attributes & FileAttributes.ReparsePoint) != 0) return 0;
+            try
+            {
+                foreach (var f in o.GetFiles(muster))
+                {
+                    try
+                    {
+                        if ((f.Attributes & FileAttributes.ReparsePoint) != 0 || f.LastWriteTime >= vor || f.CreationTime >= vor) continue;
+                        var g = f.Length;
+                        if (loeschen) { f.IsReadOnly = false; f.Delete(); }
+                        summe += g;
+                    }
+                    catch (IOException) { }
+                    catch (UnauthorizedAccessException) { }
+                }
+                if (muster == "*") foreach (var u in o.GetDirectories())
+                {
+                    if ((u.Attributes & FileAttributes.ReparsePoint) != 0) continue;
+                    var alt = u.CreationTime < vor;
+                    summe += Gehe(u.FullName, muster, vor, loeschen);
+                    if (loeschen && alt) try { u.Delete(); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                }
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            return summe;
+        }
+    }
+
+    public class Geraet { public string Art, Modell, Angaben, Treiber, Hersteller, Url; public bool Fehlt; }
+
+    public static class Hardware
+    {
+        static List<Dictionary<string, object>> Frage(string bereich, string wql)
+        {
+            var l = new List<Dictionary<string, object>>();
+            try
+            {
+                using (var s = new ManagementObjectSearcher(bereich, wql))
+                using (var c = s.Get())
+                    foreach (ManagementBaseObject o in c) using (o)
+                        l.Add(o.Properties.Cast<PropertyData>().ToDictionary(p => p.Name, p => p.Value));
+            }
+            catch (ManagementException x) { Protokoll.Schreib("Hardware: " + x.Message + " " + wql); }
+            return l;
+        }
+        static string T(Dictionary<string, object> d, string k) { object v; return d.TryGetValue(k, out v) && v != null ? Regex.Replace(v.ToString(), @"\s+", " ").Trim() : ""; }
+        static double Z(Dictionary<string, object> d, string k) { double v; return double.TryParse(T(d, k), out v) ? v : 0; }
+        static string Kurz(string s) { return Regex.Replace(Regex.Replace(s, @"\((R|TM|C)\)|®|™", "", RegexOptions.IgnoreCase), @"\s+", " ").Trim(); }
+
+        public static string NvidiaVersion(string v)
+        {
+            var z = v.Replace(".", "");
+            return z.Length < 5 ? v : z.Substring(z.Length - 5, 3) + "." + z.Substring(z.Length - 2);
+        }
+
+        public static void Verlinke(Geraet g, string hersteller, Hersteller[] liste)
+        {
+            var h = liste.FirstOrDefault(x => Regex.IsMatch(hersteller, @"\b" + Regex.Escape(x.suche), RegexOptions.IgnoreCase));
+            if (h == null) return;
+            g.Hersteller = h.name;
+            g.Url = h.url.Replace("{0}", Uri.EscapeDataString(g.Modell));
+        }
+
+        public static List<Geraet> Lies()
+        {
+            var hl = Json.Lade<Hersteller[]>("hersteller.json");
+            var l = new List<Geraet>();
+            Action<Geraet, string> dazu = (g, h) => { Verlinke(g, h, hl); l.Add(g); };
+            var treiber = Frage(@"root\cimv2", "SELECT DeviceID,DriverVersion,DriverDate FROM Win32_PnPSignedDriver WHERE DeviceClass='DISPLAY' OR DeviceClass='NET' OR DeviceClass='MEDIA'")
+                .GroupBy(d => T(d, "DeviceID").ToUpperInvariant()).ToDictionary(g => g.Key, g => g.First());
+            Func<string, bool, string> stand = (id, nv) =>
+            {
+                Dictionary<string, object> d;
+                if (!treiber.TryGetValue(id.ToUpperInvariant(), out d) || T(d, "DriverVersion") == "") return null;
+                var v = T(d, "DriverVersion"); var dat = T(d, "DriverDate");
+                return "Treiber " + (nv ? NvidiaVersion(v) : v) + (dat.Length > 7 ? " vom " + Zeit.Datum(ManagementDateTimeConverter.ToDateTime(dat)) : "");
+            };
+
+            foreach (var d in Frage(@"root\cimv2", "SELECT Caption,OSArchitecture,BuildNumber FROM Win32_OperatingSystem"))
+                l.Add(new Geraet { Art = "System", Modell = T(d, "Caption").Replace("Microsoft ", ""), Angaben = "Version " + Registrierung.Lies(@"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion", "DisplayVersion") + ", " + T(d, "OSArchitecture") });
+
+            var bios = Frage(@"root\cimv2", "SELECT SMBIOSBIOSVersion,ReleaseDate FROM Win32_BIOS").FirstOrDefault();
+            var biosText = bios == null ? "" : "BIOS " + T(bios, "SMBIOSBIOSVersion") + (T(bios, "ReleaseDate").Length > 7 ? " vom " + Zeit.Datum(ManagementDateTimeConverter.ToDateTime(T(bios, "ReleaseDate"))) : "");
+            foreach (var d in Frage(@"root\cimv2", "SELECT Manufacturer,Product FROM Win32_BaseBoard").Take(1))
+            {
+                var g = new Geraet { Art = "Mainboard", Modell = T(d, "Product"), Angaben = biosText };
+                dazu(g, T(d, "Manufacturer"));
+                g.Modell = (g.Hersteller ?? T(d, "Manufacturer")) + " " + g.Modell;
+            }
+            var speicher = new Dictionary<string, double>();
+            using (var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}"))
+                if (k != null) foreach (var n in k.GetSubKeyNames().Where(x => Regex.IsMatch(x, @"^\d{4}$")))
+                    try { using (var u = k.OpenSubKey(n)) { var q = u.GetValue("HardwareInformation.qwMemorySize"); if (q is long) speicher[Convert.ToString(u.GetValue("DriverDesc"))] = (long)q; } }
+                    catch (System.Security.SecurityException) { }
+            foreach (var d in Frage(@"root\cimv2", "SELECT Name,AdapterCompatibility,PNPDeviceID,AdapterRAM FROM Win32_VideoController").Where(x => T(x, "PNPDeviceID").StartsWith("PCI", StringComparison.OrdinalIgnoreCase)))
+            {
+                double b; if (!speicher.TryGetValue(T(d, "Name"), out b)) b = Z(d, "AdapterRAM");
+                var nv = T(d, "Name").IndexOf("nvidia", StringComparison.OrdinalIgnoreCase) >= 0;
+                dazu(new Geraet { Art = "Grafikkarte", Modell = Kurz(T(d, "Name")), Angaben = b > 0 ? Math.Round(b / 1073741824, 1) + " GB Speicher" : "", Treiber = stand(T(d, "PNPDeviceID"), nv) }, T(d, "AdapterCompatibility") + " " + T(d, "Name"));
+            }
+            foreach (var d in Frage(@"root\cimv2", "SELECT Name,Manufacturer,NumberOfCores,NumberOfLogicalProcessors,SocketDesignation FROM Win32_Processor"))
+                dazu(new Geraet { Art = "Prozessor", Modell = Regex.Replace(Kurz(T(d, "Name")), @" (\d+-Core Processor|CPU @.*)$", ""), Angaben = T(d, "NumberOfCores") + " Kerne, " + T(d, "NumberOfLogicalProcessors") + " Threads, Sockel " + T(d, "SocketDesignation") }, T(d, "Name") + " " + T(d, "Manufacturer"));
+            foreach (var g in Frage(@"root\cimv2", "SELECT Manufacturer,PartNumber,Capacity,ConfiguredClockSpeed,SMBIOSMemoryType FROM Win32_PhysicalMemory").GroupBy(d => T(d, "Manufacturer") + "|" + T(d, "PartNumber") + "|" + T(d, "Capacity")))
+            {
+                var d = g.First(); var typ = (int)Z(d, "SMBIOSMemoryType");
+                l.Add(new Geraet { Art = "Arbeitsspeicher", Modell = (T(d, "Manufacturer") + " " + T(d, "PartNumber")).Trim(), Angaben = g.Count() + " × " + Math.Round(Z(d, "Capacity") / 1073741824) + " GB" + (typ == 26 ? " DDR4" : typ == 34 ? " DDR5" : typ == 24 ? " DDR3" : "") + (Z(d, "ConfiguredClockSpeed") > 0 ? ", " + T(d, "ConfiguredClockSpeed") + " MT/s" : "") });
+            }
+            foreach (var d in Frage(@"root\Microsoft\Windows\Storage", "SELECT FriendlyName,Size,BusType,FirmwareVersion FROM MSFT_PhysicalDisk"))
+            {
+                var bus = (int)Z(d, "BusType"); if (bus == 7) continue; // USB-Laufwerke auslassen
+                dazu(new Geraet { Art = "Laufwerk", Modell = T(d, "FriendlyName"), Angaben = Math.Round(Z(d, "Size") / 1e9) + " GB" + (bus == 17 ? ", NVMe" : bus == 11 ? ", SATA" : "") + (T(d, "FirmwareVersion") == "" ? "" : ", Firmware " + T(d, "FirmwareVersion")) }, T(d, "FriendlyName"));
+            }
+            foreach (var d in Frage(@"root\cimv2", "SELECT Name,Manufacturer,PNPDeviceID,NetConnectionID FROM Win32_NetworkAdapter WHERE PhysicalAdapter=TRUE").Where(x => Regex.IsMatch(T(x, "PNPDeviceID"), "^(PCI|USB)", RegexOptions.IgnoreCase)))
+                dazu(new Geraet { Art = "Netzwerk", Modell = Kurz(T(d, "Name")), Angaben = T(d, "NetConnectionID"), Treiber = stand(T(d, "PNPDeviceID"), false) }, T(d, "Name") + " " + T(d, "Manufacturer"));
+            foreach (var d in Frage(@"root\cimv2", "SELECT Name,Manufacturer,PNPDeviceID FROM Win32_SoundDevice").Where(x => Regex.IsMatch(T(x, "PNPDeviceID"), "^(HDAUDIO|INTELAUDIO|USB)", RegexOptions.IgnoreCase)).GroupBy(x => T(x, "Name")).Select(x => x.First()))
+                dazu(new Geraet { Art = "Audio", Modell = Kurz(T(d, "Name")), Angaben = "", Treiber = stand(T(d, "PNPDeviceID"), false) }, T(d, "Name") + " " + T(d, "Manufacturer"));
+            foreach (var d in Frage(@"root\cimv2", "SELECT Name,PNPDeviceID FROM Win32_PnPEntity WHERE ConfigManagerErrorCode=28"))
+            {
+                var id = Regex.Match(T(d, "PNPDeviceID"), @"^[^\\]+\\[^\\]*?((VEN|VID)_[0-9A-F]{4}&(DEV|PID)_[0-9A-F]{4})", RegexOptions.IgnoreCase);
+                l.Insert(0, new Geraet { Art = "Gerät", Modell = T(d, "Name") == "" ? "Unbekanntes Gerät" : T(d, "Name"), Angaben = "Hardware-ID " + (id.Success ? id.Groups[1].Value : T(d, "PNPDeviceID")), Fehlt = true, Url = id.Success ? "https://www.catalog.update.microsoft.com/Search.aspx?q=" + Uri.EscapeDataString(id.Groups[1].Value) : null });
+            }
+            return l;
+        }
+    }
+
+    public static class Symbole
+    {
+        static volatile Dictionary<string, string> anzeige;
+        // Icons kommen nur von diesem PC. Das Programm bringt keine fremden Logos mit.
+        static Dictionary<string, string> Anzeige()
+        {
+            var fertig = anzeige;
+            if (fertig == null)
+            {
+                var neu = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var p in new[] { @"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall", @"HKLM\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall", @"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall" })
+                {
+                    string rest;
+                    using (var w = Registrierung.Wurzel(p, out rest))
+                    using (var k = w.OpenSubKey(rest))
+                        if (k != null) foreach (var n in k.GetSubKeyNames()) using (var u = k.OpenSubKey(n))
+                        {
+                            var a = Convert.ToString(u.GetValue("DisplayName")); var i = Regex.Replace(Convert.ToString(u.GetValue("DisplayIcon")), @",\s*-?\d+\s*$", "").Trim('"', ' ');
+                            if (i.Length == 0 && a.Length > 0) i = AusOrdner(Convert.ToString(u.GetValue("InstallLocation")).Trim('"', ' '));
+                            if (a.Length > 0 && (!neu.ContainsKey(a) || neu[a] == null)) neu[a] = Regex.IsMatch(i, @"\.(exe|ico)$", RegexOptions.IgnoreCase) ? i : null;
+                        }
+                }
+                anzeige = fertig = neu;
+            }
+            return fertig;
+        }
+        static string AusOrdner(string o) { try { var p = o.Length == 0 ? "" : Path.Combine(o, "app.ico"); return p.Length > 0 && File.Exists(p) ? p : ""; } catch (ArgumentException) { return ""; } }
+        public static bool Installiert(string name) { return Anzeige().Keys.Any(x => x.StartsWith(name, StringComparison.OrdinalIgnoreCase)); }
+        public static string PfadFuer(string name) { return Anzeige().Where(x => x.Value != null && x.Key.StartsWith(name, StringComparison.OrdinalIgnoreCase)).OrderBy(x => x.Key.Length).Select(x => x.Value).FirstOrDefault(); }
+        public static void Vergiss() { anzeige = null; }
+
+        public static ImageSource Lade(string datei)
+        {
+            try
+            {
+                if (datei == null || datei.StartsWith(@"\\") || !File.Exists(datei)) return null;
+                using (var i = Icon.ExtractAssociatedIcon(datei))
+                {
+                    if (i == null) return null;
+                    var b = Imaging.CreateBitmapSourceFromHIcon(i.Handle, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+                    b.Freeze();
+                    return b;
+                }
+            }
+            catch (ArgumentException) { return null; }
+            catch (IOException) { return null; }
+            catch (UnauthorizedAccessException) { return null; }
+        }
+    }
+
+    public static class Konto
+    {
+        [DllImport("wtsapi32.dll", CharSet = CharSet.Unicode)]
+        static extern bool WTSQuerySessionInformation(IntPtr server, int sitzung, int klasse, out IntPtr puffer, out int laenge);
+        [DllImport("wtsapi32.dll")]
+        static extern void WTSFreeMemory(IntPtr p);
+
+        // Wer am PC angemeldet ist. Weicht das vom ausführenden Konto ab, träfen Benutzer-Tweaks das falsche Konto.
+        public static string Angemeldet()
+        {
+            IntPtr p; int n;
+            if (!WTSQuerySessionInformation(IntPtr.Zero, -1, 5, out p, out n)) return null;
+            try { return Marshal.PtrToStringUni(p); } finally { WTSFreeMemory(p); }
+        }
+        public static bool Abweichend { get { var a = Angemeldet(); return !string.IsNullOrEmpty(a) && !a.Equals(Environment.UserName, StringComparison.OrdinalIgnoreCase); } }
+    }
+}

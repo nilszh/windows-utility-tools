@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Windows Utility Tools – Mockup</title>
+<style>
+:root{--bg:#eef1f1;--flaeche:#fff;--rand:#d5dcdc;--text:#172022;--leise:#566467;--akzent:#0b6b6b;--auf-akzent:#fff;--akzent-zart:#dceceb;--gelb:#8a5a00;--gelb-zart:#fbefd3;--rot:#a82a22;--rot-zart:#fbe3e0;color-scheme:light}
+[data-theme=dark]{--bg:#141a1b;--flaeche:#1d2526;--rand:#344143;--text:#e8eeee;--leise:#a3b2b4;--akzent:#5cc4be;--auf-akzent:#08201f;--akzent-zart:#203c3c;--gelb:#f0c05a;--gelb-zart:#3b301a;--rot:#ff9d94;--rot-zart:#432422;color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;height:100vh;display:grid;grid-template:44px minmax(0,1fr)/212px minmax(0,1fr) 316px;background:var(--bg);color:var(--text);font:14px/1.45 "Segoe UI Variable Text","Segoe UI",sans-serif}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--akzent);outline-offset:2px}
+.titel{grid-column:1/-1;display:flex;align-items:center;gap:12px;padding:0 14px;border-bottom:1px solid var(--rand)}
+.titel b{font-weight:600}.titel span{color:var(--leise);font-size:13px}.titel button{margin-left:auto}
+nav{padding:12px 8px;display:flex;flex-direction:column;gap:2px;overflow:auto}
+nav button{display:flex;justify-content:space-between;border:0;background:none;text-align:left;padding:9px 12px;border-radius:6px}
+nav button:hover{background:var(--akzent-zart)}
+nav button[aria-current=page]{background:var(--akzent-zart);color:var(--akzent);font-weight:600}
+nav i{font-style:normal;font-variant-numeric:tabular-nums}
+main{background:var(--flaeche);border:1px solid var(--rand);border-width:0 1px;overflow:auto;padding:22px 26px 40px}
+h1{font:600 24px/1.2 "Segoe UI Variable Display","Segoe UI",sans-serif;margin:0 0 4px}
+h2{font-size:15px;font-weight:600;margin:26px 0 6px}
+.unter{color:var(--leise);margin:0 0 16px;max-width:62ch}
+.leiste{display:flex;gap:8px;flex-wrap:wrap}
+.leiste input{flex:1 1 200px;min-width:0}
+input[type=search],select{background:var(--flaeche);border:1px solid var(--rand);border-radius:6px;padding:7px 10px}
+.btn{background:var(--flaeche);border:1px solid var(--rand);border-radius:6px;padding:7px 13px;white-space:nowrap}
+.btn:hover{border-color:var(--akzent)}
+.btn.haupt{background:var(--akzent);border-color:var(--akzent);color:var(--auf-akzent);font-weight:600}
+.btn:disabled{opacity:.45;cursor:default}
+.gitter{display:grid;grid-template-columns:repeat(auto-fill,minmax(235px,1fr));gap:0 20px}
+.app{display:flex;gap:10px;padding:9px 0;border-top:1px solid var(--rand);cursor:pointer}
+.app input,.radio input{accent-color:var(--akzent);width:17px;height:17px;margin:2px 0 0;flex:none}
+.app div,.zeile>div:first-child,.radio div{min-width:0;flex:1}
+small{display:block;color:var(--leise);font-size:13px}
+.da{color:var(--akzent);font-size:13px;white-space:nowrap}
+.zeile{display:flex;align-items:center;gap:14px;padding:11px 0;border-top:1px solid var(--rand)}
+.name{font-weight:600}
+.marke{display:inline-block;font-size:12px;font-weight:600;padding:1px 7px;border-radius:4px;margin-left:6px}
+.r1{color:var(--gelb);background:var(--gelb-zart)}.r2{color:var(--rot);background:var(--rot-zart)}
+.link{border:0;background:none;color:var(--akzent);padding:4px;text-decoration:underline;text-underline-offset:3px;font-size:13px}
+.schalter{flex:none;width:42px;height:23px;border-radius:12px;border:1px solid var(--leise);background:none;padding:0;position:relative}
+.schalter::after{content:"";position:absolute;width:13px;height:13px;border-radius:50%;background:var(--leise);left:4px;top:4px;transition:transform .15s}
+.schalter[aria-checked=true]{background:var(--akzent);border-color:var(--akzent)}
+.schalter[aria-checked=true]::after{background:var(--auf-akzent);transform:translateX(19px)}
+.technik{background:var(--bg);border-radius:6px;padding:10px 12px;margin:0 0 12px;font:12.5px/1.6 "Cascadia Mono",Consolas,monospace;overflow-wrap:anywhere}
+.radio{display:flex;gap:12px;padding:14px;border:1px solid var(--rand);border-radius:8px;margin-bottom:10px;cursor:pointer}
+.radio:has(:checked){border-color:var(--akzent);background:var(--akzent-zart)}
+aside{display:flex;flex-direction:column;padding:18px 16px;min-height:0}
+aside h2{margin:0 0 2px;font-size:17px}
+#posten{flex:1;overflow:auto;margin:12px 0}
+.posten{display:flex;gap:8px;align-items:start;padding:8px 0;border-top:1px solid var(--rand)}
+.posten div{flex:1;min-width:0}
+.weg{border:0;background:none;color:var(--leise);padding:0 6px;font-size:18px;line-height:1.2}
+.leer{color:var(--leise);padding:16px 0}
+aside .btn{width:100%;margin-top:8px}
+dialog{border:1px solid var(--rand);border-radius:10px;background:var(--flaeche);color:var(--text);width:min(640px,94vw);max-height:86vh;padding:22px 24px}
+dialog::backdrop{background:rgb(8 18 18/.5)}
+dialog h2{margin:0 0 4px;font-size:19px}
+.fuss{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
+.haken{display:flex;gap:9px;align-items:center;margin-top:14px}
+progress{width:100%;height:8px;accent-color:var(--akzent);margin:14px 0 6px}
+#meldung{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--text);color:var(--flaeche);padding:9px 16px;border-radius:6px;max-width:90vw}
+@media(max-width:900px){
+ body{height:auto;display:block}
+ .titel{height:auto;padding:10px 14px;flex-wrap:wrap}
+ nav{flex-direction:row;padding:8px;position:sticky;top:0;background:var(--bg);z-index:1}nav button{white-space:nowrap;gap:6px}
+ main{padding:18px 16px;border-width:1px 0}#posten{max-height:none}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="titel"><b>Windows Utility Tools</b><span>Mockup mit Beispieldaten, ändert nichts am PC</span><button class="btn" id="thema">Dunkel</button></header>
+<nav id="nav" aria-label="Bereiche"></nav>
+<main id="main"></main>
+<aside aria-label="Auftrag">
+ <h2>Auftrag</h2><small id="anzahl"></small>
+ <div id="posten"></div>
+ <button class="btn haupt" id="pruefen">Prüfen und anwenden</button>
+ <button class="btn" id="leeren">Auftrag leeren</button>
+</aside>
+<dialog id="dlg" aria-labelledby="dlgt"></dialog>
+<div id="meldung" role="status" hidden></div>
+<script>
+const $=s=>document.querySelector(s);
+// Beispieldaten: [Name, Beschreibung, schon installiert]
+const programme={
+ 'Browser':[['Firefox','Freier Browser von Mozilla',1],['Brave','Browser mit eingebautem Werbeblocker'],['Google Chrome','Browser von Google'],['Vivaldi','Browser mit vielen Einstellungen']],
+ 'Kommunikation':[['Discord','Sprach- und Textchat',1],['Signal','Verschlüsselter Messenger'],['Thunderbird','E-Mail und Kalender'],['Telegram','Messenger mit Cloud-Speicher']],
+ 'Werkzeuge':[['7-Zip','Archive packen und entpacken',1],['PowerToys','Zusatzfunktionen von Microsoft'],['Everything','Findet Dateien sofort'],['Bitwarden','Passwort-Manager']],
+ 'Entwicklung':[['Git','Versionsverwaltung',1],['Visual Studio Code','Code-Editor'],['Docker Desktop','Container auf dem PC'],['Node.js LTS','JavaScript-Laufzeit',1]],
+ 'Medien und Spiele':[['VLC','Spielt fast jedes Video ab'],['OBS Studio','Aufnehmen und streamen'],['Steam','Spiele-Bibliothek'],['GIMP','Bildbearbeitung']]};
+// [Name, Beschreibung, Risiko 0-2, aktiv, technische Änderung]
+const tweaks={
+ 'Datenschutz':[['Diagnosedaten begrenzen','Windows sendet nur noch das nötige Minimum an Microsoft.',0,0,'AllowTelemetry: nicht gesetzt → 1\nDienst DiagTrack: Automatisch → Deaktiviert'],['Werbe-ID ausschalten','Apps können dich nicht mehr über eine gemeinsame Kennung zuordnen.',0,1,'AdvertisingInfo\\Enabled: 1 → 0'],['Recall sperren','Windows legt keine Bildschirmaufnahmen für die Suche an.',0,0,'DisableAIDataAnalysis: nicht gesetzt → 1']],
+ 'Explorer und Taskleiste':[['Dateiendungen anzeigen','Du siehst zum Beispiel „rechnung.pdf.exe“ statt „rechnung.pdf“.',0,1,'HideFileExt: 1 → 0'],['Klassisches Kontextmenü','Ein Rechtsklick zeigt sofort alle Einträge.',0,0,'CLSID {86ca1aa0-…}\\InprocServer32: neu angelegt'],['Taskleiste linksbündig','Start und Programme stehen links statt in der Mitte.',0,0,'TaskbarAl: 1 → 0'],['Websuche im Startmenü ausschalten','Die Suche zeigt nur noch Treffer von deinem PC.',0,0,'DisableSearchBoxSuggestions: nicht gesetzt → 1']],
+ 'System':[['Schnellstart ausschalten','Der PC fährt vollständig herunter. Hilft bei Dual-Boot und Treiberproblemen.',0,0,'HiberbootEnabled: 1 → 0'],['Suchindex ausschalten','Weniger Hintergrundlast, dafür dauert die Dateisuche länger.',1,0,'Dienst WSearch: Automatisch (verzögert) → Deaktiviert'],['Automatische Geräteverschlüsselung verhindern','Laufwerke werden nicht mehr von selbst verschlüsselt. Bei Diebstahl sind deine Daten dann lesbar.',2,0,'PreventDeviceEncryption: nicht gesetzt → 1']]};
+const winapps=[['Copilot','KI-Assistent',1],['Microsoft Teams','Besprechungen und Chat',1],['Xbox','Spiele und Game Pass',1],['Nachrichten','Schlagzeilen von MSN',1],['Wetter','Vorhersage von MSN',1],['Feedback-Hub','Rückmeldungen an Microsoft',1],['Solitaire Collection','Kartenspiele mit Werbung',1],['Clipchamp','Videobearbeitung',1]];
+const werkzeuge={
+ 'Reparieren':[['Systemdateien prüfen','Sucht beschädigte Windows-Dateien und repariert sie.','Prüfen'],['Windows Update zurücksetzen','Hilft, wenn Updates hängen oder mit Fehlern abbrechen.','Zurücksetzen'],['Netzwerk zurücksetzen','Setzt TCP/IP und Winsock zurück. Danach ist ein Neustart nötig.','Zurücksetzen']],
+ 'Windows-Funktionen':[['Linux-Subsystem (WSL)','Linux direkt unter Windows nutzen.','Einschalten'],['Hyper-V','Virtuelle Maschinen, nur ab Windows Pro.','Einschalten'],['Windows-Sandbox','Unbekannte Programme abgeschottet testen, nur ab Windows Pro.','Einschalten']],
+ 'DNS-Server':[['Cloudflare','1.1.1.1 und 1.0.0.1','Verwenden'],['Quad9','9.9.9.9, blockiert bekannte Schadseiten','Verwenden'],['Automatisch','Den DNS-Server deines Routers nutzen','Verwenden']]};
+// [Art, Modell, Angaben, Treiber, Datum, Knopf, Ziel]
+const hardware=[['Mainboard','ASUS TUF GAMING B650-PLUS','BIOS 3057','Chipsatz-Treiber 6.10.22.027','14-10-2026','Treiber bei ASUS','die Support-Seite von ASUS für das TUF GAMING B650-PLUS'],['Grafikkarte','NVIDIA GeForce RTX 4070','Kartenhersteller MSI, 12 GB','Treiber 591.44','02-12-2026','Treiber bei NVIDIA','die Treibersuche von NVIDIA'],['Prozessor','AMD Ryzen 7 7800X3D','8 Kerne, 16 Threads, Sockel AM5','','','Treiber bei AMD','die Support-Seite von AMD für den Ryzen 7 7800X3D'],['Netzwerk','Realtek 2.5GbE Family Controller','LAN','Treiber 10.72.1','21-06-2026','Treiber bei Realtek','die Download-Seite von Realtek'],['Audio','Realtek ALC897','Onboard-Sound','Treiber 6.0.9700','05-03-2026','Treiber bei ASUS','die Support-Seite von ASUS, weil der Sound zum Mainboard gehört'],['Arbeitsspeicher','Kingston KF560C36-16','2 × 16 GB DDR5, 6000 MT/s','','','',''],['Laufwerk','Samsung SSD 990 PRO 2TB','NVMe, Firmware 4B2QJXD7','','','Firmware bei Samsung','die Download-Seite von Samsung']];
+const updates=[['Standard','Windows installiert alle Updates wie vorgesehen.'],['Nur Sicherheit','Sicherheitsupdates kommen nach 4 Tagen, Funktionsupdates erst nach einem Jahr.'],['Automatik aus','Keine automatischen Updates. Du musst selbst danach suchen, sonst bleiben Sicherheitslücken offen.']];
+const profile={'Grundlagen':['t:Diagnosedaten begrenzen','t:Klassisches Kontextmenü','p:PowerToys','p:VLC'],'Datenschutz':['t:Diagnosedaten begrenzen','t:Recall sperren','t:Websuche im Startmenü ausschalten','p:Bitwarden'],'Entwickler':['p:Visual Studio Code','p:Docker Desktop','p:PowerToys','t:Klassisches Kontextmenü']};
+let verlauf=[['23-12-2026 18:42:07','Dateiendungen anzeigen','t'],['23-12-2026 18:42:06','Werbe-ID ausschalten','t']];
+let updateModus='Standard',seite='Programme',suche='',offen=new Set(),auftrag=new Map();
+const alleTweaks=()=>Object.values(tweaks).flat(), finde=(k)=>{const n=k.slice(2);return k[0]=='t'?alleTweaks().find(x=>x[0]==n):k[0]=='p'?Object.values(programme).flat().find(x=>x[0]==n):winapps.find(x=>x[0]==n)};
+const art=k=>({p:finde(k)?.[2]?'Programm deinstallieren':'Programm installieren',t:finde(k)?.[3]?'Tweak rückgängig machen':'Tweak einschalten',a:'Windows-App entfernen',u:'Windows Update umstellen'})[k[0]];
+const um=k=>auftrag.has(k)?auftrag.delete(k):auftrag.set(k,k.slice(2));
+const jetzt=()=>{const d=new Date(),z=n=>String(n).padStart(2,'0');return `${z(d.getDate())}-${z(d.getMonth()+1)}-${d.getFullYear()} ${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}`};
+const passt=x=>(x[0]+' '+x[1]).toLowerCase().includes(suche.toLowerCase());
+const kopf=(t,u)=>`<h1>${t}</h1><p class="unter">${u}</p>`;
+const suchfeld=(extra='')=>`<div class="leiste"><input type="search" id="suche" aria-label="Suchen" placeholder="Suchen" value="${suche.replace(/"/g,'&quot;')}">${extra}</div>`;
+const profilwahl=`<select id="profil" aria-label="Profil laden"><option value="">Profil laden …</option>${Object.keys(profile).map(p=>`<option>${p}</option>`).join('')}</select><button class="btn" data-m="Im Programm öffnet sich hier die Dateiauswahl.">Importieren</button><button class="btn" data-m="Im Programm wird dein Auftrag hier als Datei gespeichert.">Exportieren</button>`;
+const karte=(x,a)=>{const k=a+':'+x[0];return `<label class="app"><input type="checkbox" data-k="${k}" ${auftrag.has(k)?'checked':''}><div>${x[0]}<small>${x[1]}</small></div>${a=='p'&&x[2]?'<span class="da">Installiert</span>':''}</label>`};
+const gruppen=(o,f)=>Object.entries(o).map(([g,l])=>{const t=l.filter(passt);return t.length?`<h2>${g}</h2>${f(t)}`:''}).join('')||`<p class="leer">Nichts gefunden für „${suche.replace(/</g,'&lt;')}“.</p>`;
+const seiten={
+ 'Programme':()=>kopf('Programme','Hake an, was du installieren möchtest. Bei installierten Programmen bedeutet ein Haken: deinstallieren.')+suchfeld(profilwahl)+gruppen(programme,l=>`<div class="gitter">${l.map(x=>karte(x,'p')).join('')}</div>`),
+ 'Tweaks':()=>kopf('Tweaks','Die Schalter zeigen, was auf deinem PC gerade gilt. Umlegen ändert noch nichts, sondern kommt in den Auftrag.')+suchfeld(profilwahl)+gruppen(tweaks,l=>l.map(x=>{const k='t:'+x[0],an=!!x[3]!=auftrag.has(k);return `<div class="zeile"><div><span class="name">${x[0]}</span>${x[2]?`<span class="marke r${x[2]}">${x[2]==1?'Mit Nebenwirkung':'Riskant'}</span>`:''}<small>${x[1]}</small></div>${auftrag.has(k)?'<span class="da">Vorgemerkt</span>':''}<button class="link" data-d="${x[0]}" aria-expanded="${offen.has(x[0])}">Details</button><button class="schalter" role="switch" aria-checked="${an}" aria-label="${x[0]}" data-k="${k}"></button></div>${offen.has(x[0])?`<div class="technik">${x[4].replace(/\n/g,'<br>')}</div>`:''}`}).join('')),
+ 'Windows-Apps':()=>kopf('Windows-Apps','Diese Apps sind vorinstalliert. Entfernte Apps bekommst du über den Microsoft Store zurück.')+suchfeld()+`<div class="gitter" style="margin-top:20px">${winapps.filter(passt).map(x=>karte(x,'a')).join('')||'<p class="leer">Nichts gefunden.</p>'}</div>`,
+ 'Werkzeuge':()=>kopf('Werkzeuge','Einzelne Aktionen, die sofort nach einer Rückfrage starten.')+suchfeld()+gruppen(werkzeuge,l=>l.map(x=>`<div class="zeile"><div><span class="name">${x[0]}</span><small>${x[1]}</small></div><button class="btn" data-w="${x[0]}">${x[2]}</button></div>`).join('')),
+ 'Hardware':()=>kopf('Hardware','Was in deinem PC steckt und welcher Treiber installiert ist. Die Knöpfe öffnen die Seite des Herstellers im Browser.')+suchfeld('<button class="btn" data-m="Im Programm landen alle Angaben jetzt in der Zwischenablage.">Alles kopieren</button>')+`<h2>Ohne Treiber</h2><div class="zeile"><div><span class="name">Unbekanntes Gerät</span><span class="marke r1">Treiber fehlt</span><small>Hardware-ID PCI\\VEN_1022&amp;DEV_1649</small></div><button class="btn" data-m="Im Programm öffnet sich jetzt eine Suche nach der Hardware-ID.">Nach ID suchen</button></div><h2>Erkannte Geräte</h2>`+(hardware.filter(x=>passt([x[0],x[1]+x[2]])).map(x=>`<div class="zeile"><div><small>${x[0]}</small><span class="name">${x[1]}</span><small>${x[2]}${x[3]?`<br>${x[3]} vom ${x[4]}`:''}</small></div>${x[5]?`<button class="btn" data-m="Im Programm öffnet sich jetzt ${x[6]}.">${x[5]}</button>`:''}</div>`).join('')||'<p class="leer">Nichts gefunden.</p>'),
+ 'Windows Update':()=>kopf('Windows Update','Lege fest, wie dein PC Updates bekommt.')+updates.map(([n,b],i)=>`<label class="radio"><input type="radio" name="u" value="${n}" ${(([...auftrag.keys()].find(k=>k[0]=='u')||'u:'+updateModus).slice(2)==n)?'checked':''}><div><span class="name">${n}</span>${i==2?'<span class="marke r2">Riskant</span>':''}${n==updateModus?'<span class="da"> Aktuell</span>':''}<small>${b}</small></div></label>`).join(''),
+ 'Verlauf':()=>kopf('Verlauf','Vor jeder Änderung an Windows werden deine bisherigen Werte gesichert. Hier stellst du sie wieder her.')+(verlauf.map(([z,n,a],i)=>`<div class="zeile"><div><span class="name">${n}</span><small>${z}</small></div>${a=='t'?`<button class="btn" data-r="${i}">Rückgängig</button>`:`<small>${a}</small>`}</div>`).join('')||'<p class="leer">Noch keine Änderungen.</p>')};
+function zeichne(){
+ const zahl={Programme:'p',Tweaks:'t','Windows-Apps':'a','Windows Update':'u'};
+ $('#nav').innerHTML=Object.keys(seiten).map(s=>{const n=[...auftrag.keys()].filter(k=>k[0]==zahl[s]).length;return `<button data-s="${s}" ${s==seite?'aria-current="page"':''}>${s}${n?`<i aria-label="${n} im Auftrag">${n}</i>`:''}</button>`}).join('');
+ $('#main').innerHTML=seiten[seite]();
+ $('#anzahl').textContent=auftrag.size==1?'1 Änderung vorgemerkt':auftrag.size+' Änderungen vorgemerkt';
+ $('#posten').innerHTML=[...auftrag].map(([k,n])=>`<div class="posten"><div>${n}<small>${art(k)}</small></div><button class="weg" data-x="${k}" aria-label="${n} aus dem Auftrag nehmen">×</button></div>`).join('')||'<p class="leer">Wähle links Programme oder Tweaks aus. Sie sammeln sich hier, bis du sie anwendest.</p>';
+ $('#pruefen').disabled=$('#leeren').disabled=!auftrag.size;
+}
+let mt;const melde=t=>{const m=$('#meldung');m.textContent=t;m.hidden=false;clearTimeout(mt);mt=setTimeout(()=>m.hidden=true,3500)};
+const dlg=$('#dlg');
+function pruefe(){
+ dlg.innerHTML=`<h2 id="dlgt">Das wird geändert</h2><small>Links steht der jetzige Wert, rechts der neue.</small><div style="margin-top:14px">${[...auftrag].map(([k,n])=>{const x=finde(k),r=k[0]=='t'&&!x[3]?x[2]:0;return `<div class="posten"><div><span class="name">${n}</span>${r?`<span class="marke r${r}">${r==1?'Mit Nebenwirkung':'Riskant'}</span>`:''}<small>${art(k)}</small>${k[0]=='t'?`<div class="technik" style="margin:6px 0 0">${x[3]?'Gesicherte Werte werden wiederhergestellt':x[4].replace(/\n/g,'<br>')}</div>`:''}</div></div>`}).join('')}</div><label class="haken"><input type="checkbox" checked> Vorher einen Wiederherstellungspunkt erstellen</label>${[...auftrag.keys()].some(k=>k[0]=='p')?'<small style="margin-top:8px">Beim Installieren stimmst du den Lizenzbedingungen der Programme zu.</small>':''}<div class="fuss"><button class="btn" data-zu>Abbrechen</button><button class="btn haupt" id="los">Jetzt anwenden</button></div>`;
+ dlg.showModal();
+}
+function los(){
+ const l=[...auftrag];let i=0,stop=false;
+ dlg.innerHTML=`<h2 id="dlgt">Wird angewendet</h2><progress max="${l.length}" value="0" aria-label="Fortschritt"></progress><div id="schritt" role="status"></div><div class="fuss"><button class="btn" id="stop">Nach diesem Schritt anhalten</button></div>`;
+ $('#stop').onclick=e=>{stop=true;e.target.disabled=true};
+ const weiter=()=>{
+  if(i==l.length||stop){dlg.innerHTML=`<h2 id="dlgt">${stop&&i<l.length?'Angehalten':'Fertig'}</h2><p>${i} von ${l.length} Änderungen angewendet.${l.slice(0,i).some(([k])=>k[0]=='t')?' Einige Tweaks siehst du erst, wenn der Explorer neu gestartet ist.':''}</p><div class="fuss"><button class="btn" data-zu>Schließen</button>${l.slice(0,i).some(([k])=>k[0]=='t')?'<button class="btn haupt" data-zu>Explorer neu starten</button>':''}</div>`;zeichne();return}
+  const [k,n]=l[i];$('#schritt').textContent=`Schritt ${i+1} von ${l.length}: ${n}`;
+  setTimeout(()=>{const a=art(k),x=finde(k);
+   if(k[0]=='t'){x[3]=x[3]?0:1;verlauf=verlauf.filter(v=>v[1]!=n);if(x[3])verlauf.unshift([jetzt(),n,'t'])}
+   else{if(k[0]=='p')x[2]=x[2]?0:1;if(k[0]=='a')winapps.splice(winapps.indexOf(x),1);if(k[0]=='u')updateModus=n;verlauf.unshift([jetzt(),n,a])}
+   auftrag.delete(k);i++;const p=dlg.querySelector('progress');if(p)p.value=i;weiter()},700)};
+ weiter();
+}
+dlg.addEventListener('cancel',e=>{if($('#schritt'))e.preventDefault()});
+document.addEventListener('click',e=>{
+ const t=e.target.closest('button');if(!t)return;const d=t.dataset;
+ if(d.s){seite=d.s;suche='';zeichne();$('#main').scrollTop=0}
+ else if(d.k){um(d.k);zeichne();document.querySelector(`button[data-k="${d.k}"]`)?.focus()}
+ else if(d.d){offen.has(d.d)?offen.delete(d.d):offen.add(d.d);zeichne();document.querySelector(`[data-d="${d.d}"]`).focus()}
+ else if(d.x){auftrag.delete(d.x);zeichne()}
+ else if(d.m)melde(d.m);
+ else if(d.r){const n=verlauf[d.r][1];alleTweaks().find(x=>x[0]==n)[3]=0;auftrag.delete('t:'+n);verlauf.splice(d.r,1);zeichne();melde(`„${n}“ ist rückgängig gemacht.`)}
+ else if(d.w){dlg.innerHTML=`<h2 id="dlgt">${d.w}</h2><p>${Object.values(werkzeuge).flat().find(x=>x[0]==d.w)[1]}</p><div class="fuss"><button class="btn" data-zu>Abbrechen</button><button class="btn haupt" data-zu data-m2="1">${t.textContent}</button></div>`;dlg.showModal()}
+ else if('zu' in d){dlg.close();if(d.m2)melde('Im Programm startet die Aktion jetzt.')}
+ else if(t.id=='pruefen')pruefe();
+ else if(t.id=='los')los();
+ else if(t.id=='leeren'){auftrag.clear();zeichne()}
+ else if(t.id=='thema')thema(document.documentElement.dataset.theme!='dark');
+});
+document.addEventListener('change',e=>{const t=e.target;
+ if(t.type=='checkbox'&&t.dataset.k){um(t.dataset.k);const k=t.dataset.k;zeichne();document.querySelector(`input[data-k="${k}"]`)?.focus()}
+ if(t.name=='u'){[...auftrag.keys()].filter(k=>k[0]=='u').forEach(k=>auftrag.delete(k));if(t.value!=updateModus)auftrag.set('u:'+t.value,t.value);zeichne();document.querySelector('input[name=u]:checked').focus()}
+ if(t.id=='profil'&&t.value){const neu=profile[t.value].filter(k=>!finde(k)[k[0]=='t'?3:2]&&!auftrag.has(k));neu.forEach(um);const n=t.value;zeichne();melde(`Profil „${n}“: ${neu.length} Änderungen vorgemerkt. Was schon eingerichtet ist, bleibt unverändert.`)}
+});
+document.addEventListener('input',e=>{if(e.target.id=='suche'){const p=e.target.selectionStart;suche=e.target.value;zeichne();$('#suche').focus();$('#suche').setSelectionRange(p,p)}});
+const thema=d=>{document.documentElement.dataset.theme=d?'dark':'light';$('#thema').textContent=d?'Hell':'Dunkel'};
+thema(matchMedia('(prefers-color-scheme:dark)').matches);zeichne();
+</script>
+</body>
+</html>

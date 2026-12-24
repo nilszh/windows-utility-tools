@@ -1,0 +1,175 @@
+// Prüft Listen und Kern. Schreibt nur unter HKCU\Software\WUT-Test und in einen eigenen Temp-Ordner.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Microsoft.Win32;
+
+namespace WindowsUtilityTools
+{
+    public static class Tests
+    {
+        const string B = @"HKCU\Software\WUT-Test";
+        static int fehler, gut;
+        static void Ist(bool w, string was) { if (w) gut++; else { fehler++; Console.WriteLine("FEHLER  " + was); } }
+        static void Weg() { using (var k = Registry.CurrentUser.OpenSubKey("Software", true)) k.DeleteSubKeyTree("WUT-Test", false); }
+
+        [STAThread]
+        public static int Main(string[] a)
+        {
+            Console.OutputEncoding = System.Text.Encoding.UTF8;
+            if (a.Length > 1) { Bilder(a[0], a[1]); Console.WriteLine(a[1] + ": " + fehler + " fehlgeschlagen"); return fehler; }
+            Speicher.Basis = B + @"\Speicher";
+            Weg();
+            try { Listen(); Rueckgaengig(); Kleines(); Ordner(); } finally { Weg(); }
+            Console.WriteLine(gut + " bestanden, " + fehler + " fehlgeschlagen");
+            return fehler == 0 ? 0 : 1;
+        }
+
+        static void Listen()
+        {
+            var pr = Json.Lade<Dictionary<string, string[][]>>("programme.json"); var alle = pr.Values.SelectMany(x => x).ToList();
+            Ist(string.Join("|", pr.Keys) == "Browser|Kommunikation & Medien|Launcher|Werkzeuge|Entwicklung|Runtimes & Treiber", "Kategorien");
+            Ist(alle.Select(p => p[0]).Distinct().Count() == alle.Count, "Programm-Kennungen eindeutig");
+            foreach (var p in alle) Ist(p.Length >= 3 && (p[0].StartsWith("https://") || GitHub.Ist(p[0]) || Winget.Gueltig(p[0])), "Programm " + p[0]);
+            var tw = Json.Lade<Dictionary<string, Tweak[]>>("tweaks.json"); var t = tw.Values.SelectMany(x => x).ToList();
+            Ist(tw.ContainsKey("Windows Update"), "Windows-Update-Modi"); Ist(t.Select(x => x.id).Distinct().Count() == t.Count, "Tweak-Kennungen eindeutig");
+            foreach (var x in t)
+            {
+                Ist(!string.IsNullOrEmpty(x.name) && !string.IsNullOrEmpty(x.text), "Text " + x.id);
+                Ist(x.neustart == null || x.neustart == "pc" || x.neustart == "explorer", "Neustart " + x.id);
+                Ist((x.befehl == null) == (x.rueck == null) && (x.befehl == null || x.pruefen != null), "Befehl umkehrbar " + x.id);
+                Ist((x.reg ?? new string[0]).Length + (x.dienste ?? new string[0]).Length + (x.befehl == null ? 0 : 1) > 0, "Tut etwas " + x.id);
+                foreach (var r in x.reg ?? new string[0]) { var e = RegEintrag.Lies(r); e.AlsWert(e.Wert); if (e.Standard != null) e.AlsWert(e.Standard); Ist(e.Wert != e.Standard && !e.Pfad.Contains("{CDM}") && !e.Pfad.Contains("{ADV}"), "Registry " + r); }
+                foreach (var d in x.dienste ?? new string[0]) { var s = d.Split('|'); Ist(s.Length == 3 && Dienste.Bekannt(s[1]) && Dienste.Bekannt(s[2]), "Dienst " + d); }
+                TweakKern.Aktiv(x); TweakKern.Vorschau(x, true); TweakKern.Vorschau(x, false);
+            }
+            var w = Json.Lade<Dictionary<string, Werkzeug[]>>("werkzeuge.json").Values.SelectMany(x => x).ToList();
+            foreach (var x in w)
+            {
+                Ist((x.befehl == null) != (x.starten == null), "Werkzeug " + x.id);
+                if (x.starten != null) Ist(File.Exists(Ausfuehrer.System32(x.starten)), "Datei " + x.starten);
+            }
+            var sk = string.Join(",", w.Select(x => x.befehl).Concat(t.Select(x => x.befehl)).Concat(t.Select(x => x.rueck)).Where(x => x != null).Select(s => "'" + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(s)) + "'"));
+            Ausfuehrer.PowerShell("foreach($s in " + sk + "){$f=$null;[void][Management.Automation.Language.Parser]::ParseInput([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($s)),[ref]$null,[ref]$f);if($f){throw $f[0].Message}}", null);
+            foreach (var p in alle.Where(x => x.Length > 4)) Ist(alle.Any(x => x[0] == p[4]), "Zusatzprogramm zu " + p[1]);
+            var ap = Json.Lade<string[][]>("windows-apps.json");
+            foreach (var p in Json.Lade<Dictionary<string, string[]>>("profile.json").SelectMany(x => x.Value))
+                Ist(t.Any(x => "t:" + x.id == p) || alle.Any(x => "p:" + x[0] == p) || ap.Any(x => "a:" + x[0] == p), "Profil-Eintrag " + p);
+            Ist(Json.Lade<Hersteller[]>("hersteller.json").All(h => h.url.StartsWith("https://")), "Hersteller-Adressen");
+        }
+
+        static void Rueckgaengig()
+        {
+            var t = new Tweak { id = "probe", name = "Probe", reg = new[] { B + @"\Da|Zahl|1|0", B + @"\Da|Fehlt|1|", B + @"\Neu\Tief|Text|abc||s", B + @"\Neu\Tief||||s" } };
+            Registrierung.Schreib(B + @"\Da", "Zahl", 7, RegistryValueKind.DWord);
+            Ist(!TweakKern.Aktiv(t), "vorher aus"); TweakKern.Einschalten(t);
+            Ist(TweakKern.Aktiv(t) && Speicher.Hole("probe") != null, "danach an"); Ist(TweakKern.Vorschau(t, false).Contains("1 → 7"), "Vorschau nennt gesicherten Wert");
+            TweakKern.Einschalten(t); TweakKern.Ausschalten(t); // zweimal einschalten darf die Sicherung nicht überschreiben
+            Ist((int)Registrierung.Lies(B + @"\Da", "Zahl") == 7, "alter Wert zurück, nicht der Windows-Standard");
+            Ist(Registrierung.Lies(B + @"\Da", "Fehlt") == null, "neuer Wert entfernt"); Ist(!Registrierung.Gibt(B + @"\Neu"), "neue Schlüssel entfernt"); Ist(Registrierung.Gibt(B + @"\Da"), "alter Schlüssel bleibt"); Ist(Speicher.Hole("probe") == null, "Sicherung verbraucht");
+
+            Registrierung.Schreib(B + @"\Neu\Tief", "Fremd", "x", RegistryValueKind.String); TweakKern.Einschalten(t); TweakKern.Ausschalten(t);
+            Ist((string)Registrierung.Lies(B + @"\Neu\Tief", "Fremd") == "x", "fremde Werte bleiben");
+            TweakKern.Einschalten(t); Speicher.Loesche("probe"); TweakKern.Ausschalten(t); Ist((int)Registrierung.Lies(B + @"\Da", "Zahl") == 0, "ohne Sicherung gilt der Standard");
+
+            foreach (var x in new Dictionary<RegistryValueKind, object> { { RegistryValueKind.DWord, -1 }, { RegistryValueKind.QWord, -5L }, { RegistryValueKind.Binary, new byte[] { 0, 255 } }, { RegistryValueKind.MultiString, new[] { "a", "b" } }, { RegistryValueKind.ExpandString, "%TEMP%\\x" }, { RegistryValueKind.String, "" } })
+            {
+                Registrierung.Schreib(B + @"\Art", "W", x.Value, x.Key); var e = new Tweak { id = "art", name = "Art", reg = new[] { B + @"\Art|W|1|" } };
+                TweakKern.Einschalten(e); TweakKern.Ausschalten(e);
+                using (var k = Registry.CurrentUser.OpenSubKey(@"Software\WUT-Test\Art")) Ist(k.GetValueKind("W") == x.Key && Registrierung.AlsText(k.GetValue("W", null, RegistryValueOptions.DoNotExpandEnvironmentNames)) == Registrierung.AlsText(x.Value), "Typ bleibt " + x.Key);
+            }
+            var kaputt = new Tweak { id = "kaputt", name = "Kaputt", reg = new[] { B + @"\Da|Zahl|1|0" }, befehl = "throw 'Absicht'", rueck = "1" };
+            Registrierung.Schreib(B + @"\Da", "Zahl", 7, RegistryValueKind.DWord); string m = null;
+            try { TweakKern.Einschalten(kaputt); } catch (InvalidOperationException x) { m = x.Message; }
+            Ist(m == "Absicht" && (int)Registrierung.Lies(B + @"\Da", "Zahl") == 7, "Fehler setzt zurück: " + m);
+            Speicher.Vermerke("a", "b", null); Speicher.Vermerke("c", "d", "t:x"); var v = Speicher.Verlauf(); Ist(v.Count == 2 && v[0].Name == "c" && Regex.IsMatch(v[0].Zeit, @"^\d\d-\d\d-\d{4} \d\d:\d\d:\d\d$"), "Verlauf und Datumsformat");
+        }
+
+        static void Kleines()
+        {
+            var l = Winget.LiesTabelle("Name            ID              Version  Verfügbar\n------------------------------------------------\nMein Programm   Firma.Programm  < 1.0    2.0\nKurz            A.B             1        2\n2 Aktualisierungen verfügbar.\n");
+            Ist(l.Count == 2 && l[0].Id == "Firma.Programm" && l[0].Alt == "< 1.0" && l[0].Neu == "2.0" && l[1].Name == "Kurz", "Update-Tabelle");
+            Ist(Winget.LiesExport("{\"Sources\":[{\"Packages\":[{\"PackageIdentifier\":\"A.B\"}]}]}").Contains("a.b"), "Export");
+            Ist(!Winget.Gueltig("a b") && !Winget.Gueltig("--x") && !Winget.Gueltig("a\"b") && Winget.Gueltig("Notepad++.Notepad++"), "Kennungen geprüft");
+            Ist(Autostart.ExeAus("\"C:\\A B\\c.exe\" -x") == @"C:\A B\c.exe" && Autostart.ExeAus(@"C:\A B\c.exe -x") == @"C:\A B\c.exe", "Pfad aus Befehl");
+            Ist(Autostart.IstAn(null) && Autostart.IstAn(Autostart.Wert(true)) && !Autostart.IstAn(Autostart.Wert(false)) && Autostart.Wert(false).Length == 12, "Autostart-Ablage");
+            Ist(Hardware.NvidiaVersion("32.0.15.9144") == "591.44", "NVIDIA-Version");
+            var id = "github:A/B#^x-setup\\.exe$"; Func<string, string, string> gh = (url, dig) => { try { return GitHub.Waehle(new GitHub.Release { assets = new[] { new GitHub.Datei { name = "x-setup.exe", browser_download_url = url, digest = dig } } }, id).name; } catch (InvalidOperationException) { return null; } };
+            var ok = "sha256:" + new string('a', 64); Ist(gh("https://github.com/A/B/x", ok) != null && gh("https://github.com/A/Bx/x", ok) == null && gh("https://github.com/A/B/x", null) == null, "GitHub-Installer nur mit Prüfsumme und richtiger Adresse");
+            var g = new Geraet { Modell = "B650 X" }; Hardware.Verlinke(g, "ASUSTeK COMPUTER INC.", Json.Lade<Hersteller[]>("hersteller.json")); Ist(g.Hersteller == "ASUS" && g.Url.EndsWith("B650%20X"), "Hersteller-Link");
+            var s = Ausfuehrer.PowerShell("Write-Output 'äöü→'", null); Ist(s.Trim() == "äöü→", "Umlaute aus PowerShell: " + s);
+        }
+
+        static void Ordner()
+        {
+            var o = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "wut-" + Guid.NewGuid().ToString("N")); var ziel = o + "-ziel";
+            Directory.CreateDirectory(o + @"\alt"); Directory.CreateDirectory(ziel);
+            try
+            {
+                File.WriteAllText(o + @"\alt\a.txt", "12345"); File.WriteAllText(o + @"\neu.txt", "123"); File.WriteAllText(ziel + @"\wichtig.txt", "x");
+                var frueher = DateTime.Now.AddDays(-5); File.SetCreationTime(o + @"\alt\a.txt", frueher); File.SetLastWriteTime(o + @"\alt\a.txt", frueher); File.SetCreationTime(ziel + @"\wichtig.txt", frueher); File.SetLastWriteTime(ziel + @"\wichtig.txt", frueher);
+                Ist(Ausfuehrer.Starte(Ausfuehrer.System32("cmd.exe"), "/c mklink /J \"" + o + "\\link\" \"" + ziel + "\"", null).Code == 0, "Verknüpfung angelegt");
+                Directory.SetCreationTime(o + @"\alt", frueher); var bis = DateTime.Now.AddDays(-1);
+                Ist(Aufraeumen.Gehe(o, "*", bis, false) == 5, "Messen"); Aufraeumen.Gehe(o, "*", bis, true);
+                Ist(!Directory.Exists(o + @"\alt") && File.Exists(o + @"\neu.txt"), "nur Altes gelöscht"); Ist(File.Exists(ziel + @"\wichtig.txt"), "Verknüpfungen nicht betreten");
+            }
+            finally { if (Directory.Exists(o + @"\link")) Directory.Delete(o + @"\link"); Directory.Delete(o, true); Directory.Delete(ziel, true); }
+        }
+
+        // Zeichnet das Fenster unsichtbar in PNG-Dateien. Liest dabei echte Daten, ändert nichts.
+        static void Bilder(string ordner, string stil)
+        {
+            Directory.CreateDirectory(ordner); new Application(); System.Threading.SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+            var f = new Fenster { Left = -6000, Top = 0, WindowStartupLocation = WindowStartupLocation.Manual, ShowInTaskbar = false, ShowActivated = false }; f.Show();
+            var ende = DateTime.Now.AddSeconds(90); do Pumpe(300); while (!f.Bereit && DateTime.Now < ende);
+            Ist(f.Bereit, "Daten geladen");
+            foreach (var s in Fenster.Stile.Keys.Where(x => x == stil)) foreach (var h in s == "technik" ? new[] { "dark" } : new[] { "light", "dark" })
+            {
+                f.Stelle(s, "Türkis", h, false);
+                foreach (var n in f.SeitenNamen) { if (h == "dark" && s != "technik" && n != "Tweaks") continue; f.Oeffne(n); Pumpe(120); Knips(f, System.IO.Path.Combine(ordner, s + "-" + h + "-" + n + ".png")); }
+            }
+            if (stil == "technik") Ablauf(f, ordner);
+            f.Close();
+        }
+
+        static IEnumerable<T> Alle<T>(DependencyObject o) where T : DependencyObject
+        {
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(o); i++) { var k = VisualTreeHelper.GetChild(o, i); if (k is T) yield return (T)k; foreach (var x in Alle<T>(k)) yield return x; }
+        }
+        static void Klick(Fenster f, string name)
+        {
+            var b = Alle<System.Windows.Controls.Primitives.ButtonBase>(f).FirstOrDefault(x => (System.Windows.Automation.AutomationProperties.GetName(x) == name || x.Content as string == name) && x.IsVisible && x.IsEnabled);
+            Ist(b != null, "Knopf " + name); if (b == null) return;
+            var c = b as System.Windows.Controls.CheckBox; if (c != null) c.IsChecked = c.IsChecked != true;
+            b.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Pumpe(200);
+        }
+        static bool Steht(Fenster f, string text) { return Alle<System.Windows.Controls.TextBlock>(f).Any(x => x.IsVisible && x.Text.Contains(text)); }
+
+        // Klickt durch die Oberfläche. Bestätigt nie „Jetzt anwenden“, ausgeführt werden nur harmlose Probe-Posten.
+        static void Ablauf(Fenster f, string ordner)
+        {
+            f.Oeffne("Tweaks"); Pumpe(200); Klick(f, "Aktivitätsverlauf ausschalten"); Klick(f, "Standort sperren"); Ist(Steht(f, "2 Änderungen vorgemerkt"), "zwei vorgemerkt");
+            f.Oeffne("Programme"); Pumpe(200); if (!Symbole.Installiert("TailRemote")) { Klick(f, "TailRemote"); Ist(Steht(f, "3 Änderungen vorgemerkt") || Steht(f, "4 Änderungen vorgemerkt"), "TailRemote bringt Tailscale mit"); } Knips(f, System.IO.Path.Combine(ordner, "ablauf-tailremote.png"));
+            Klick(f, "Anwenden"); Ist(Steht(f, "Das wird geändert") && Steht(f, "EnableActivityFeed"), "Vorschau"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-vorschau.png")); Klick(f, "Abbrechen");
+            Klick(f, "Ansehen"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-ansehen.png")); Klick(f, "Alles entfernen"); Ist(Steht(f, "Noch nichts vorgemerkt"), "Auftrag leer");
+            Klick(f, "Profil laden"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-profil.png")); Klick(f, "Datenschutz"); Ist(!Steht(f, "Noch nichts vorgemerkt"), "Profil vorgemerkt");
+            var t = f.Fuehre(new List<Posten> { new Posten { K = "x:1", Name = "Probe gut", Art = "Probe", Tun = z => { z("läuft"); System.Threading.Thread.Sleep(600); } }, new Posten { K = "x:2", Name = "Probe schlecht", Art = "Probe", Tun = z => { throw new InvalidOperationException("Absichtlicher Fehler."); } } }, false);
+            Pumpe(250); Ist(Steht(f, "Schritt 1 von 2"), "Fortschritt"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-laeuft.png")); Pumpe(1200);
+            Ist(Steht(f, "Nicht alles hat geklappt") && Steht(f, "Absichtlicher Fehler."), "Fehler gemeldet"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-ergebnis.png")); Klick(f, "Schließen");
+            f.Oeffne("Werkzeuge"); Pumpe(200); Klick(f, "Systemdateien prüfen: Prüfen"); Ist(Steht(f, "dism.exe"), "Rückfrage Werkzeug"); Klick(f, "Abbrechen");
+        }
+        static void Pumpe(int ms) { var r = new DispatcherFrame(); var u = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(ms) }; u.Tick += (o, e) => { u.Stop(); r.Continue = false; }; u.Start(); Dispatcher.PushFrame(r); }
+        static void Knips(Fenster f, string datei)
+        {
+            var c = (FrameworkElement)f.Content; var b = new RenderTargetBitmap((int)c.ActualWidth, (int)c.ActualHeight, 96, 96, PixelFormats.Pbgra32); var d = new DrawingVisual();
+            using (var z = d.RenderOpen()) { var r = new Rect(0, 0, c.ActualWidth, c.ActualHeight); z.DrawRectangle(f.Background, null, r); z.DrawRectangle(new VisualBrush(c), null, r); }
+            b.Render(d); var p = new PngBitmapEncoder(); p.Frames.Add(BitmapFrame.Create(b)); using (var s = File.Create(datei)) p.Save(s);
+        }
+    }
+}

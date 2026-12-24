@@ -1,0 +1,19 @@
+[
+{"suche":"nvidia","name":"NVIDIA","url":"https://www.nvidia.com/de-de/drivers/"},
+{"suche":"asus","name":"ASUS","url":"https://www.asus.com/de/searchresult?searchType=support&searchKey={0}"},
+{"suche":"micro-star","name":"MSI","url":"https://www.msi.com/search/{0}"},
+{"suche":"msi","name":"MSI","url":"https://www.msi.com/search/{0}"},
+{"suche":"gigabyte","name":"Gigabyte","url":"https://www.gigabyte.com/de/Search?kw={0}"},
+{"suche":"asrock","name":"ASRock","url":"https://www.asrock.com/support/index.asp"},
+{"suche":"lenovo","name":"Lenovo","url":"https://support.lenovo.com/de/de/"},
+{"suche":"dell","name":"Dell","url":"https://www.dell.com/support/home/de-de"},
+{"suche":"hewlett","name":"HP","url":"https://support.hp.com/de-de/drivers"},
+{"suche":"hp","name":"HP","url":"https://support.hp.com/de-de/drivers"},
+{"suche":"realtek","name":"Realtek","url":"https://www.realtek.com/Download/Overview"},
+{"suche":"samsung","name":"Samsung","url":"https://semiconductor.samsung.com/consumer-storage/support/tools/"},
+{"suche":"crucial","name":"Crucial","url":"https://www.crucial.de/support"},
+{"suche":"intel","name":"Intel","url":"https://www.intel.de/content/www/de/de/download-center/home.html"},
+{"suche":"advanced micro","name":"AMD","url":"https://www.amd.com/de/support/download/drivers.html"},
+{"suche":"amd","name":"AMD","url":"https://www.amd.com/de/support/download/drivers.html"},
+{"suche":"ati tech","name":"AMD","url":"https://www.amd.com/de/support/download/drivers.html"}
+]

@@ -1,0 +1,42 @@
+# Windows Utility Tools
+
+Programme installieren, Windows anpassen, aufräumen und Treiber finden. Alles in einem Fenster, auf Deutsch, für Windows 11.
+
+## Starten
+
+Entweder `WindowsUtilityTools.exe` unter [Releases](https://github.com/nilszh/windows-utility-tools/releases/latest) herunterladen, oder in PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/nilszh/windows-utility-tools/main/start.ps1 | iex
+```
+
+Das Programm braucht Administratorrechte. Die .exe ist nicht signiert, deshalb kann Windows SmartScreen beim ersten Start warnen. Die SHA256-Prüfsumme steht bei jedem Release.
+
+## Funktionen
+
+- **Übersicht und Hardware:** Mainboard, Grafikkarte, Prozessor, RAM und mehr, mit Knopf zur Treiberseite des Herstellers
+- **Programme:** installieren, aktualisieren und entfernen über WinGet, Auswahl als Datei speichern und laden
+- **Tweaks:** Datenschutz, Werbung, Explorer, Taskleiste, Spiele und System
+- **Windows-Apps, Autostart, Windows Update, Werkzeuge und Aufräumen**
+- **Verlauf:** vor jedem Tweak werden die bisherigen Werte gesichert und lassen sich zurückholen
+
+Nichts wird sofort geändert. Alles sammelt sich als Auftrag und wird vor dem Anwenden mit altem und neuem Wert angezeigt. Ausnahme sind die Werkzeuge, sie starten einzeln nach einer Rückfrage.
+
+## Listen ergänzen
+
+Die Listen liegen als JSON unter `daten/`. Ein Programm ist eine Zeile: `["WinGet-Kennung", "Name", "Beschreibung"]`. Ein Registry-Eintrag bei Tweaks hat die Form `Pfad|Name|neuer Wert|Windows-Standard|Typ`. Ein leerer Standard heißt, dass es den Wert normalerweise nicht gibt, Typ `s` steht für Text.
+
+## Bauen
+
+Windows 11 bringt alles mit, es muss nichts installiert werden:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File build.ps1 -Version 1.0.0
+powershell -ExecutionPolicy Bypass -File build.ps1 -Test; .\ausgabe\Tests.exe
+```
+
+Ein Tag wie `v1.0.0` baut die .exe auf GitHub und legt sie als Release ab.
+
+## Rechte
+
+Alle Rechte vorbehalten, siehe [LICENSE](LICENSE). Namen und Marken der aufgeführten Programme gehören ihren Herstellern.

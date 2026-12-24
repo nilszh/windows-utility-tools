@@ -1,0 +1,6 @@
+{
+"Grundlagen":["t:dateiendungen","t:kontextmenue","t:diagnosedaten","t:vorschlaege","p:7zip.7zip","p:VideoLAN.VLC"],
+"Datenschutz":["t:diagnosedaten","t:werbeid","t:aktivitaet","t:recall","t:websuche","t:eingabedaten","t:angepasst","t:feedback","p:Bitwarden.Bitwarden"],
+"Entwickler":["t:dateiendungen","t:versteckte","t:langepfade","t:taskbeenden","p:Git.Git","p:Microsoft.VisualStudioCode","p:Microsoft.WindowsTerminal","p:Microsoft.PowerShell"],
+"Spielen":["t:mausbeschleunigung","t:einrasten","t:spielaufnahme","p:Valve.Steam","p:Discord.Discord"]
+}

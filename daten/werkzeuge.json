@@ -1,0 +1,34 @@
+{
+"Reparieren":[
+{"id":"systemdateien","name":"Systemdateien prüfen","text":"Sucht beschädigte Windows-Dateien und repariert sie. Das kann eine halbe Stunde dauern.","knopf":"Prüfen","befehl":"dism.exe /Online /Cleanup-Image /RestoreHealth\nif ($LASTEXITCODE) { throw \"DISM meldet Fehler $LASTEXITCODE.\" }\nsfc.exe /scannow\nif ($LASTEXITCODE) { throw 'Einige Dateien ließen sich nicht reparieren. Details stehen in C:\\Windows\\Logs\\CBS\\CBS.log.' }"},
+{"id":"updatereset","name":"Windows Update zurücksetzen","text":"Hilft, wenn Updates hängen oder mit Fehlern abbrechen. Der Updateverlauf in den Einstellungen wird dabei geleert.","knopf":"Zurücksetzen","neustart":true,"befehl":"$dienste = 'wuauserv','bits','cryptsvc'\n$stempel = Get-Date -Format 'dd-MM-yyyy_HH-mm-ss'\ntry {\n  foreach ($d in $dienste) { Stop-Service $d -Force }\n  foreach ($o in \"$env:windir\\SoftwareDistribution\", \"$env:windir\\System32\\catroot2\") {\n    if (Test-Path $o) { Rename-Item $o ((Split-Path $o -Leaf) + '.alt-' + $stempel) }\n  }\n} finally {\n  foreach ($d in $dienste) { Start-Service $d -ErrorAction SilentlyContinue }\n}"},
+{"id":"netzwerk","name":"Netzwerk zurücksetzen","text":"Setzt TCP/IP und Winsock zurück und leert den DNS-Zwischenspeicher. Feste IP-Adressen gehen dabei verloren.","knopf":"Zurücksetzen","risiko":1,"neustart":true,"befehl":"netsh.exe winsock reset\nif ($LASTEXITCODE) { throw 'Winsock ließ sich nicht zurücksetzen.' }\nnetsh.exe int ip reset\nipconfig.exe /flushdns"},
+{"id":"winget","name":"WinGet reparieren","text":"Richtet die Paketverwaltung von Windows neu ein, falls Programme sich nicht installieren lassen.","knopf":"Reparieren","befehl":"Add-AppxPackage -RegisterByFamilyName -MainPackage Microsoft.DesktopAppInstaller_8wekyb3d8bbwe"},
+{"id":"drucker","name":"Druckerwarteschlange leeren","text":"Hilft, wenn ein Druckauftrag hängt. Alle wartenden Aufträge werden gelöscht.","knopf":"Leeren","befehl":"Stop-Service Spooler -Force\ntry { Get-ChildItem \"$env:windir\\System32\\spool\\PRINTERS\" -File | Remove-Item -Force } finally { Start-Service Spooler }"},
+{"id":"uhrzeit","name":"Uhrzeit abgleichen","text":"Stellt die Uhr nach einem Zeitserver im Internet.","knopf":"Abgleichen","befehl":"Start-Service w32time\nw32tm.exe /resync /force\nif ($LASTEXITCODE) { throw 'Der Zeitserver hat nicht geantwortet.' }"}
+],
+"Windows-Funktionen":[
+{"id":"wsl","name":"Linux-Subsystem (WSL)","text":"Linux direkt unter Windows nutzen.","knopf":"Einschalten","neustart":true,"befehl":"$env:WSL_UTF8 = '1'\nwsl.exe --install --no-distribution\nif ($LASTEXITCODE) { throw \"WSL meldet Fehler $LASTEXITCODE.\" }"},
+{"id":"hyperv","name":"Hyper-V","text":"Virtuelle Maschinen, nur ab Windows Pro.","knopf":"Einschalten","neustart":true,"befehl":"Enable-WindowsOptionalFeature -Online -FeatureName Microsoft-Hyper-V-All -All -NoRestart | Out-Null"},
+{"id":"sandbox","name":"Windows-Sandbox","text":"Unbekannte Programme abgeschottet testen, nur ab Windows Pro.","knopf":"Einschalten","neustart":true,"befehl":"Enable-WindowsOptionalFeature -Online -FeatureName Containers-DisposableClientVM -All -NoRestart | Out-Null"},
+{"id":"netfx3","name":".NET Framework 3.5","text":"Wird von manchen älteren Programmen gebraucht.","knopf":"Einschalten","befehl":"Enable-WindowsOptionalFeature -Online -FeatureName NetFx3 -All -NoRestart | Out-Null"},
+{"id":"ssh","name":"SSH-Server","text":"Zugriff auf diesen PC über SSH. Port 22 wird in der Firewall geöffnet.","knopf":"Einrichten","risiko":1,"befehl":"Get-WindowsCapability -Online -Name 'OpenSSH.Server*' | Where-Object State -ne 'Installed' | Add-WindowsCapability -Online | Out-Null\nSet-Service sshd -StartupType Automatic\nStart-Service sshd"}
+],
+"Energie":[
+{"id":"hoechstleistung","name":"Höchstleistung","text":"Volle Leistung, höherer Stromverbrauch. Nicht für Laptops.","knopf":"Verwenden","befehl":"powercfg.exe /setactive 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c\nif ($LASTEXITCODE) { throw 'Diesen Energieplan gibt es auf deinem PC nicht.' }"},
+{"id":"ausbalanciert","name":"Ausbalanciert","text":"Die Voreinstellung von Windows.","knopf":"Verwenden","befehl":"powercfg.exe /setactive 381b4222-f694-41f0-9685-ff5bb260df2e\nif ($LASTEXITCODE) { throw 'Diesen Energieplan gibt es auf deinem PC nicht.' }"}
+],
+"DNS-Server":[
+{"id":"dns-cloudflare","name":"Cloudflare","text":"1.1.1.1 und 1.0.0.1","knopf":"Verwenden","befehl":"Get-NetAdapter -Physical | Where-Object Status -eq 'Up' | Set-DnsClientServerAddress -ServerAddresses '1.1.1.1','1.0.0.1','2606:4700:4700::1111','2606:4700:4700::1001'\nClear-DnsClientCache"},
+{"id":"dns-quad9","name":"Quad9","text":"9.9.9.9, blockiert bekannte Schadseiten","knopf":"Verwenden","befehl":"Get-NetAdapter -Physical | Where-Object Status -eq 'Up' | Set-DnsClientServerAddress -ServerAddresses '9.9.9.9','149.112.112.112','2620:fe::fe','2620:fe::9'\nClear-DnsClientCache"},
+{"id":"dns-auto","name":"Automatisch","text":"Den DNS-Server deines Routers nutzen","knopf":"Verwenden","befehl":"Get-NetAdapter -Physical | Where-Object Status -eq 'Up' | Set-DnsClientServerAddress -ResetServerAddresses\nClear-DnsClientCache"}
+],
+"Klassische Windows-Fenster":[
+{"id":"systemsteuerung","name":"Systemsteuerung","text":"Die alten Windows-Einstellungen","knopf":"Öffnen","starten":"control.exe"},
+{"id":"geraete","name":"Geräte-Manager","text":"Geräte und Treiber verwalten","knopf":"Öffnen","starten":"devmgmt.msc"},
+{"id":"adapter","name":"Netzwerkverbindungen","text":"Adapter und feste IP-Adressen","knopf":"Öffnen","starten":"ncpa.cpl"},
+{"id":"sound","name":"Sound","text":"Wiedergabe- und Aufnahmegeräte","knopf":"Öffnen","starten":"mmsys.cpl"},
+{"id":"datentraeger","name":"Datenträgerverwaltung","text":"Laufwerke und Partitionen","knopf":"Öffnen","starten":"diskmgmt.msc"},
+{"id":"wiederherstellung","name":"Systemwiederherstellung","text":"Zu einem früheren Wiederherstellungspunkt zurück","knopf":"Öffnen","starten":"rstrui.exe"}
+]
+}

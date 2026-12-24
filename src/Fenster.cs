@@ -1,0 +1,377 @@
+// Fenster: Gerüst, Stil, Auftrag und Dialoge. Die einzelnen Seiten stehen in Seiten.cs.
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Markup;
+using System.Windows.Media;
+using System.Windows.Shapes;
+using System.Windows.Threading;
+using Microsoft.Win32;
+
+namespace WindowsUtilityTools
+{
+    // Eine vorgemerkte Änderung.
+    public class Posten
+    {
+        public string K, Name, Art, Neustart, VerlaufArt, VerlaufSchluessel;
+        public int Risiko;
+        public Func<string> Details;
+        public Action<Action<string>> Tun;
+    }
+
+    public partial class Fenster : Window
+    {
+        const string Einstellungen = @"HKCU\Software\Windows Utility Tools";
+        static readonly string[] Farben = { "Bg", "Fl", "Fl2", "Rand", "Text", "Leise", "Gelb", "GelbZ", "Rot", "RotZ" };
+        static readonly Dictionary<string, string> Paletten = new Dictionary<string, string>
+        {
+            { "technik-dark", "#0d0f12 #15181d #20252c #2b313a #edf0f3 #9da8b4 #ffd35c #382e13 #ff8d86 #411f20" },
+            { "win-light", "#f3f3f3 #fdfdfd #eaeaea #dedede #1b1b1b #5d5d5d #835400 #fff1ce #b3261e #fde7e5" },
+            { "win-dark", "#202020 #2b2b2b #383838 #3d3d3d #ffffff #c2c2c2 #fcd975 #433519 #ffa79f #4a2523" },
+            { "kompakt-light", "#ffffff #ffffff #efefef #dcdcdc #111111 #5c5c5c #835400 #fff1ce #b3261e #fde7e5" },
+            { "kompakt-dark", "#181818 #181818 #2a2a2a #363636 #eeeeee #adadad #fcd975 #433519 #ffa79f #4a2523" }
+        };
+        public static readonly Dictionary<string, string> Stile = new Dictionary<string, string> { { "technik", "Dunkel und technisch" }, { "win", "Windows 11" }, { "kompakt", "Kompakt" } };
+        // Name: Farbe auf dunklem Grund, Farbe auf hellem Grund
+        public static readonly Dictionary<string, string[]> Akzente = new Dictionary<string, string[]>
+        {
+            { "Türkis", new[] { "#2dd4bf", "#0b736e" } }, { "Blau", new[] { "#5aa9ff", "#005fb8" } }, { "Grün", new[] { "#5fd47a", "#1b703a" } },
+            { "Violett", new[] { "#b79cff", "#6b46c1" } }, { "Rot", new[] { "#ff7381", "#b4233a" } }
+        };
+
+        string stil, hell, akzent, seite = "Übersicht", suche = "";
+        bool Dunkel { get { return stil == "technik" || hell == "dark"; } }
+        bool Kompakt { get { return stil == "kompakt"; } }
+
+        readonly StackPanel nav = new StackPanel { Margin = new Thickness(8, 10, 8, 12) };
+        readonly StackPanel inhalt = new StackPanel { MaxWidth = 1120, HorizontalAlignment = HorizontalAlignment.Stretch };
+        readonly ScrollViewer rolle = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false };
+        readonly DockPanel flaeche = new DockPanel();
+        readonly Grid decke = new Grid { Visibility = Visibility.Collapsed };
+        readonly Border fuss = new Border { BorderThickness = new Thickness(0, 1, 0, 0) };
+        readonly Border meldung = new Border { Visibility = Visibility.Collapsed, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(16, 0, 16, 76), Padding = new Thickness(16, 9, 16, 9), MaxWidth = 700 };
+        readonly TextBlock meldungText = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        readonly DispatcherTimer meldungUhr = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
+        readonly List<Posten> auftrag = new List<Posten>();
+        bool beschaeftigt;
+        Action abbrechen; // Escape im offenen Dialog
+
+        [DllImport("dwmapi.dll")]
+        static extern int DwmSetWindowAttribute(IntPtr f, int a, ref int w, int n);
+
+        public Fenster()
+        {
+            Title = "Windows Utility Tools";
+            Width = 1240; Height = 800; MinWidth = 820; MinHeight = 520;
+            WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            UseLayoutRounding = true;
+            TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
+            Resources.MergedDictionaries.Add((ResourceDictionary)XamlReader.Parse(Json.Ressource("Stil.xaml")));
+
+            var n = new ScrollViewer { Content = nav, Width = 232, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
+            DockPanel.SetDock(fuss, Dock.Bottom); DockPanel.SetDock(n, Dock.Left);
+            var rahmen = new Border { Padding = new Thickness(26, 18, 26, 36), Child = inhalt };
+            rolle.Content = rahmen;
+            flaeche.Children.Add(fuss); flaeche.Children.Add(n); flaeche.Children.Add(rolle);
+            meldung.Child = meldungText;
+            AutomationProperties.SetLiveSetting(meldungText, AutomationLiveSetting.Polite);
+            meldungUhr.Tick += (o, e) => { meldungUhr.Stop(); meldung.Visibility = Visibility.Collapsed; };
+            decke.Background = new SolidColorBrush(Color.FromArgb(150, 0, 0, 0));
+            KeyboardNavigation.SetTabNavigation(decke, KeyboardNavigationMode.Cycle);
+            var alles = new Grid(); alles.Children.Add(flaeche); alles.Children.Add(decke); alles.Children.Add(meldung);
+            Content = alles;
+            Farbe(this, BackgroundProperty, "Bg"); Farbe(this, ForegroundProperty, "Text");
+            SetResourceReference(FontFamilyProperty, "Schrift"); SetResourceReference(FontSizeProperty, "Fs");
+            Farbe(fuss, Border.BackgroundProperty, "Fl"); Farbe(fuss, Border.BorderBrushProperty, "Rand");
+            Farbe(meldung, Border.BackgroundProperty, "Text"); Farbe(meldungText, TextBlock.ForegroundProperty, "Bg"); meldung.SetResourceReference(Border.CornerRadiusProperty, "R");
+
+            stil = Gemerkt("Stil", "technik", Stile.Keys); akzent = Gemerkt("Akzent", "Türkis", Akzente.Keys);
+            var l = Registrierung.Lies(@"HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme");
+            hell = Gemerkt("Helligkeit", l is int && (int)l == 1 ? "light" : "dark", new[] { "light", "dark" });
+            SourceInitialized += (o, e) => Titelleiste();
+            Closing += (o, e) => { if (beschaeftigt) { e.Cancel = true; Melde("Bitte warte, bis die laufende Änderung fertig ist."); } };
+            PreviewKeyDown += (o, e) => { if (e.Key == Key.Escape && abbrechen != null) { e.Handled = true; abbrechen(); } };
+            Loaded += (o, e) => LadeAlles();
+            StilAnwenden();
+        }
+
+        static string Gemerkt(string name, string sonst, IEnumerable<string> erlaubt)
+        {
+            var v = Registrierung.Lies(Einstellungen, name) as string;
+            return v != null && erlaubt.Contains(v) ? v : sonst;
+        }
+
+        public void Stelle(string neuerStil, string neuerAkzent, string neueHelligkeit, bool merken)
+        {
+            stil = neuerStil ?? stil; akzent = neuerAkzent ?? akzent; hell = neueHelligkeit ?? hell;
+            if (merken)
+            {
+                Registrierung.Schreib(Einstellungen, "Stil", stil, RegistryValueKind.String);
+                Registrierung.Schreib(Einstellungen, "Akzent", akzent, RegistryValueKind.String);
+                Registrierung.Schreib(Einstellungen, "Helligkeit", hell, RegistryValueKind.String);
+            }
+            StilAnwenden();
+        }
+
+        static Color C(string s) { return (Color)ColorConverter.ConvertFromString(s); }
+        static Color Misch(Color a, Color b, double t) { return Color.FromRgb((byte)(a.R * t + b.R * (1 - t)), (byte)(a.G * t + b.G * (1 - t)), (byte)(a.B * t + b.B * (1 - t))); }
+
+        void StilAnwenden()
+        {
+            Action<string, Color> f = (k, c) => { var b = new SolidColorBrush(c); b.Freeze(); Resources[k] = b; };
+            var p = Paletten[stil + (Dunkel ? "-dark" : "-light")].Split(' ').Select(C).ToArray();
+            for (int i = 0; i < Farben.Length; i++) f(Farben[i], p[i]);
+            var ak = Kompakt ? p[4] : C(Akzente[akzent][Dunkel ? 0 : 1]);
+            f("Ak", ak); f("AufAk", Dunkel ? C("#0a1214") : Colors.White); f("Zart", Misch(ak, p[1], Dunkel ? .16 : .11));
+            var t = stil == "technik"; double r = t ? 2 : Kompakt ? 3 : 7;
+            Resources["R"] = new CornerRadius(r);
+            Resources["Rz"] = new CornerRadius(stil == "win" ? 7 : 0);
+            Resources["Rs"] = new CornerRadius(t ? 2 : 10.5); Resources["Rk"] = new CornerRadius(t ? 1 : 5.5);
+            Resources["Fs"] = Kompakt ? 13.0 : 14.0; Resources["FsKlein"] = Kompakt ? 12.0 : 13.0;
+            Resources["Kp"] = Kompakt ? new Thickness(9, 3, 9, 4) : new Thickness(14, 6, 14, 7);
+            Resources["Np"] = Kompakt ? new Thickness(12, 3, 12, 4) : new Thickness(12, 7, 12, 7);
+            Resources["Zp"] = Kompakt ? new Thickness(2, 5, 2, 5) : t ? new Thickness(14, 10, 14, 10) : new Thickness(16, 12, 16, 12);
+            Resources["Zr"] = Kompakt ? new Thickness(0, 0, 0, 1) : new Thickness(1);
+            Resources["Zm"] = Kompakt ? new Thickness(0) : t ? new Thickness(0, 0, 0, -1) : new Thickness(0, 0, 0, 4);
+            Resources["Schrift"] = new FontFamily(t ? "Bahnschrift, Segoe UI" : "Segoe UI Variable Text, Segoe UI");
+            Titelleiste(); Zeichne();
+        }
+
+        void Titelleiste()
+        {
+            var h = new WindowInteropHelper(this).Handle; int an = Dunkel ? 1 : 0;
+            if (h != IntPtr.Zero) DwmSetWindowAttribute(h, 20, ref an, 4);
+        }
+
+        static void Farbe(FrameworkElement e, DependencyProperty p, string schluessel) { e.SetResourceReference(p, schluessel); }
+
+        // ---------- Bausteine ----------
+        static TextBlock Text(string s, string farbe = "Text", bool fett = false, string groesse = "Fs")
+        {
+            var t = new TextBlock { Text = s, TextWrapping = TextWrapping.Wrap, FontWeight = fett ? FontWeights.SemiBold : FontWeights.Normal, VerticalAlignment = VerticalAlignment.Center };
+            Farbe(t, TextBlock.ForegroundProperty, farbe); t.SetResourceReference(TextBlock.FontSizeProperty, groesse);
+            return t;
+        }
+
+        Button Knopf(string s, Action a, string art = null)
+        {
+            var b = new Button { Content = s, Margin = new Thickness(8, 0, 0, 0) };
+            if (art != null) b.Style = (Style)FindResource(art);
+            b.Click += (o, e) => a();
+            return b;
+        }
+
+        static Border Marke(string s, int risiko)
+        {
+            var t = Text(s, risiko == 2 ? "Rot" : "Gelb", true); t.FontSize = 12;
+            var b = new Border { Child = t, Padding = new Thickness(7, 0, 7, 1), Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            Farbe(b, Border.BackgroundProperty, risiko == 2 ? "RotZ" : "GelbZ"); b.SetResourceReference(Border.CornerRadiusProperty, "R");
+            return b;
+        }
+        static string RisikoText(int r) { return r == 2 ? "Riskant" : "Mit Nebenwirkung"; }
+
+        static Path Bild(string daten, double groesse)
+        {
+            var p = new Path { Data = Geometry.Parse(daten), Width = groesse, Height = groesse, Stretch = Stretch.Uniform, StrokeThickness = 1.5, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round, VerticalAlignment = VerticalAlignment.Center };
+            return p;
+        }
+
+        // ---------- Zeichnen ----------
+        void Gehe(string s) { seite = s; suche = ""; Zeichne(); rolle.ScrollToTop(); }
+
+        void Zeichne()
+        {
+            ZeichneNav(); ZeichneFuss();
+            var stand = rolle.VerticalOffset;
+            inhalt.Children.Clear();
+            Seiten[seite]();
+            rolle.ScrollToVerticalOffset(stand);
+        }
+
+        void ZeichneNav()
+        {
+            nav.Children.Clear();
+            nav.Children.Add(NavKnopf("Übersicht"));
+            foreach (var g in Gruppen)
+            {
+                var t = Text(g.Key, "Leise", true); t.FontSize = 12; t.Margin = new Thickness(12, 14, 0, 4);
+                nav.Children.Add(t);
+                foreach (var s in g.Value) nav.Children.Add(NavKnopf(s));
+            }
+        }
+
+        Button NavKnopf(string s)
+        {
+            var hier = s == seite; var d = new DockPanel();
+            var farbe = hier && stil == "technik" ? "Ak" : "Text";
+            if (!Kompakt) { var i = Bild(Info[s].Icon, 17); i.Margin = new Thickness(0, 0, 11, 0); Farbe(i, Shape.StrokeProperty, farbe); d.Children.Add(i); }
+            var n = auftrag.Count(p => Info[s].Kenn != null && p.K.StartsWith(Info[s].Kenn));
+            if (n > 0) { var z = Text(n.ToString(), "Ak", true); DockPanel.SetDock(z, Dock.Right); d.Children.Add(z); }
+            d.Children.Add(Text(s, farbe, hier));
+            var b = new Button { Content = d, Style = (Style)FindResource("Nav"), HorizontalContentAlignment = HorizontalAlignment.Stretch };
+            if (hier) Farbe(b, BackgroundProperty, stil == "technik" ? "Zart" : "Fl2");
+            AutomationProperties.SetName(b, s + (n > 0 ? ", " + n + " vorgemerkt" : ""));
+            b.Click += (o, e) => Gehe(s);
+            return b;
+        }
+
+        static string Zahl(int n) { return n == 1 ? "1 Änderung" : n + " Änderungen"; }
+
+        void ZeichneFuss()
+        {
+            var d = new DockPanel { Margin = Kompakt ? new Thickness(16, 6, 16, 6) : new Thickness(16, 10, 16, 10) };
+            var an = Knopf("Anwenden", () => { var x = Anwenden(); }, "Haupt"); var se = Knopf("Ansehen", () => { var x = Ansehen(); });
+            an.IsEnabled = se.IsEnabled = auftrag.Count > 0;
+            DockPanel.SetDock(an, Dock.Right); DockPanel.SetDock(se, Dock.Right);
+            d.Children.Add(an); d.Children.Add(se);
+            d.Children.Add(Text(auftrag.Count == 0 ? "Noch nichts vorgemerkt" : Zahl(auftrag.Count) + " vorgemerkt", auftrag.Count == 0 ? "Leise" : "Text", auftrag.Count > 0));
+            fuss.Child = d;
+        }
+
+        void Melde(string s)
+        {
+            meldungText.Text = s; meldung.Visibility = Visibility.Visible; meldungUhr.Stop(); meldungUhr.Start();
+        }
+
+        // ---------- Auftrag ----------
+        bool Vorgemerkt(string k) { return auftrag.Any(p => p.K == k); }
+        void Merke(Posten p) { if (!Vorgemerkt(p.K)) auftrag.Add(p); ZeichneNav(); ZeichneFuss(); }
+        void Entmerke(string k) { auftrag.RemoveAll(p => p.K == k); ZeichneNav(); ZeichneFuss(); }
+
+        // ---------- Dialoge ----------
+        void Decke(string titel, UIElement mitte, params UIElement[] knoepfe)
+        {
+            var s = new DockPanel();
+            var t = Text(titel, "Text", true); t.FontSize = 19; t.Margin = new Thickness(0, 0, 0, 12);
+            DockPanel.SetDock(t, Dock.Top); s.Children.Add(t);
+            var k = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 18, 0, 0) };
+            foreach (var x in knoepfe) k.Children.Add(x);
+            DockPanel.SetDock(k, Dock.Bottom); s.Children.Add(k);
+            s.Children.Add(new ScrollViewer { Content = mitte, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false });
+            var b = new Border { Child = s, Padding = new Thickness(24, 20, 24, 20), BorderThickness = new Thickness(1), MaxWidth = 680, Margin = new Thickness(24), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, MinWidth = 460 };
+            Farbe(b, Border.BackgroundProperty, "Fl"); Farbe(b, Border.BorderBrushProperty, "Rand"); b.SetResourceReference(Border.CornerRadiusProperty, "R");
+            decke.Children.Clear(); decke.Children.Add(b); decke.Visibility = Visibility.Visible;
+            KeyboardNavigation.SetTabNavigation(flaeche, KeyboardNavigationMode.None);
+            Dispatcher.BeginInvoke(new Action(() => decke.MoveFocus(new TraversalRequest(FocusNavigationDirection.Last))), DispatcherPriority.Input);
+        }
+        void Weg() { decke.Visibility = Visibility.Collapsed; decke.Children.Clear(); abbrechen = null; KeyboardNavigation.SetTabNavigation(flaeche, KeyboardNavigationMode.Continue); }
+
+        Task<bool> Frage(string titel, UIElement mitte, string ja, string nein = "Abbrechen")
+        {
+            var t = new TaskCompletionSource<bool>();
+            Action<bool> fertig = w => { Weg(); t.TrySetResult(w); };
+            var l = new List<UIElement>();
+            if (nein != null) l.Add(Knopf(nein, () => fertig(false)));
+            if (ja != null) l.Add(Knopf(ja, () => fertig(true), "Haupt"));
+            Decke(titel, mitte, l.ToArray());
+            abbrechen = () => fertig(false);
+            return t.Task;
+        }
+
+        static UIElement Kasten(string s)
+        {
+            var t = Text(s, "Text", false, "FsKlein"); t.FontFamily = new FontFamily("Cascadia Mono, Consolas");
+            var b = new Border { Child = t, Padding = new Thickness(12, 8, 12, 8), Margin = new Thickness(0, 5, 0, 5) };
+            Farbe(b, Border.BackgroundProperty, "Fl2"); b.SetResourceReference(Border.CornerRadiusProperty, "R");
+            return b;
+        }
+
+        async Task Ansehen()
+        {
+            var s = new StackPanel();
+            foreach (var p in auftrag.ToList())
+            {
+                var q = p; var d = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
+                var x = Knopf("Entfernen", () => { Entmerke(q.K); d.Visibility = Visibility.Collapsed; }); DockPanel.SetDock(x, Dock.Right);
+                AutomationProperties.SetName(x, q.Name + " entfernen");
+                var t = new StackPanel(); t.Children.Add(Text(q.Name, "Text", true)); t.Children.Add(Text(q.Art, "Leise", false, "FsKlein"));
+                d.Children.Add(x); d.Children.Add(t); s.Children.Add(d);
+            }
+            var leeren = Knopf("Alles entfernen", () => { auftrag.Clear(); Weg(); Zeichne(); }, "Link"); leeren.HorizontalAlignment = HorizontalAlignment.Left; leeren.Margin = new Thickness(0);
+            s.Children.Add(leeren);
+            await Frage("Vorgemerkt", s, "Schließen", null);
+            Zeichne();
+        }
+
+        async Task Anwenden()
+        {
+            var s = new StackPanel();
+            foreach (var p in auftrag)
+            {
+                var k = new StackPanel { Orientation = Orientation.Horizontal }; k.Children.Add(Text(p.Name, "Text", true));
+                if (p.Risiko > 0) k.Children.Add(Marke(RisikoText(p.Risiko), p.Risiko));
+                s.Children.Add(k); s.Children.Add(Text(p.Art, "Leise", false, "FsKlein"));
+                var d = p.Details == null ? null : p.Details();
+                s.Children.Add(string.IsNullOrEmpty(d) ? new Border { Height = 10 } : Kasten(d));
+            }
+            var punkt = new CheckBox { Content = "Vorher einen Wiederherstellungspunkt erstellen", IsChecked = true, Margin = new Thickness(0, 10, 0, 0) };
+            s.Children.Add(punkt);
+            if (auftrag.Any(p => p.K.StartsWith("c:"))) s.Children.Add(Hinweis("Gelöschte Dateien holt auch der Wiederherstellungspunkt nicht zurück."));
+            if (auftrag.Any(p => p.K.StartsWith("p:") || p.K.StartsWith("v:"))) s.Children.Add(Hinweis("Beim Installieren stimmst du den Lizenzbedingungen der Programme zu."));
+            if (!await Frage("Das wird geändert", s, "Jetzt anwenden")) return;
+            await Fuehre(auftrag.ToList(), punkt.IsChecked == true);
+        }
+        static UIElement Hinweis(string s) { var t = Text(s, "Leise", false, "FsKlein"); t.Margin = new Thickness(0, 8, 0, 0); return t; }
+
+        internal async Task Fuehre(List<Posten> l, bool mitPunkt)
+        {
+            if (beschaeftigt) return;
+            beschaeftigt = true;
+            var fehler = new List<string>(); int fertig = 0; bool halt = false; var geschafft = new List<Posten>();
+            try
+            {
+                var balken = new ProgressBar { Maximum = l.Count, Margin = new Thickness(0, 4, 0, 12) };
+                var schritt = Text("", "Text"); var ausgabe = Text(" ", "Leise", false, "FsKlein"); ausgabe.TextWrapping = TextWrapping.NoWrap; ausgabe.TextTrimming = TextTrimming.CharacterEllipsis;
+                AutomationProperties.SetLiveSetting(schritt, AutomationLiveSetting.Polite);
+                var mitte = new StackPanel { Width = 560 }; mitte.Children.Add(balken); mitte.Children.Add(schritt); mitte.Children.Add(ausgabe);
+                Button stopp = null; stopp = Knopf("Nach diesem Schritt anhalten", () => { halt = true; stopp.IsEnabled = false; });
+                stopp.Visibility = l.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+                Action<string> zeile = z => Dispatcher.BeginInvoke(new Action(() => ausgabe.Text = z));
+                if (mitPunkt)
+                {
+                    schritt.Text = "Wiederherstellungspunkt wird erstellt …"; balken.IsIndeterminate = true;
+                    Decke("Wird angewendet", mitte);
+                    string grund = null;
+                    try { await Task.Run(() => Ausfuehrer.PowerShell("Checkpoint-Computer -Description 'Windows Utility Tools' -RestorePointType MODIFY_SETTINGS -WarningAction SilentlyContinue", null)); }
+                    catch (Exception x) { grund = x.Message; Protokoll.Schreib("Wiederherstellungspunkt: " + grund); }
+                    balken.IsIndeterminate = false;
+                    if (grund != null && !await Frage("Kein Wiederherstellungspunkt", Text("Windows konnte keinen Wiederherstellungspunkt erstellen:\n" + grund + "\n\nTweaks lassen sich trotzdem über den Verlauf rückgängig machen."), "Trotzdem fortfahren")) return;
+                    var eltern = mitte.Parent as ScrollViewer; if (eltern != null) eltern.Content = null;
+                }
+                Decke("Wird angewendet", mitte, stopp);
+                foreach (var p in l)
+                {
+                    if (halt) break;
+                    var q = p; schritt.Text = "Schritt " + (fertig + 1) + " von " + l.Count + ": " + q.Name; ausgabe.Text = " ";
+                    try
+                    {
+                        await Task.Run(() => { q.Tun(zeile); if (q.VerlaufArt != null) Speicher.Vermerke(q.Name, q.VerlaufArt, q.VerlaufSchluessel); });
+                        geschafft.Add(q); auftrag.RemoveAll(x => x.K == q.K);
+                        Protokoll.Schreib("Fertig: " + q.Name + ", " + q.Art);
+                    }
+                    catch (Exception x) { Protokoll.Schreib("Fehler: " + q.Name + ": " + x); fehler.Add(q.Name + "\n" + x.Message); }
+                    fertig++; balken.Value = fertig;
+                }
+            }
+            finally { beschaeftigt = false; Weg(); LadeAlles(); }
+
+            var e = new StackPanel();
+            e.Children.Add(Text(l.Count == 1 && fehler.Count == 0 ? l[0].Name + ": erledigt." : geschafft.Count + " von " + Zahl(l.Count) + " angewendet."));
+            foreach (var x in fehler) e.Children.Add(Kasten(x));
+            if (fehler.Count > 0) e.Children.Add(Hinweis("Was nicht geklappt hat, bleibt vorgemerkt. Mehr Details stehen im Protokoll."));
+            if (geschafft.Any(p => p.Neustart == "pc")) e.Children.Add(Hinweis("Einiges gilt erst nach einem Neustart des PCs."));
+            var explorer = geschafft.Any(p => p.Neustart == "explorer");
+            if (explorer) e.Children.Add(Hinweis("Einige Tweaks siehst du erst, wenn der Explorer neu gestartet ist. Offene Ordnerfenster schließen sich dabei."));
+            var titel = fehler.Count > 0 ? "Nicht alles hat geklappt" : fertig < l.Count ? "Angehalten" : "Fertig";
+            if (await Frage(titel, e, explorer ? "Explorer neu starten" : "Schließen", explorer ? "Schließen" : null) && explorer) await Task.Run(() => Ausfuehrer.ExplorerNeu());
+        }
+    }
+}
