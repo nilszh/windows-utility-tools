@@ -18,5 +18,5 @@
 - **Tests:** 572 Prüfungen bestanden, dazu die Bilderläufe für alle drei Stile ohne Fehler. Lesend geprüft: `winget list` findet jeden Eintrag des Test-PCs über seine ARP-Kennung genau einmal.
 - **Nicht geprüft:** Ein echtes Deinstallieren, auch nicht das von Appx-Paketen. Windows auf ARM.
 - **Schritte für Nils:** Ein unwichtiges Programm über „Deinstallieren“ entfernen. Danach Version festlegen und veröffentlichen.
-- **Commit:** 2461a90 Eigene Seite Deinstallieren, Installiertes ausgegraut, alles von A bis Z
-- **Commit:** df5c3e9 Deinstallieren: nie nur nach dem Namen zuordnen
+- **Commit:** 76e9ec7 Add Uninstall page, gray out installed programs, sort everything A to Z
+- **Commit:** 981ee5a Uninstall: never match programs by name alone

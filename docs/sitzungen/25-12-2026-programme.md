@@ -11,4 +11,4 @@
 - **Tests:** JSON gültig, Build mit `-Test` in Ordnung, 516 Prüfungen bestanden (mit den noch nicht committeten Änderungen einer anderen Sitzung in `src/`)
 - **Nicht geprüft:** Installation von Opera und Tor Browser, Anzeige und Website-Knopf im laufenden Programm
 - **Schritte für Nils:** Freigabe zum Pushen
-- **Commits (nicht gepusht):** bb71b87 Programme: Opera, Tor Browser und TeamSpeak 6, zwei Einträge bei Werkzeuge; 84c873e Programme: TeamSpeak 6 als Website-Eintrag
+- **Commits (nicht gepusht):** 501513e Programs: add Opera, Tor Browser and TeamSpeak 6, move two entries to Tools; dd794b0 Programs: list TeamSpeak 6 as a website entry

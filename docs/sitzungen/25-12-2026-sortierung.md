@@ -27,4 +27,4 @@ src/Seiten.cs, tests/Tests.cs
 Push und Version gibst du selbst frei.
 
 ## Commits
-- 1d69ff6 Programme: Installiertes steht je Kategorie am Ende
+- d12fcfd Programs: list installed programs last in each category

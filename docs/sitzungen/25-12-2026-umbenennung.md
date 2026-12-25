@@ -42,4 +42,4 @@ Zwischen Schritt 3 und dem fertigen Release aus Schritt 5 finden `start.ps1` und
 Kein neues Repository mit dem alten Namen anlegen, sonst funktionieren die Weiterleitungen von GitHub nicht mehr.
 
 ## Commits
-- 25f0100 Umbenennung in Win Utility Tools, mit Übernahme der alten Einstellungen
+- de12b96 Rename to Win Utility Tools and migrate existing settings

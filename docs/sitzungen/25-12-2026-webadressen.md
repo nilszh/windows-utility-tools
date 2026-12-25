@@ -12,4 +12,4 @@
 - **Tests:** In Docker mit den Einschränkungen aus der Compose-Datei: `nginx -t` und Healthcheck in Ordnung, 36 Adressen mit curl geprüft. Alle sechs Sicherheits-Header kommen auch bei 301 und 404, gzip, Caching und ETag gehen. Konfigurationsdateien ergeben 404. Im internen Browser führen die Links zu den kurzen Adressen, in der Konsole stand nur der absichtliche 404-Aufruf von `/bilder/`.
 - **Nicht geprüft:** der echte Server mit Nginx Proxy Manager und https
 - **Schritte für Nils:** Push freigeben. Läuft die Seite schon auf dem Server, dort nach `webseite/README.md` aktualisieren.
-- **Commit:** 81acb2b Webseite: Adressen ohne Dateinamen
+- **Commit:** bbd9519 Website: serve pages without file names in the URL

@@ -26,4 +26,4 @@ src/System.cs, src/Seiten.cs, tests/Tests.cs
 Keine. Push und Version gibst du selbst frei.
 
 ## Commits
-- e33f928 Programm-Updates: GitHub-Programme nicht mehr fremden WinGet-Paketen zuordnen
+- faab1d3 Program updates: stop matching GitHub programs to unrelated WinGet packages

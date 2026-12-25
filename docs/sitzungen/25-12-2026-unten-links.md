@@ -26,5 +26,5 @@ src/Unten.cs (neu), src/Fenster.cs, src/Seiten.cs, src/Stil.xaml, src/System.cs,
 Push und Version gibst du selbst frei. Danach einmal „Ältere Version …“ und das Update zurück ausprobieren.
 
 ## Commits
-- 78fed09 Unten links: Version mit Menü, Popup für den Auftrag und eine einzige Bestätigung
-- 8beee67 Popup für den Auftrag schwebt jetzt unten rechts
+- 91e5b03 Bottom left: add version menu, pending changes popup and a single confirmation
+- 1d91fc7 Move the pending changes popup to the bottom right
