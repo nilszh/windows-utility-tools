@@ -616,12 +616,13 @@ namespace WinUtilityTools
         // Eine kleine Windows-Datei, die ihre Signatur von Microsoft in sich trägt.
         static readonly string Signiert = Ausfuehrer.System32(@"drivers\disk.sys");
         static byte[] Binaer(byte[] inhalt, string art = "application/octet-stream") { return System.Text.Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Type: " + art + "\r\nContent-Length: " + inhalt.Length + "\r\nConnection: close\r\n\r\n").Concat(inhalt).ToArray(); }
+        static byte[] Gepackt(byte[] b) { using (var m = new MemoryStream()) { using (var g = new System.IO.Compression.GZipStream(m, System.IO.Compression.CompressionMode.Compress)) g.Write(b, 0, b.Length); return m.ToArray(); } }
         static string Summe(byte[] b) { using (var s = System.Security.Cryptography.SHA256.Create()) return BitConverter.ToString(s.ComputeHash(b)).Replace("-", "").ToLowerInvariant(); }
 
         static void Direktes()
         {
             var ids = Json.Lade<Dictionary<string, string[][]>>("programme.json").Values.SelectMany(x => x).Select(p => p[0]).ToList();
-            Ist(ids.Where(Direkt.Ist).OrderBy(x => x).SequenceEqual(Direkt.Quellen.Keys.OrderBy(x => x)) && ids.Count(x => x.StartsWith("direkt:")) == 3, "jede direkte Kennung hat eine Quelle");
+            Ist(ids.Where(Direkt.Ist).OrderBy(x => x).SequenceEqual(Direkt.Quellen.Keys.OrderBy(x => x)) && ids.Count(x => x.StartsWith("direkt:")) == 4, "jede direkte Kennung hat eine Quelle");
             foreach (var x in Direkt.Quellen)
             {
                 var q = x.Value; var u = new Uri(q.url); Ist(u.Scheme == "https" && q.hosts.Contains(u.Host) && q.seite.StartsWith("https://") && !string.IsNullOrEmpty(q.firma) && !string.IsNullOrEmpty(q.hersteller), "Quelle vollständig: " + x.Key);
@@ -643,6 +644,14 @@ namespace WinUtilityTools
             Ist(da("", new[] { e("NVIDIA App 11.0.9.603", "11.0.9.603", "NVIDIA Corporation") }) == "direkt:nvidia-app" && da("", new[] { e("NVIDIA App driver settings", "1.0", "NVIDIA Corporation"), e("NVIDIA MessageBus 3 for NvApp", "3", "NVIDIA Corporation"), e("NVIDIA App 1", "1", null) }) == "", "NVIDIA App erkannt");
             Ist(da("", new[] { e("AMD Software", "2026.04.15", "Advanced Micro Devices, Inc.") }) == "direkt:amd-software" && da("", new[] { e("AMD Chipset Software", "8", "Advanced Micro Devices, Inc.") }) == "", "AMD Software erkannt");
             Ist(da("", new[] { e("Roblox Player", "1", "Roblox Corporation") }) == "direkt:roblox" && da("", new[] { e("Roblox Studio", "1", "Roblox Corporation") }) == "", "Roblox erkannt");
+            // Overwolf selbst, nicht CurseForge und nicht die einzelnen Apps. So stehen die Einträge in Windows.
+            Func<string, string, string, ArpEintrag> arp = (schluessel, name, firma) => new ArpEintrag { Arp = @"ARP\" + schluessel, Name = name, Version = "1.0", Hersteller = firma };
+            var wolf = arp(@"Machine\X86\Overwolf", "Overwolf", "Overwolf Ltd."); var forge = arp(@"User\X64\ca0e291c-abd4-5fc3-b6a0-3d4333eccbd7", "CurseForge 1.341.0-45244", "Overwolf"); var app = arp(@"User\X64\Overwolf_abcdefghijklmnop", "Outplayed", "Overwolf app"); var gleichnamig = arp(@"User\X64\Overwolf_ponmlkjihgfedcba", "Overwolf", "Overwolf app");
+            Ist(da("", new[] { wolf }) == "direkt:overwolf" && da("", new[] { wolf, forge, app }) == "direkt:overwolf", "Overwolf erkannt"); Ist(da("Overwolf.CurseForge", new[] { forge, app, gleichnamig }) == "Overwolf.CurseForge" && da("direkt:overwolf", new[] { forge, app, gleichnamig, e("Overwolf", "1", "Fremd"), e("Overwolf", "1", null), e("Overwolf Helper", "1", "Overwolf Ltd.") }) == "", "CurseForge, Apps und Fremdes sind nicht Overwolf");
+            var weg3 = Installierte.Liste(new[] { wolf, forge, app }); Ist(string.Join("|", weg3.Select(p => p.Name)) == "CurseForge 1.341.0-45244|Outplayed|Overwolf" && weg3.All(p => !p.Fest && p.Arp.Length == 1) && weg3[2].K == @"d:ARP\Machine\X86\Overwolf" && Winget.EntferneBefehl(weg3[2].Arp[0]) == "uninstall --id \"ARP\\Machine\\X86\\Overwolf\" --exact --silent", "Overwolf einzeln entfernbar");
+            // Blitz kommt aus WinGet, also gilt dessen Zuordnung.
+            Ist(Winget.Quelle("Blitz.Blitz") == "winget" && !Direkt.Ist("Blitz.Blitz") && da("Blitz.Blitz", new[] { e("Blitz 3.0.41", "3.0.41", "Blitz, Inc.") }) == "Blitz.Blitz" && da("", new[] { wolf }).IndexOf("Blitz") < 0, "Blitz über WinGet");
+            Ist(Direkt.Quellen["direkt:overwolf"].version == null && Direkt.Quellen["direkt:overwolf"].firma == "Overwolf Ltd" && Direkt.Details("direkt:overwolf").StartsWith(T("Always the latest version, updates itself afterwards.", "Immer die neueste Version, aktualisiert sich danach selbst.")), "Overwolf ohne feste Version");
 
             // Laden und Prüfen. Die Adressen sind die echten, geantwortet wird von diesem PC. Statt eines Starts wird nur gezählt.
             var basis = GitHub.Api; var um = Direkt.Umleitung; var fuehre = GitHub.Fuehre; const string id = "direkt:probe"; var echt = File.ReadAllBytes(Signiert); int starts = 0, code = 0; string gestartet = null; bool gleich = false, gesperrt = false;
@@ -673,9 +682,57 @@ namespace WinUtilityTools
                 Ersatz.Antworte = p => weiter(301, "https://zwei.example/b.exe"); Ersatz.Roh = p => p == "/zwei.example/b.exe" ? Binaer(echt) : null; neu(); r = lauf(); Ist(r == null && starts == 1 && string.Join("|", Ersatz.Gefragt) == a + "|/zwei.example/b.exe", "erlaubte Weiterleitung: " + r);
                 Ersatz.Roh = null; Direkt.Umleitung = u => new Uri("http://127.0.0.1:1/"); neu(); nein("kein Netz", T("can't be reached", "nicht erreichbar"), ""); Direkt.Umleitung = u => new Uri(basis + u.Host + u.PathAndQuery);
 
+                // Gepackte Antworten, wie Overwolf sie immer schickt. Es zählen die entpackten Daten.
+                Func<byte[], string, long, byte[]> roh = (b, art, laenge) => System.Text.Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\n" + (art == null ? "" : "Content-Encoding: " + art + "\r\n") + (laenge < 0 ? "" : "Content-Length: " + laenge + "\r\n") + "Connection: close\r\n\r\n").Concat(b).ToArray();
+                var klein = Gepackt(echt); Ist(klein.Length < echt.Length, "Probe ist gepackt kleiner"); var zeilen = new List<string>(); var ziel2 = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "wut-test-" + Guid.NewGuid().ToString("N"));
+                foreach (var art in new[] { "gzip", "GZIP", "x-gzip" }) { var k = art; Ersatz.Roh = p => roh(klein, k, klein.Length); neu(); r = lauf(); Ist(r == null && starts == 1 && gleich, "gepackte Antwort (" + art + ") entpackt, Prüfsumme und Signatur stimmen: " + r); }
+                Ersatz.Roh = p => roh(klein, "gzip", -1); neu(); r = lauf(); Ist(r == null && starts == 1 && gleich, "gepackt ohne Größenangabe: " + r);
+                Ersatz.Roh = p => roh(echt, "identity", echt.Length); neu(); r = lauf(); Ist(r == null && starts == 1 && gleich, "ungepackt mit identity: " + r);
+                Ersatz.Roh = p => roh(klein, null, klein.Length); neu().sha256 = null; nein("gepackt, aber nicht angekündigt", signatur, a);
+                Ersatz.Roh = p => roh(klein, "gzip", klein.Length); neu().sha256 = Summe(klein); nein("Prüfsumme der gepackten Daten zählt nicht", T("checksum does not match", "Prüfsumme stimmt nicht"), a); neu().firma = "Fremd"; nein("gepackt, falscher Unterzeichner", "Microsoft Corporation", a);
+                var kaputtKlein = Gepackt(kaputt); Ersatz.Roh = p => roh(kaputtKlein, "gzip", kaputtKlein.Length); neu().sha256 = null; nein("gepackt, veränderte Datei", signatur, a);
+
+                // Fortschritt: nie über 100 %, und die gepackte Größe steht nicht als Dateigröße da.
+                Func<List<int>> prozent = () => zeilen.Select(z => int.Parse(Regex.Match(z, @"(\d+) ?%").Groups[1].Value)).ToList();
+                foreach (var pack in new[] { true, false })
+                {
+                    // Gut packbar vorn, nicht packbar hinten: So laufen gepackte und entpackte Menge weit auseinander.
+                    var viel = new byte[3000000]; var zufall = new byte[600000]; new Random(7).NextBytes(zufall); zufall.CopyTo(viel, viel.Length - zufall.Length); var b = pack ? Gepackt(viel) : viel; Ersatz.Roh = p => roh(b, pack ? "gzip" : null, b.Length); zeilen.Clear();
+                    try { Direkt.Lade(neu(), ziel2, zeilen.Add); Ist(File.ReadAllBytes(ziel2).SequenceEqual(viel), "Inhalt stimmt, gepackt: " + pack); } finally { File.Delete(ziel2); }
+                    var w = prozent(); Ist(w.Count > 1 && w.All(x => x >= 0 && x <= 100) && w.Last() == 100 && w.Zip(w.Skip(1), (x, y) => x < y).All(x => x), "Fortschritt steigt bis 100 %, gepackt: " + pack + ": " + string.Join(" ", w));
+                    Ist(zeilen.All(z => z.EndsWith(Fenster.Groesse(viel.Length)) == !pack && (!pack || !z.Contains("B"))), "Größe nur, wenn sie stimmt, gepackt: " + pack + ": " + zeilen.Last());
+                }
+
+                // Zu groß: Der Download endet an der Grenze, statt die Platte zu füllen.
+                var grenze = Direkt.Grenze; Ist(grenze > 400L << 20, "Platz für die echten Installer");
+                try
+                {
+                    var bombe = Gepackt(new byte[20000000]); Direkt.Grenze = 1000000; var zuGross = T("is larger than", "ist größer als"); Ist(bombe.Length < 100000, "winzig gepackt");
+                    foreach (var laenge in new[] { bombe.Length, -1 }) { var n = laenge; Ersatz.Roh = p => roh(bombe, "gzip", n); neu(); nein("zu große entpackte Datei", zuGross, a); }
+                    try { Direkt.Lade(neu(), ziel2, z => { }); Ist(false, "zu groß geladen"); } catch (Meldung x) { Ist(x.Message.Contains(zuGross) && new FileInfo(ziel2).Length <= Direkt.Grenze, "an der Grenze abgebrochen: " + new FileInfo(ziel2).Length); } finally { File.Delete(ziel2); }
+                    Ersatz.Roh = p => Binaer(new byte[1000001]); neu(); nein("zu große ungepackte Datei", zuGross, a);
+                    Direkt.Grenze = echt.Length; Ersatz.Roh = p => roh(klein, "gzip", klein.Length); neu(); Ist(lauf() == null && starts == 1, "genau an der Grenze erlaubt"); Direkt.Grenze--; neu(); nein("ein Byte zu viel", zuGross, a);
+                }
+                finally { Direkt.Grenze = grenze; }
+
+                // Abgebrochen oder beschädigt. Ohne Prüfsumme und mit passender Länge fällt es nur beim Entpacken auf.
+                var halb = T("incomplete or damaged", "unvollständig oder beschädigt");
+                foreach (var rest in new[] { klein.Length - 1, klein.Length - 4, klein.Length - 8, klein.Length - 9, klein.Length / 2, 12, 5, 0 }) foreach (var laenge in new[] { rest, -1 })
+                    { var teil = klein.Take(rest).ToArray(); var n = laenge; Ersatz.Roh = p => roh(teil, "gzip", n); neu().sha256 = null; nein("abgebrochen nach " + rest + " von " + klein.Length + ", Länge " + laenge, halb, a); }
+                { var teil = klein.Take(klein.Length / 2).ToArray(); Ersatz.Roh = p => roh(teil, "gzip", klein.Length); neu().sha256 = null; nein("Verbindung bricht ab", "", a); }
+                Ersatz.Roh = p => roh(echt, "gzip", echt.Length); neu().sha256 = null; nein("als gepackt angekündigt, ist es aber nicht", halb, a);
+                var falsch = (byte[])klein.Clone(); falsch[klein.Length - 6] ^= 1; Ersatz.Roh = p => roh(falsch, "gzip", falsch.Length); neu().sha256 = null; nein("falsche Summe im gepackten Teil", halb, a);
+
+                // Der Weg von Overwolf: Weiterleitung auf demselben Host, dann gepackt. Unterschrieben haben muss Overwolf.
+                const string ow = "direkt:overwolf"; var oq = Direkt.Quellen[ow]; var ofirma = oq.firma; const string owDatei = "/download.overwolf.com/installer/prod/0a1b/OverwolfInstaller.exe"; Ersatz.Antworte = p => weiter(302, "https://download.overwolf.com/installer/prod/0a1b/OverwolfInstaller.exe"); Ersatz.Roh = p => p == owDatei ? roh(klein, "gzip", klein.Length) : null;
+                Func<string> owLauf = () => { starts = 0; Ersatz.Gefragt.Clear(); try { Direkt.Installiere(ow, z => { }); return null; } catch (Meldung x) { return x.Message; } };
+                r = owLauf(); Ist(r != null && r.Contains("Microsoft Corporation") && r.Contains("Overwolf Ltd") && starts == 0, "Overwolf nur mit eigener Signatur: " + r);
+                try { oq.firma = "Microsoft Corporation"; r = owLauf(); Ist(r == null && starts == 1 && gleich && string.Join("|", Ersatz.Gefragt) == "/download.overwolf.com/install/Download|" + owDatei, "Overwolf geladen: " + r + " " + string.Join("|", Ersatz.Gefragt)); } finally { oq.firma = ofirma; }
+                Ersatz.Roh = null;
+
                 // Die echten Einträge: Nur AMD bekommt den Referer. Fehlt die Datei, leitet AMD auf eine Hilfeseite um.
                 Ersatz.Antworte = p => weiter(302, "https://www.amd.com/en/resources/support-articles/faqs/download-incomplete.html");
-                foreach (var x in new[] { "direkt:nvidia-app", "direkt:amd-software", "direkt:roblox" }) { Ersatz.Verweise.Clear(); Ersatz.Gefragt.Clear(); starts = 0; r = null; try { Direkt.Installiere(x, z => { }); } catch (Meldung y) { r = y.Message; } Ist(r != null && r.Contains("www.amd.com") && starts == 0 && Ersatz.Gefragt.Count == 1, "fremde Hilfeseite: " + x + ": " + r); Ist(string.Join("|", Ersatz.Verweise) == (x == "direkt:amd-software" ? "https://www.amd.com/" : ""), "Referer: " + x + " " + string.Join("|", Ersatz.Verweise)); }
+                foreach (var x in new[] { "direkt:nvidia-app", "direkt:amd-software", "direkt:roblox", "direkt:overwolf" }) { Ersatz.Verweise.Clear(); Ersatz.Gefragt.Clear(); starts = 0; r = null; try { Direkt.Installiere(x, z => { }); } catch (Meldung y) { r = y.Message; } Ist(r != null && r.Contains("www.amd.com") && starts == 0 && Ersatz.Gefragt.Count == 1, "fremde Hilfeseite: " + x + ": " + r); Ist(string.Join("|", Ersatz.Verweise) == (x == "direkt:amd-software" ? "https://www.amd.com/" : ""), "Referer: " + x + " " + string.Join("|", Ersatz.Verweise)); }
             }
             finally { Direkt.Quellen.Remove(id); Direkt.Umleitung = um; GitHub.Fuehre = fuehre; Signatur.Widerruf = true; Ersatz.Roh = null; Ersatz.Antworte = Ersatz.Standard; }
         }
@@ -1568,7 +1625,7 @@ namespace WinUtilityTools
             var inst = f.installiert; var apps = f.vorhandeneApps; f.OhneLadefehler();
             var da = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Brave.Brave", "Mozilla.Firefox", "Discord.Discord", "Valve.Steam", "ElectronicArts.EADesktop", "RiotGames.LeagueOfLegends.EUW" };
             var xbox = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Microsoft.GamingApp" }; var pr = AbisZ.Programme(Json.Lade<Dictionary<string, string[][]>>("programme.json"));
-            const string spiele = "Launcher & Spiele", launcher = "Battle.net|CurseForge|Epic Games Launcher|GeForce NOW|GOG Galaxy|Heroic Games Launcher|itch.io|Modrinth|Moonlight|Playnite|Prism Launcher|Rockstar Games Launcher|Sunshine|Ubisoft Connect";
+            const string spiele = "Launcher & Spiele", launcher = "Battle.net|Blitz|CurseForge|Epic Games Launcher|GeForce NOW|GOG Galaxy|Heroic Games Launcher|itch.io|Modrinth|Moonlight|Overwolf|Playnite|Prism Launcher|Rockstar Games Launcher|Sunshine|Ubisoft Connect";
             Func<string, string> zeige = k => { List<string> l; return Angezeigt(f).TryGetValue(k, out l) ? string.Join("|", l) : ""; }; Action<string, string, string> gleich = (k, soll, was) => { var s = zeige(k); Ist(s == soll, was + ": " + s); };
             Func<bool> nurAbisZ = () => { var a = Angezeigt(f); return a.Count == pr.Count && a.All(g => g.Value.Select(x => x.TrimEnd('*')).SequenceEqual(pr[g.Key].Select(p => p[1]))); };
             var rolle = Alle<System.Windows.Controls.ScrollViewer>(f).Where(x => x.IsVisible).OrderByDescending(x => x.ActualWidth * x.ActualHeight).First();

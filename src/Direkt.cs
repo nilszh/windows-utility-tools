@@ -2,10 +2,12 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Net;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace WinUtilityTools
 {
@@ -79,21 +81,59 @@ namespace WinUtilityTools
             throw KeineDatei(q, "HTTP 3xx");
         }
 
+        internal static long Grenze = 1L << 30; // 1 GB, gilt für die entpackten Daten. Tests setzen weniger ein.
+        static Meldung ZuGross(Quelle q) { return new Meldung("The file from " + q.hersteller + " is larger than " + Fenster.Groesse(Grenze) + ". The download was canceled, and nothing was started.", "Die Datei von " + q.hersteller + " ist größer als " + Fenster.Groesse(Grenze) + ". Der Download wurde abgebrochen und nichts gestartet."); }
+        static Meldung Unvollstaendig() { return new Meldung("The download is incomplete or damaged. Nothing was started. Please try again.", "Der Download ist unvollständig oder beschädigt. Es wurde nichts gestartet. Versuch es noch einmal."); }
+
+        // Zählt, was wirklich aus dem Netz kommt, und merkt sich die letzten vier Bytes als Zahl.
+        class Zaehler : Stream
+        {
+            readonly Stream s; public long Gelesen; public uint Ende;
+            public Zaehler(Stream s) { this.s = s; }
+            public override int Read(byte[] p, int ab, int anzahl)
+            {
+                var n = s.Read(p, ab, anzahl); Gelesen += n;
+                for (int i = Math.Max(0, n - 4); i < n; i++) Ende = Ende >> 8 | (uint)p[ab + i] << 24;
+                return n;
+            }
+            protected override void Dispose(bool alles) { if (alles) s.Dispose(); base.Dispose(alles); }
+            public override bool CanRead { get { return true; } }
+            public override bool CanSeek { get { return false; } }
+            public override bool CanWrite { get { return false; } }
+            public override long Length { get { throw new NotSupportedException(); } }
+            public override long Position { get { throw new NotSupportedException(); } set { throw new NotSupportedException(); } }
+            public override void Flush() { }
+            public override long Seek(long o, SeekOrigin w) { throw new NotSupportedException(); }
+            public override void SetLength(long l) { throw new NotSupportedException(); }
+            public override void Write(byte[] p, int ab, int anzahl) { throw new NotSupportedException(); }
+        }
+
         internal static void Lade(Quelle q, string datei, Action<string> zeile)
         {
             using (var r = Oeffne(q))
                 try
                 {
-                    using (var ein = r.GetResponseStream()) using (var aus = File.Create(datei))
+                    // Manche Server packen die Datei immer, auch ungefragt. Dann ist ContentLength die gepackte Größe.
+                    var gepackt = Regex.IsMatch(r.ContentEncoding ?? "", @"^\s*(x-)?gzip\s*$", RegexOptions.IgnoreCase);
+                    using (var netz = new Zaehler(r.GetResponseStream())) using (var ein = gepackt ? new GZipStream(netz, CompressionMode.Decompress) : (Stream)netz) using (var aus = File.Create(datei))
                     {
                         var p = new byte[81920]; int n; long da = 0, gezeigt = -1;
                         while ((n = ein.Read(p, 0, p.Length)) > 0)
                         {
-                            aus.Write(p, 0, n); da += n; if (r.ContentLength <= 0 || da * 100 / r.ContentLength == gezeigt) continue;
-                            gezeigt = da * 100 / r.ContentLength; zeile(Sprache.T("Downloading, " + gezeigt + "% of ", "Wird geladen, " + gezeigt + " % von ") + Fenster.Groesse(r.ContentLength));
+                            da += n; if (da > Grenze) throw ZuGross(q);
+                            aus.Write(p, 0, n); if (r.ContentLength <= 0 || netz.Gelesen * 100 / r.ContentLength == gezeigt) continue;
+                            gezeigt = netz.Gelesen * 100 / r.ContentLength;
+                            zeile(gepackt ? Sprache.T("Downloading, " + gezeigt + "%", "Wird geladen, " + gezeigt + " %") : Sprache.T("Downloading, " + gezeigt + "% of ", "Wird geladen, " + gezeigt + " % von ") + Fenster.Groesse(r.ContentLength));
+                        }
+                        if (gepackt)
+                        {
+                            // GZipStream meldet ein fehlendes Ende nicht. Die letzten vier Bytes nennen die entpackte Größe.
+                            while (netz.Read(p, 0, p.Length) > 0) if (netz.Gelesen > Grenze) throw ZuGross(q);
+                            if (netz.Gelesen < 18 || netz.Ende != (uint)da) throw Unvollstaendig();
                         }
                     }
                 }
+                catch (InvalidDataException) { throw Unvollstaendig(); }
                 catch (WebException x) { throw NichtErreichbar(q, x); }
                 catch (IOException x) { throw NichtErreichbar(q, x); }
         }
@@ -133,7 +173,7 @@ namespace WinUtilityTools
     {
         static Func<ArpEintrag, bool> Regel(string name, string hersteller)
         {
-            return e => System.Text.RegularExpressions.Regex.IsMatch(e.Name, name, System.Text.RegularExpressions.RegexOptions.IgnoreCase) && (e.Hersteller ?? "").StartsWith(hersteller, StringComparison.OrdinalIgnoreCase);
+            return e => Regex.IsMatch(e.Name, name, RegexOptions.IgnoreCase) && (e.Hersteller ?? "").StartsWith(hersteller, StringComparison.OrdinalIgnoreCase);
         }
         static readonly Dictionary<string, Func<ArpEintrag, bool>> Regeln = new Dictionary<string, Func<ArpEintrag, bool>>
         {
@@ -141,7 +181,9 @@ namespace WinUtilityTools
             { "XPDCJ80KGNRVSS", e => Regel(@"^TeamSpeak( 6\b.*)?$", "TeamSpeak")(e) && (e.Version ?? "").StartsWith("6.") },
             { "direkt:nvidia-app", Regel(@"^NVIDIA App( \d[\d.]*)?$", "NVIDIA") }, // nicht „NVIDIA App driver settings“
             { "direkt:amd-software", Regel(@"^AMD Software$", "Advanced Micro Devices") },
-            { "direkt:roblox", Regel(@"^Roblox( Player\b.*)?$", "Roblox") } // nicht „Roblox Studio“
+            { "direkt:roblox", Regel(@"^Roblox( Player\b.*)?$", "Roblox") }, // nicht „Roblox Studio“
+            // Einzelne Overwolf-Apps haben den Schlüssel „Overwolf_…“. CurseForge ist ein eigenes Programm desselben Herstellers.
+            { "direkt:overwolf", e => Regel(@"^Overwolf$", "Overwolf")(e) && !Regex.IsMatch(e.Arp ?? "", @"\\Overwolf_[^\\]*$", RegexOptions.IgnoreCase) }
         };
         // Für diese Programme zählt nur der Eintrag in Windows, egal was WinGet meint.
         public static void Korrigiere(ISet<string> installiert, IEnumerable<ArpEintrag> alle)

@@ -47,7 +47,9 @@
   ["direkt:roblox","Roblox","Platform with games from its players","Plattform mit Spielen von Spielern",null,null,"Spiele"],
   ["ItchIo.Itch","itch.io","Indie games","Indie-Spiele"],
   ["MoonlightGameStreamingProject.Moonlight","Moonlight","Play games from another PC over the network","Spiele von einem anderen PC übers Netzwerk spielen"],
-  ["LizardByte.Sunshine","Sunshine","Streams games from this PC to Moonlight","Streamt Spiele von diesem PC an Moonlight"]
+  ["LizardByte.Sunshine","Sunshine","Streams games from this PC to Moonlight","Streamt Spiele von diesem PC an Moonlight"],
+  ["direkt:overwolf","Overwolf","Platform for in-game apps and overlays","Plattform für Apps und Overlays in Spielen"],
+  ["Blitz.Blitz","Blitz","Stats and tips for League of Legends, Valorant, and more","Statistiken und Tipps für League of Legends, Valorant und mehr"]
 ],
 "Medien":[
   ["VideoLAN.VLC","VLC","Plays almost any video","Spielt fast jedes Video ab"],

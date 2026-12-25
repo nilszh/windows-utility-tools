@@ -20,5 +20,12 @@
   "url":"https://www.roblox.com/download/client?os=win",
   "hosts":["www.roblox.com","setup.rbxcdn.com"],
   "seite":"https://www.roblox.com/download"
+},
+"direkt:overwolf":{
+  "hersteller":"Overwolf","firma":"Overwolf Ltd",
+  "url":"https://download.overwolf.com/install/Download",
+  "hosts":["download.overwolf.com"],
+  "seite":"https://www.overwolf.com/",
+  "danach":["updates itself afterwards","aktualisiert sich danach selbst"]
 }
 }
