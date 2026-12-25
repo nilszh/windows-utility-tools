@@ -144,7 +144,7 @@ namespace WinUtilityTools
         {
             if (beschaeftigt) return;
             Sprache.Deutsch = deutsch; if (merken) Sprache.Merke();
-            Ordne(); fuss.Children.RemoveAt(1); fuss.Children.Add(Verweise()); meldungUhr.Stop(); meldung.Visibility = Visibility.Collapsed;
+            Ordne(); symbole.Children.RemoveAt(0); symbole.Children.Insert(0, Verweise()); meldungUhr.Stop(); meldung.Visibility = Visibility.Collapsed;
             Zeichne();
         }
 

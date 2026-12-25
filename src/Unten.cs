@@ -42,6 +42,36 @@ namespace WinUtilityTools
         }
     }
 
+    // Ein Knopf, der eine Seite öffnet und zeigt, ob sie offen ist. Vorleseprogramme erfahren das als „ausgewählt“.
+    public class Seitenknopf : Button
+    {
+        bool offen;
+        public bool Offen
+        {
+            get { return offen; }
+            set
+            {
+                if (offen == value) return;
+                offen = value; Tag = value ? "hier" : null; // Tag „hier“: dieselbe Kennzeichnung wie im Menü
+                var v = UIElementAutomationPeer.FromElement(this); if (v != null) v.RaisePropertyChangedEvent(SelectionItemPatternIdentifiers.IsSelectedProperty, !value, value);
+            }
+        }
+        protected override AutomationPeer OnCreateAutomationPeer() { return new Vorleser(this); }
+
+        class Vorleser : ButtonAutomationPeer, ISelectionItemProvider
+        {
+            public Vorleser(Seitenknopf k) : base(k) { }
+            protected override string GetClassNameCore() { return "Button"; }
+            public override object GetPattern(PatternInterface p) { return p == PatternInterface.SelectionItem ? this : base.GetPattern(p); }
+            public bool IsSelected { get { return ((Seitenknopf)Owner).Offen; } }
+            public IRawElementProviderSimple SelectionContainer { get { return null; } }
+            // Wie ein Klick, damit derselbe Weg läuft.
+            public void Select() { if (!IsEnabled()) throw new ElementNotEnabledException(); if (!IsSelected) ((Seitenknopf)Owner).OnClick(); }
+            public void AddToSelection() { Select(); }
+            public void RemoveFromSelection() { if (IsSelected) throw new InvalidOperationException(); } // Eine Seite ist immer offen.
+        }
+    }
+
     public partial class Fenster
     {
         const double Spalte = 232;
@@ -53,8 +83,9 @@ namespace WinUtilityTools
         double platzRechts; // Breite neben dem Menü
         readonly StackPanel popupListe = new StackPanel { Margin = new Thickness(0, 0, 8, 0) }, popupMehr = new StackPanel { Visibility = Visibility.Collapsed };
         readonly Grid menue = new Grid { Background = Brushes.Transparent, Visibility = Visibility.Collapsed };
-        TextBlock popupZahl, versionName, versionStand; ToggleButton popupKopf; Button popupAn, popupLeeren, version, suchen, navHier; Path suchZeichen;
+        TextBlock popupZahl, versionName, versionStand; ToggleButton popupKopf; Button popupAn, popupLeeren, version, suchen, navHier; Path suchZeichen, zahnradZeichen; Seitenknopf zahnrad;
         readonly StackPanel fuss = new StackPanel(); // Version und Verweise, immer sichtbar unter dem Menü links
+        readonly Grid symbole = new Grid { Margin = new Thickness(12, 2, 12, 8) }; // links die Verweise, ganz rechts das Zahnrad
         internal Action<string> oeffne = Ausfuehrer.Oeffne; // In den Tests ausgetauscht, damit kein Browser aufgeht.
         IInputElement vorher; // Hatte den Fokus, bevor Menü oder Dialog aufging.
 
@@ -84,12 +115,16 @@ namespace WinUtilityTools
             suchen = new Button { Content = suchZeichen = Bild(Info["Programm-Updates"].Icon, 14), Style = (Style)FindResource("Rund"), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 40, 0) };
             suchen.Click += (o, e) => { var x = SucheUpdate(true); };
             var oben = new Grid(); oben.Children.Add(version); oben.Children.Add(suchen);
-            fuss.Children.Add(oben); fuss.Children.Add(Verweise());
+            zahnradZeichen = Bild(Info["Einstellungen"].Icon, 18); zahnrad = new Seitenknopf { HorizontalAlignment = HorizontalAlignment.Right }; Symbolknopf(zahnrad, zahnradZeichen); zahnrad.Click += (o, e) => Gehe("Einstellungen");
+            symbole.Children.Add(Verweise()); symbole.Children.Add(zahnrad);
+            fuss.Children.Add(oben); fuss.Children.Add(symbole);
             menue.MouseLeftButtonDown += (o, e) => MenueZu();
             KeyboardNavigation.SetTabNavigation(menue, KeyboardNavigationMode.Cycle); KeyboardNavigation.SetDirectionalNavigation(menue, KeyboardNavigationMode.Cycle);
         }
 
-        // ---------- Verweise unter der Version ----------
+        // ---------- Verweise und Zahnrad unter der Version ----------
+        void Symbolknopf(Button b, Path zeichen) { b.Content = zeichen; b.Style = (Style)FindResource("Nav"); b.Width = 34; b.Height = 30; b.Padding = new Thickness(0); }
+
         // Das Zeichen von GitHub, unverändert aus github.com/primer/octicons (mark-github-24). Weltkugel und Tasse sind selbst gezeichnet.
         const string GitHubZeichen = "F1 M10.226 17.284c-2.965-.36-5.054-2.493-5.054-5.256 0-1.123.404-2.336 1.078-3.144-.292-.741-.247-2.314.09-2.965.898-.112 2.111.36 2.83 1.01.853-.269 1.752-.404 2.853-.404 1.1 0 1.999.135 2.807.382.696-.629 1.932-1.1 2.83-.988.315.606.36 2.179.067 2.942.72.854 1.101 2 1.101 3.167 0 2.763-2.089 4.852-5.098 5.234.763.494 1.28 1.572 1.28 2.807v2.336c0 .674.561 1.056 1.235.786 4.066-1.55 7.255-5.615 7.255-10.646C23.5 6.188 18.334 1 11.978 1 5.62 1 .5 6.188.5 12.545c0 4.986 3.167 9.12 7.435 10.669.606.225 1.19-.18 1.19-.786V20.63a2.9 2.9 0 0 1-1.078.224c-1.483 0-2.359-.808-2.987-2.313-.247-.607-.517-.966-1.034-1.033-.27-.023-.359-.135-.359-.27 0-.27.45-.471.898-.471.652 0 1.213.404 1.797 1.235.45.651.921.943 1.483.943.561 0 .92-.202 1.437-.719.382-.381.674-.718.944-.943";
         const string Weltkugel = "M12 3 A9 9 0 1 0 12 21 A9 9 0 1 0 12 3 M3 12 H21 M12 3 C7.5 7.5 7.5 16.5 12 21 C16.5 16.5 16.5 7.5 12 3";
@@ -97,11 +132,11 @@ namespace WinUtilityTools
 
         UIElement Verweise()
         {
-            var s = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(12, 2, 8, 8) };
+            var s = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left };
             Action<string, string, string, bool> dazu = (name, ziel, zeichen, gefuellt) =>
             {
                 var i = Bild(zeichen, 18); if (gefuellt) i.StrokeThickness = 0; Farbe(i, gefuellt ? Shape.FillProperty : Shape.StrokeProperty, "Zeichen");
-                var b = new Button { Content = i, Style = (Style)FindResource("Nav"), Width = 34, Height = 30, Padding = new Thickness(0), Margin = new Thickness(0, 0, 6, 0), ToolTip = name };
+                var b = new Button { Margin = new Thickness(0, 0, 6, 0), ToolTip = name }; Symbolknopf(b, i);
                 AutomationProperties.SetName(b, name); b.Click += (o, e) => oeffne(ziel); s.Children.Add(b);
             };
             dazu(Sprache.T("Open GitHub project", "GitHub-Projekt öffnen"), Aktualisierung.Seite, GitHubZeichen, true);
@@ -121,6 +156,10 @@ namespace WinUtilityTools
             // Während der Suche ist der Knopf gesperrt, das drehende Zeichen bleibt aber gut sichtbar.
             if (sucht && !beschaeftigt) suchen.Opacity = 1; else suchen.ClearValue(OpacityProperty);
             Farbe(suchZeichen, Shape.StrokeProperty, sucht ? "Ak" : "Text"); Drehe(suchZeichen, sucht);
+
+            zahnrad.Offen = seite == "Einstellungen"; if (zahnrad.Offen) navHier = zahnrad; zahnrad.ToolTip = Seite("Einstellungen"); AutomationProperties.SetName(zahnrad, Seite("Einstellungen"));
+            // Wie im Menü: kräftiger, in „technik“ auch in der Akzentfarbe.
+            zahnradZeichen.StrokeThickness = zahnrad.Offen ? 2 : 1.5; Farbe(zahnradZeichen, Shape.StrokeProperty, zahnrad.Offen && stil == "technik" ? "Ak" : "Zeichen");
 
             var nurWeg = auftrag.Count > 0 && auftrag.All(p => p.Weg); popupAn.Content = AnwendenText(auftrag); popupAn.Style = (Style)FindResource(nurWeg ? "HauptWeg" : "Haupt"); Farbe(popup, Border.BorderBrushProperty, nurWeg ? "RotRand" : "AkRand"); popupLeeren.Content = Sprache.T("Discard all", "Alle verwerfen");
             if (auftrag.Count == 0) popupKopf.IsChecked = false;

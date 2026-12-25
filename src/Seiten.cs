@@ -26,8 +26,8 @@ namespace WinUtilityTools
         {
             Tuple.Create<Func<string>, string[]>(() => Sprache.T("Programs", "Programme"), new[] { "Programme", "Deinstallieren", "Programm-Updates", "Windows-Apps", "Autostart" }),
             Tuple.Create<Func<string>, string[]>(() => Sprache.T("Windows", "Windows"), new[] { "Tweaks", "Windows Update", "Werkzeuge", "Aufräumen", "Windows-ISO" }),
-            Tuple.Create<Func<string>, string[]>(() => Sprache.T("Your PC", "Dein PC"), new[] { "Hardware", "Verlauf", "Wiederherstellung", "Einstellungen" })
-        };
+            Tuple.Create<Func<string>, string[]>(() => Sprache.T("Your PC", "Dein PC"), new[] { "Hardware", "Verlauf", "Wiederherstellung" })
+        }; // Die Einstellungen öffnet das Zahnrad unten links, siehe Unten.cs.
         string Seite(string schluessel) { return Info[schluessel].Name(); }
         Dictionary<string, SeitenInfo> info;
         Dictionary<string, SeitenInfo> Info
@@ -50,7 +50,7 @@ namespace WinUtilityTools
                     { "Hardware", new SeitenInfo { Name = () => Sprache.T("Hardware", "Hardware"), Icon = "M7 7h10v10H7z M10 3v4 M14 3v4 M10 17v4 M14 17v4 M3 10h4 M3 14h4 M17 10h4 M17 14h4", Kurz = () => { if (geraete == null) return Sprache.T("Reading …", "Wird gelesen …"); var n = geraete.Count(g => g.Fehlt); return n == 0 ? Sprache.T("All devices have drivers", "Alle Geräte haben Treiber") : Sprache.Anzahl(n, "device without a driver", "devices without drivers", "Gerät ohne Treiber", "Geräte ohne Treiber"); } } },
                     { "Verlauf", new SeitenInfo { Name = () => Sprache.T("History", "Verlauf"), Icon = "M12 4 A8 8 0 1 0 12.01 4 Z M12 8v4l3 2" } },
                     { "Wiederherstellung", new SeitenInfo { Name = () => Sprache.T("Restore", "Wiederherstellung"), Icon = "M4 13 A8 8 0 1 0 6 7 M4 5v5h5 M12 9v4l3 2" } },
-                    { "Einstellungen", new SeitenInfo { Name = () => Sprache.T("Settings", "Einstellungen"), Icon = "M12 9 A3 3 0 1 0 12.01 9 Z M12 3v3 M12 18v3 M3 12h3 M18 12h3 M5.6 5.6l2.1 2.1 M16.3 16.3l2.1 2.1 M18.4 5.6l-2.1 2.1 M7.7 16.3l-2.1 2.1" } }
+                    { "Einstellungen", new SeitenInfo { Name = () => Sprache.T("Settings", "Einstellungen"), Icon = "M10.5 5.5 L10.6 3.1 L13.4 3.1 L13.5 5.5 L15.6 6.3 L17.3 4.7 L19.3 6.7 L17.7 8.4 L18.5 10.5 L20.9 10.6 L20.9 13.4 L18.5 13.5 L17.7 15.6 L19.3 17.3 L17.3 19.3 L15.6 17.7 L13.5 18.5 L13.4 20.9 L10.6 20.9 L10.5 18.5 L8.4 17.7 L6.7 19.3 L4.7 17.3 L6.3 15.6 L5.5 13.5 L3.1 13.4 L3.1 10.6 L5.5 10.5 L6.3 8.4 L4.7 6.7 L6.7 4.7 L8.4 6.3 Z M12 9 A3 3 0 1 0 12.01 9 Z" } }
                 });
             }
         }

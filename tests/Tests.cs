@@ -1293,13 +1293,49 @@ namespace WinUtilityTools
             var ziele = new List<string>(); var alt = f.oeffne; f.oeffne = ziele.Add; try { foreach (var n in namen) { Klick(f, n); Ist(Fokus(f) == n, "Fokus auf " + n); } } finally { f.oeffne = alt; }
             Ist(string.Join("|", ziele) == "https://github.com/nilszh/win-utility-tools|https://wut.nilszh.de|https://ko-fi.com/nilszh", "Adressen: " + string.Join("|", ziele));
             var version = Alle<System.Windows.Controls.Button>(f).First(x => System.Windows.Automation.AutomationProperties.GetName(x).StartsWith("WUT ")); version.Focus(); var reihe = new List<string>();
-            // Zwischen Version und Verweisen liegt der Knopf zum Suchen.
-            namen = new[] { "rund:" + T("Check for updates", "Nach Updates suchen") }.Concat(namen).ToArray();
+            // Zwischen Version und Verweisen liegt der Knopf zum Suchen, nach ihnen das Zahnrad.
+            namen = new[] { "rund:" + T("Check for updates", "Nach Updates suchen") }.Concat(namen).Concat(new[] { T("Settings", "Einstellungen") }).ToArray();
             foreach (var n in namen) { ((UIElement)System.Windows.Input.FocusManager.GetFocusedElement(f)).MoveFocus(new System.Windows.Input.TraversalRequest(System.Windows.Input.FocusNavigationDirection.Next)); reihe.Add(Fokus(f)); } Ist(reihe.SequenceEqual(namen), "Tab-Reihenfolge: " + string.Join("|", reihe));
             var b = f.Width; var h = f.Height; f.Width = f.MinWidth; f.Height = f.MinHeight; Pumpe(200);
             var c = (FrameworkElement)f.Content; var menue = Ort(f, Alle<System.Windows.Controls.ScrollViewer>(f).First(x => x.IsVisible && Ort(f, x).Left < 1)); var v = Ort(f, version);
             Ist(menue.Bottom <= v.Top && l.All(x => { var o = Ort(f, x); return o.Top >= v.Bottom && o.Bottom <= c.ActualHeight && o.Left >= 0 && o.Right <= 232; }), "Verweise im kleinsten Fenster frei unter Menü und Version");
             Knips(f, bild + "-klein-verweise.png"); f.Width = b; f.Height = h; Pumpe(200);
+        }
+
+        // Das Zahnrad rechts neben den Verweisen: einziger Weg im Menü zu den Einstellungen, Platz, aktiver Zustand, Tasten und Vorleseprogramm.
+        static void Zahnrad(Fenster f, string bild)
+        {
+            var name = T("Settings", "Einstellungen"); Func<List<System.Windows.Controls.Button>> alle = () => Alle<System.Windows.Controls.Button>(f).Where(x => x.IsVisible && System.Windows.Automation.AutomationProperties.GetName(x) == name).ToList();
+            var l = alle(); Ist(l.Count == 1 && l[0] is Seitenknopf, "Einstellungen nur noch als Zahnrad: " + l.Count); if (l.Count != 1 || !(l[0] is Seitenknopf)) return;
+            var z = (Seitenknopf)l[0]; Func<System.Windows.Controls.Button> nachbar = () => Alle<System.Windows.Controls.Button>(f).First(x => System.Windows.Automation.AutomationProperties.GetName(x) == T("Donate on Ko-fi", "Auf Ko-Fi spenden")); /* entsteht beim Sprachwechsel neu */ var version = Alle<System.Windows.Controls.Button>(f).First(x => System.Windows.Automation.AutomationProperties.GetName(x).StartsWith("WUT "));
+            var peer = System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(z); var wahl = (System.Windows.Automation.Provider.ISelectionItemProvider)peer.GetPattern(System.Windows.Automation.Peers.PatternInterface.SelectionItem);
+            var zeichen = (System.Windows.Shapes.Path)z.Content; Func<Color> grund = () => Farbton(Alle<System.Windows.Controls.Border>(z).First().Background);
+            Func<List<System.Windows.Controls.Button>> markiert = () => Alle<System.Windows.Controls.Button>(f).Where(x => x.IsVisible && (x.Tag as string == "hier" || x.Tag as string == "hierweg")).ToList();
+            Action<bool, string> stand = (offen, wo) =>
+            {
+                var m = markiert(); Ist(m.Count == 1 && (m[0] == z) == offen, "genau eine Seite markiert, " + wo + ": " + string.Join("|", m.Select(x => System.Windows.Automation.AutomationProperties.GetName(x))));
+                Ist(z.Offen == offen && wahl.IsSelected == offen, "Vorleseprogramm kennt den Zustand, " + wo); Ist(Steht(f, T("Accent color", "Akzentfarbe")) == offen, "Einstellungen " + (offen ? "offen" : "zu") + ", " + wo);
+                Ist(offen ? grund() == Farbton((Brush)f.Resources["NavHier"]) && zeichen.StrokeThickness == 2 : zeichen.StrokeThickness == 1.5 && grund() != Farbton((Brush)f.Resources["NavHier"]), "Zahnrad " + (offen ? "" : "nicht ") + "hervorgehoben, " + wo);
+            };
+            Action<string> platz = wo =>
+            {
+                var o = Ort(f, z); var n = Ort(f, nachbar()); var c = (FrameworkElement)f.Content; Ist(o.Size == n.Size && o.Top == n.Top && o.Left >= n.Right && Math.Abs(o.Right - 220) < 1, "Zahnrad so groß wie die Verweise, in ihrer Zeile ganz rechts, " + wo + ": " + o + " neben " + n);
+                Ist(o.Top >= Ort(f, version).Bottom && o.Bottom <= c.ActualHeight && Oben(f, new Point(o.Left + 17, o.Top + 15)) == z, "Zahnrad frei und anklickbar, " + wo);
+            };
+            Ist(z.ToolTip as string == name && z.IsEnabled && z.IsTabStop && z.Focusable && z.Style == nachbar().Style && z.FocusVisualStyle == f.FindResource("FokusMenue"), "Zahnrad mit Hinweis, Tastatur und sichtbarem Fokus"); Ist(peer.GetName() == name && peer.GetAutomationControlType() == System.Windows.Automation.Peers.AutomationControlType.Button, "Zahnrad für Vorleseprogramme: " + peer.GetName());
+
+            f.Oeffne("Tweaks"); Pumpe(100); stand(false, "auf einer anderen Seite"); platz("großes Fenster"); Klick(f, name); stand(true, "nach dem Klick"); Ist(Fokus(f) == name, "Fokus bleibt auf dem Zahnrad: " + Fokus(f)); Knips(f, bild + "-zahnrad.png"); Klick(f, name); stand(true, "nach dem zweiten Klick");
+            Klick(f, "Tweaks"); stand(false, "über das Menü verlassen"); f.Oeffne("Einstellungen"); Pumpe(100); stand(true, "ohne Klick geöffnet");
+            // Tasten und Vorleseprogramm gehen denselben Weg wie ein Klick.
+            Action<System.Windows.Input.Key, bool> taste = (k, ab) => { z.RaiseEvent(new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice, PresentationSource.FromVisual(f), 0, k) { RoutedEvent = ab ? System.Windows.Input.Keyboard.KeyDownEvent : System.Windows.Input.Keyboard.KeyUpEvent }); };
+            f.Oeffne("Übersicht"); z.Focus(); taste(System.Windows.Input.Key.Enter, true); Pumpe(80); stand(true, "mit der Eingabetaste"); f.Oeffne("Übersicht"); z.Focus(); taste(System.Windows.Input.Key.Space, true); taste(System.Windows.Input.Key.Space, false); Pumpe(80); stand(true, "mit der Leertaste");
+            f.Oeffne("Übersicht"); Pumpe(80); stand(false, "wieder auf der Übersicht"); wahl.Select(); Pumpe(80); stand(true, "mit dem Vorleseprogramm");
+            // Name und Hinweis folgen der Sprache, der Zustand bleibt.
+            var de = Sprache.Deutsch; f.Sprich(!de, false); Pumpe(100); var anders = T("Settings", "Einstellungen"); Ist(anders != name && System.Windows.Automation.AutomationProperties.GetName(z) == anders && z.ToolTip as string == anders && Oben(f, new Point(Ort(f, z).Left + 17, Ort(f, z).Top + 15)) == z, "Zahnrad folgt der Sprache"); stand(true, "nach dem Sprachwechsel"); f.Sprich(de, false); Pumpe(100);
+            // Kleinstes Fenster, Update angeboten, Versionsmenü darüber offen.
+            var b = f.Width; var h = f.Height; f.Width = f.MinWidth; f.Height = f.MinHeight; var neu = f.neueVersion; f.neueVersion = Rel("v0.12.0"); f.ZeichneUnten(); Pumpe(200); platz("kleinstes Fenster mit Update"); stand(true, "kleinstes Fenster");
+            Klick(f, System.Windows.Automation.AutomationProperties.GetName(version)); var eintrag = Alle<System.Windows.Controls.Button>(f).First(x => x.IsVisible && System.Windows.Automation.AutomationProperties.GetName(x) == T("Older version …", "Ältere Version …")); Ist(Ort(f, eintrag).Bottom < Ort(f, version).Top + 5 && Ort(f, z).Bottom <= ((FrameworkElement)f.Content).ActualHeight, "Versionsmenü verdeckt das Zahnrad nicht"); Knips(f, bild + "-klein-zahnrad.png");
+            f.Taste(System.Windows.Input.Key.Escape, false); Pumpe(100); f.neueVersion = neu; f.Width = b; f.Height = h; f.Oeffne("Tweaks"); Pumpe(200); stand(false, "am Ende");
         }
 
         // Popup, Versionsmenü, Bestätigung und ältere Versionen. Alles wird abgebrochen, Releases sind erfunden.
@@ -1308,7 +1344,7 @@ namespace WinUtilityTools
             var warte = DateTime.Now.AddSeconds(90); do Pumpe(300); while (!f.Bereit && DateTime.Now < warte);
             f.laufend = new Version(0, 11, 0); f.neueVersion = null; f.geprueft = false; f.holeReleases = Erfunden; f.holeVersion = t => Rel(t); f.Oeffne("Tweaks"); Pumpe(200); f.AllesAuf(); Pumpe(200);
             Ist(!Da(f, T("Apply", "Anwenden")), "ohne Auswahl kein Popup"); Func<double> hoehe = () => Alle<System.Windows.Controls.ScrollViewer>(f).Where(x => x.IsVisible).OrderByDescending(x => x.ActualWidth * x.ActualHeight).First().ExtentHeight; var vorher = hoehe(); Ist(Steht(f, T("Not checked", "Nicht geprüft")), "Stand: nicht geprüft"); f.geprueft = true; f.ZeichneUnten(); Pumpe(50); Ist(Steht(f, T("Up to date", "Aktuell")), "Stand: aktuell");
-            Verweise(f, bild);
+            Verweise(f, bild); Zahnrad(f, bild);
             Klick(f, T("WUT 0.11.0, Up to date, open menu", "WUT 0.11.0, Aktuell, Menü öffnen")); Ist(Da(f, T("Check for updates", "Nach Updates suchen")) && Da(f, T("Older version …", "Ältere Version …")) && !Alle<System.Windows.Controls.Button>(f).Any(x => System.Windows.Automation.AutomationProperties.GetName(x).StartsWith(T("Install update to", "Update auf"))), "Menü ohne Update"); Ist(Fokus(f) == T("Check for updates", "Nach Updates suchen"), "Fokus im Menü: " + Fokus(f));
             Ist(f.Taste(System.Windows.Input.Key.Escape, false), "Esc im Menü"); Pumpe(100); Ist(!Da(f, T("Older version …", "Ältere Version …")) && Fokus(f).StartsWith("WUT 0.11.0"), "Esc schließt das Menü, Fokus zurück: " + Fokus(f));
 
@@ -1398,7 +1434,7 @@ namespace WinUtilityTools
             Action<Func<bool>, string> bis = (w, was) => { var ende = DateTime.Now.AddSeconds(30); while (!w() && DateTime.Now < ende) Pumpe(50); Ist(w(), "Update-Knopf: " + was); };
             var hole = f.holeVersion; var installiere = f.installiere; var laufend = f.laufend; int geladen = 0, frisch = 0; bis(() => f.Bereit, "alles geladen");
             f.laufend = new Version(0, 11, 0); f.neueVersion = null; f.geprueft = false; f.holeVersion = t => { frisch++; return Rel(t); }; f.installiere = (r, z) => { geladen++; throw new InvalidOperationException("Probe: nicht installiert."); }; f.Oeffne("Übersicht"); Pumpe(100);
-            var tor = new System.Threading.ManualResetEvent(false); Ersatz.Gefragt.Clear();
+            var tor = new System.Threading.ManualResetEvent(false); var weiter = new System.Threading.ManualResetEvent(false); Ersatz.Gefragt.Clear();
             try
             {
                 // Doppelklick während der Suche: eine Abfrage, kein Menü, ein Popup.
@@ -1414,8 +1450,9 @@ namespace WinUtilityTools
                 f.neueVersion = null; f.Oeffne("Einstellungen"); Pumpe(100); Klick(f, name); bis(() => Da(f, jetzt) && Steht(f, da), "Popup aus den Einstellungen"); Klick(f, spaeter); Ist(Ersatz.Gefragt.Count == 3, "jeder Klick fragt frisch: " + Ersatz.Gefragt.Count); f.Oeffne("Übersicht"); Pumpe(100);
 
                 // Jetzt installieren: frisch abfragen, laden, keine zweite Rückfrage.
-                f.installiere = (r, z) => { geladen++; Ist(r.tag_name == "v0.12.0" && r.assets.Length == 2, "installiert wird die frisch geholte Version"); System.Threading.Thread.Sleep(400); throw new InvalidOperationException("Probe: nicht installiert."); };
-                KlickRund(f); bis(() => Da(f, jetzt), "Popup vor dem Installieren"); Klick(f, jetzt); bis(() => geladen == 1, "Installieren beginnt"); Ist(frisch == 1 && !Da(f, T("Update", "Aktualisieren")) && !Suchknopf(f).IsEnabled, "frisch geholt, keine zweite Frage, Knopf gesperrt"); bis(() => Steht(f, "Probe: nicht installiert."), "Fehler beim Installieren"); Klick(f, T("Close", "Schließen")); Pumpe(100); Ist(Steht(f, frei) && geladen == 1, "nach dem Fehler bleibt das Update angeboten");
+                // Das Installieren steht still, bis der Test alles geprüft hat und es mit „weiter“ freigibt. So hängt nichts am Tempo des PCs.
+                f.installiere = (r, z) => { Ist(r.tag_name == "v0.12.0" && r.assets.Length == 2, "installiert wird die frisch geholte Version"); geladen++; if (!weiter.WaitOne(120000)) throw new InvalidOperationException("Probe: nie freigegeben."); throw new InvalidOperationException("Probe: nicht installiert."); };
+                KlickRund(f); bis(() => Da(f, jetzt), "Popup vor dem Installieren"); Klick(f, jetzt); bis(() => geladen == 1, "Installieren beginnt"); Ist(frisch == 1 && !Da(f, T("Update", "Aktualisieren")) && !Suchknopf(f).IsEnabled, "frisch geholt, keine zweite Frage, Knopf gesperrt"); Ist(Steht(f, T("Downloading version 0.12.0 …", "Version 0.12.0 wird geladen …")) && !Steht(f, "Probe: "), "Installieren läuft noch"); weiter.Set(); bis(() => Steht(f, "Probe: nicht installiert."), "Fehler beim Installieren"); Klick(f, T("Close", "Schließen")); Pumpe(100); Ist(Steht(f, frei) && geladen == 1, "nach dem Fehler bleibt das Update angeboten");
                 // Klappt es, schließt sich das Fenster. Hier wird das nur gezählt.
                 var zu = 0; System.ComponentModel.CancelEventHandler halt = (o, e) => { zu++; e.Cancel = true; }; f.Closing += halt; f.installiere = (r, z) => geladen++; KlickRund(f); bis(() => Da(f, jetzt), "Popup zum zweiten Mal"); Klick(f, jetzt); bis(() => zu == 1, "Fenster schließt sich nach dem Installieren"); f.Closing -= halt; Ist(geladen == 2 && frisch == 2, "genau einmal installiert");
 
@@ -1435,7 +1472,7 @@ namespace WinUtilityTools
             }
             finally
             {
-                tor.Set(); Fenster.Bewegung = () => false; Registrierung.Schreib(Fenster.Einstellungen, "UpdateSuche", "aus", RegistryValueKind.String); Ersatz.Antworte = Ersatz.Standard; f.holeVersion = hole; f.installiere = installiere; f.laufend = laufend; f.neueVersion = null; f.ZeichneUnten();
+                tor.Set(); weiter.Set(); Fenster.Bewegung = () => false; Registrierung.Schreib(Fenster.Einstellungen, "UpdateSuche", "aus", RegistryValueKind.String); Ersatz.Antworte = Ersatz.Standard; f.holeVersion = hole; f.installiere = installiere; f.laufend = laufend; f.neueVersion = null; f.ZeichneUnten();
             }
         }
         // Die Meldungen zum Abfragelimit an allen Stellen, die GitHub fragen. Die Antworten kommen vom lokalen Ersatz.
