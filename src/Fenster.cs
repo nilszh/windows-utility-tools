@@ -235,6 +235,14 @@ namespace WinUtilityTools
             if (an && Bewegung()) b.BeginAnimation(OpacityProperty, new DoubleAnimation(1, .35, TimeSpan.FromMilliseconds(900)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever });
         }
 
+        // Dreht ein Zeichen, solange etwas läuft. Ohne Animationen steht es still.
+        internal static void Drehe(UIElement e, bool an)
+        {
+            var d = e.RenderTransform as RotateTransform; if (an == (d != null)) return;
+            e.RenderTransform = an ? d = new RotateTransform() : null; e.RenderTransformOrigin = new Point(.5, .5);
+            if (an && Bewegung()) d.BeginAnimation(RotateTransform.AngleProperty, new DoubleAnimation(0, 360, TimeSpan.FromSeconds(1)) { RepeatBehavior = RepeatBehavior.Forever });
+        }
+
         static Path Bild(string daten, double groesse)
         {
             var p = new Path { Data = Geometry.Parse(daten), Width = groesse, Height = groesse, Stretch = Stretch.Uniform, StrokeThickness = 1.5, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round, VerticalAlignment = VerticalAlignment.Center };

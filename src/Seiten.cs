@@ -8,6 +8,8 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using Microsoft.Win32;
@@ -890,31 +892,47 @@ namespace WinUtilityTools
         async Task SucheUpdate(bool melden)
         {
             if (sucht) return;
+            GitHub.Release gefunden = null; var fokus = FocusManager.GetFocusedElement(this) == suchen;
             sucht = true; updateStand = () => Sprache.T("Checking for updates …", "Es wird nach Updates gesucht …"); ZeichneUnten(); if (seite == "Einstellungen") Zeichne();
-            try { neueVersion = await Task.Run(() => Aktualisierung.Suche(melden)); var v = neueVersion == null ? null : Aktualisierung.LiesVersion(neueVersion.tag_name); updateStand = () => v == null ? Sprache.T("You have the latest version.", "Du hast die neueste Version.") : Sprache.T("Version " + v + " is available.", "Version " + v + " ist verfügbar."); geprueft = true; }
+            try { neueVersion = gefunden = await Task.Run(() => Aktualisierung.Suche(melden)); var v = neueVersion == null ? null : Aktualisierung.LiesVersion(neueVersion.tag_name); updateStand = () => v == null ? Sprache.T("You have the latest version.", "Du hast die neueste Version.") : Sprache.T("Version " + v + " is available.", "Version " + v + " ist verfügbar."); geprueft = true; }
             // Ein Fehler verdeckt kein Update, das schon bekannt ist.
             catch (Exception x) { geprueft = false; neueVersion = neueVersion ?? Aktualisierung.Gemerkt(); Protokoll.Schreib(Sprache.T("Update check: ", "Update-Suche: ") + x); updateStand = () => x is InvalidOperationException ? x.Message : Sprache.T("The check failed: ", "Die Suche ist fehlgeschlagen: ") + x.Message; }
             sucht = false; ZeichneUnten();
             if (beschaeftigt) return;
             if (seite == "Einstellungen" || (seite == "Übersicht" && neueVersion != null)) Zeichne();
-            if (melden) Melde(updateStand());
+            // Der gesperrte Knopf hat den Fokus verloren. Er bekommt ihn zurück, wenn inzwischen nichts anderes ihn hat.
+            if (fokus) { var hier = FocusManager.GetFocusedElement(this); if (hier == null || hier == this || hier == suchen) suchen.Focus(); }
+            if (!melden) return;
+            // Über einem offenen Dialog, auch einem von Windows, erscheint nur die kurze Meldung.
+            if (gefunden == null || decke.Visibility == Visibility.Visible || ComponentDispatcher.IsThreadModal) Melde(updateStand());
+            else if (await FrageWechsel(gefunden, true)) await Wechsle(gefunden, true);
         }
         // Update und ältere Version laufen über denselben Weg: frisch bei GitHub nachsehen, laden, Prüfsumme vergleichen, austauschen, neu starten.
-        async Task Wechsle(GitHub.Release gewaehlt)
+        // „gefragt“: Der Nutzer hat schon zugestimmt.
+        async Task Wechsle(GitHub.Release gewaehlt, bool gefragt = false)
         {
             if (beschaeftigt) return;
-            var v = Aktualisierung.LiesVersion(gewaehlt.tag_name); var zurueck = v < laufend; var s = new StackPanel(); GitHub.Release r = null;
+            var v = Aktualisierung.LiesVersion(gewaehlt.tag_name); var zurueck = v < laufend; GitHub.Release r = null;
             if (!await Warte(zurueck ? Sprache.T("Switch version", "Version wechseln") : Sprache.T("Update", "Update"), Sprache.T("Getting version " + v + " from GitHub …", "Version " + v + " wird bei GitHub abgefragt …"), z => r = holeVersion(gewaehlt.tag_name))) return;
+            if (!gefragt && !await FrageWechsel(r, false)) return;
+            if (await Warte(zurueck ? Sprache.T("Switch version", "Version wechseln") : Sprache.T("Update", "Update"), Sprache.T("Downloading version " + v + " …", "Version " + v + " wird geladen …"), z => installiere(r, z))) Close();
+        }
+        // „gefunden“: Die Frage kommt direkt nach der Suche.
+        Task<bool> FrageWechsel(GitHub.Release r, bool gefunden)
+        {
+            var v = Aktualisierung.LiesVersion(r.tag_name); var zurueck = v < laufend; var s = new StackPanel();
+            if (gefunden) { var t = Text(Sprache.T("You are using version ", "Du benutzt Version ") + laufend + ".", "Text", true); t.Margin = new Thickness(0, 0, 0, 8); s.Children.Add(t); }
             s.Children.Add(Text((zurueck ? Sprache.T("The older version", "Die ältere Version") : Sprache.T("The new version", "Die neue Version")) + Sprache.T(" is downloaded from GitHub, checked against its checksum, and replaces this file. The program then restarts.", " wird von GitHub geladen, mit der Prüfsumme verglichen und ersetzt diese Datei. Danach startet das Programm neu.")));
             if (zurueck) s.Children.Add(Hinweis(Sprache.T("Newer features will be missing. You will still be offered the update, but it won't be installed on its own.", "Neuere Funktionen fehlen dann. Das Update wird dir weiter angeboten, aber nicht von selbst installiert.")));
             if (auftrag.Count > 0) s.Children.Add(Hinweis(Zahl(auftrag.Count) + Sprache.T(" queued. The queue is lost when the program restarts.", " vorgemerkt. Der Auftrag geht beim Neustart verloren.")));
             if (!string.IsNullOrWhiteSpace(r.body)) s.Children.Add(Kasten(r.body.Length > 1500 ? r.body.Substring(0, 1500) + " …" : r.body.Trim()));
-            if (!await Frage(zurueck ? Sprache.T("Switch to version " + v + "?", "Zu Version " + v + " wechseln?") : Sprache.T("Update to version " + v + "?", "Auf Version " + v + " aktualisieren?"), s, zurueck ? Sprache.T("Switch", "Wechseln") : Sprache.T("Update", "Aktualisieren"))) return;
-            if (await Warte(zurueck ? Sprache.T("Switch version", "Version wechseln") : Sprache.T("Update", "Update"), Sprache.T("Downloading version " + v + " …", "Version " + v + " wird geladen …"), z => Aktualisierung.Installiere(r, z))) Close();
+            if (gefunden) return Frage(Sprache.T("Version " + v + " is available", "Version " + v + " ist verfügbar"), s, Sprache.T("Install now", "Jetzt installieren"), Sprache.T("Later", "Später"));
+            return Frage(zurueck ? Sprache.T("Switch to version " + v + "?", "Zu Version " + v + " wechseln?") : Sprache.T("Update to version " + v + "?", "Auf Version " + v + " aktualisieren?"), s, zurueck ? Sprache.T("Switch", "Wechseln") : Sprache.T("Update", "Aktualisieren"));
         }
         // Tests setzen erfundene Releases und eine andere laufende Version ein.
         internal Func<List<GitHub.Release>> holeReleases = Aktualisierung.Alle;
         internal Func<string, GitHub.Release> holeVersion = Aktualisierung.Hole;
+        internal Action<GitHub.Release, Action<string>> installiere = Aktualisierung.Installiere;
         internal Version laufend = Aktualisierung.Jetzige;
         async Task AeltereVersion()
         {

@@ -1093,7 +1093,7 @@ namespace WinUtilityTools
         static string Loeschknopf(string name) { return T("Delete " + name, name + " löschen"); }
         static string Behalteknopf(string name) { return T("Keep " + name, name + " behalten"); }
         static string Aufraeumknopf(int n) { return T("Clean up broken entries (" + n + ")", "Defekte Einträge aufräumen (" + n + ")"); }
-        static System.Windows.Controls.Button Knopf(Fenster f, string name) { return Alle<System.Windows.Controls.Button>(f).FirstOrDefault(x => x.IsVisible && (System.Windows.Automation.AutomationProperties.GetName(x) == name || x.Content as string == name)); }
+        static System.Windows.Controls.Button Knopf(Fenster f, string name) { return Alle<System.Windows.Controls.Button>(f).FirstOrDefault(x => x.IsVisible && !IstRund(x) && (System.Windows.Automation.AutomationProperties.GetName(x) == name || x.Content as string == name)); }
         static System.Windows.Controls.Border Startbox(Fenster f, string schalter) { DependencyObject o = Haken(f, schalter); while (!(o is System.Windows.Controls.Border) || ((FrameworkElement)o).Style != f.FindResource("Zeile")) o = VisualTreeHelper.GetParent(o); return (System.Windows.Controls.Border)o; }
         static List<string> Startreihe(Fenster f) { return Alle<System.Windows.Controls.CheckBox>(f).Where(x => x.IsVisible && x.Style == f.FindResource("Schalter")).Select(x => System.Windows.Automation.AutomationProperties.GetName(x)).ToList(); }
         static void Leere(Fenster f) { Klick(f, Alle<System.Windows.Controls.Primitives.ToggleButton>(f).Select(x => System.Windows.Automation.AutomationProperties.GetName(x)).First(x => x.EndsWith(T(" queued", " vorgemerkt")))); Klick(f, T("Discard all", "Alle verwerfen")); }
@@ -1163,9 +1163,14 @@ namespace WinUtilityTools
         {
             for (int i = 0; i < VisualTreeHelper.GetChildrenCount(o); i++) { var k = VisualTreeHelper.GetChild(o, i); if (k is T) yield return (T)k; foreach (var x in Alle<T>(k)) yield return x; }
         }
+        // Der runde Knopf neben der Version heißt genauso wie der Menüpunkt und der Knopf in den Einstellungen. Klick, Da und Knopf meinen nie ihn, Fokus nennt ihn „rund:“.
+        static bool IstRund(DependencyObject x) { var b = x as System.Windows.Controls.Button; return b != null && b.Style == b.TryFindResource("Rund"); }
+        static System.Windows.Controls.Button Suchknopf(Fenster f) { return Alle<System.Windows.Controls.Button>(f).Single(IstRund); }
+        // Wie ein echter Klick: Ein gesperrter Knopf tut nichts.
+        static void KlickRund(Fenster f) { var b = Suchknopf(f); if (!b.IsEnabled) return; b.Focus(); b.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); }
         static void Klick(Fenster f, string name)
         {
-            var b = Alle<System.Windows.Controls.Primitives.ButtonBase>(f).FirstOrDefault(x => (System.Windows.Automation.AutomationProperties.GetName(x) == name || x.Content as string == name) && x.IsVisible && x.IsEnabled);
+            var b = Alle<System.Windows.Controls.Primitives.ButtonBase>(f).FirstOrDefault(x => !IstRund(x) && (System.Windows.Automation.AutomationProperties.GetName(x) == name || x.Content as string == name) && x.IsVisible && x.IsEnabled);
             Ist(b != null, "Knopf " + name); if (b == null) return;
             var c = b as System.Windows.Controls.Primitives.ToggleButton; if (c != null && !(c is System.Windows.Controls.RadioButton)) c.IsChecked = c.IsChecked != true;
             b.Focus(); b.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Pumpe(80); // Der Zeitgeber dahinter ist nachrangig: Gezeichnet wird immer vorher.
@@ -1173,8 +1178,8 @@ namespace WinUtilityTools
         static System.Windows.Controls.CheckBox Haken(Fenster f, string name) { return Alle<System.Windows.Controls.CheckBox>(f).FirstOrDefault(x => System.Windows.Automation.AutomationProperties.GetName(x) == name); }
         static bool Steht(Fenster f, string text) { return Alle<System.Windows.Controls.TextBlock>(f).Any(x => x.IsVisible && x.Text.Contains(text)); }
 
-        static bool Da(Fenster f, string knopf) { return Alle<System.Windows.Controls.Primitives.ButtonBase>(f).Any(x => (System.Windows.Automation.AutomationProperties.GetName(x) == knopf || x.Content as string == knopf) && x.IsVisible && x.IsEnabled); }
-        static string Fokus(Fenster f) { var e = System.Windows.Input.FocusManager.GetFocusedElement(f) as DependencyObject; if (e == null) return ""; var n = System.Windows.Automation.AutomationProperties.GetName(e); var c = e as System.Windows.Controls.ContentControl; return n != "" ? n : c == null ? "" : c.Content as string ?? ""; }
+        static bool Da(Fenster f, string knopf) { return Alle<System.Windows.Controls.Primitives.ButtonBase>(f).Any(x => !IstRund(x) && (System.Windows.Automation.AutomationProperties.GetName(x) == knopf || x.Content as string == knopf) && x.IsVisible && x.IsEnabled); }
+        static string Fokus(Fenster f) { var e = System.Windows.Input.FocusManager.GetFocusedElement(f) as DependencyObject; if (e == null) return ""; var n = (IstRund(e) ? "rund:" : "") + System.Windows.Automation.AutomationProperties.GetName(e); var c = e as System.Windows.Controls.ContentControl; return n != "" ? n : c == null ? "" : c.Content as string ?? ""; }
         static string Punkthaken { get { return T("Create a restore point", "Wiederherstellungspunkt erstellen"); } }
 
         static Rect Ort(Fenster f, FrameworkElement e) { return e.TransformToAncestor((Visual)f.Content).TransformBounds(new Rect(0, 0, e.ActualWidth, e.ActualHeight)); }
@@ -1197,6 +1202,8 @@ namespace WinUtilityTools
             var ziele = new List<string>(); var alt = f.oeffne; f.oeffne = ziele.Add; try { foreach (var n in namen) { Klick(f, n); Ist(Fokus(f) == n, "Fokus auf " + n); } } finally { f.oeffne = alt; }
             Ist(string.Join("|", ziele) == "https://github.com/nilszh/win-utility-tools|https://wut.nilszh.de|https://ko-fi.com/nilszh", "Adressen: " + string.Join("|", ziele));
             var version = Alle<System.Windows.Controls.Button>(f).First(x => System.Windows.Automation.AutomationProperties.GetName(x).StartsWith("WUT ")); version.Focus(); var reihe = new List<string>();
+            // Zwischen Version und Verweisen liegt der Knopf zum Suchen.
+            namen = new[] { "rund:" + T("Check for updates", "Nach Updates suchen") }.Concat(namen).ToArray();
             foreach (var n in namen) { ((UIElement)System.Windows.Input.FocusManager.GetFocusedElement(f)).MoveFocus(new System.Windows.Input.TraversalRequest(System.Windows.Input.FocusNavigationDirection.Next)); reihe.Add(Fokus(f)); } Ist(reihe.SequenceEqual(namen), "Tab-Reihenfolge: " + string.Join("|", reihe));
             var b = f.Width; var h = f.Height; f.Width = f.MinWidth; f.Height = f.MinHeight; Pumpe(200);
             var c = (FrameworkElement)f.Content; var menue = Ort(f, Alle<System.Windows.Controls.ScrollViewer>(f).First(x => x.IsVisible && Ort(f, x).Left < 1)); var v = Ort(f, version);
@@ -1236,7 +1243,24 @@ namespace WinUtilityTools
             f.laufend = new Version(0, 4, 0); f.ZeichneUnten(); Klick(f, T("WUT 0.4.0, Update available, open menu", "WUT 0.4.0, Update verfügbar, Menü öffnen")); Klick(f, T("Older version …", "Ältere Version …")); Pumpe(400); Ist(Steht(f, T("There is no older version", "Es gibt keine ältere Version")) && Steht(f, T("only download them manually from GitHub", "nur von Hand über GitHub")), "0.4.0: Hinweis auf den alten Namen"); Knips(f, bild + "-aeltere-040.png"); Klick(f, T("Close", "Schließen")); f.laufend = new Version(0, 11, 0); f.ZeichneUnten();
             f.holeReleases = () => { throw new InvalidOperationException(T("GitHub can't be reached: Probe", "GitHub ist nicht erreichbar: Probe")); }; Klick(f, T("WUT 0.11.0, Update available, open menu", "WUT 0.11.0, Update verfügbar, Menü öffnen")); Klick(f, T("Older version …", "Ältere Version …")); Pumpe(400); Ist(Steht(f, T("That didn't work", "Das hat nicht geklappt")) && Steht(f, T("can't be reached", "nicht erreichbar")), "Fehler bei GitHub gemeldet"); Klick(f, T("Close", "Schließen"));
             Klick(f, T("Discard all", "Alle verwerfen")); Ist(!Da(f, T("Apply", "Anwenden")), "am Ende nichts vorgemerkt");
+            Suchbilder(f, bild);
         }
+
+        // Der Knopf zum Suchen in jedem Stil: Platz neben Text und Menüpfeil, und das Popup im kleinsten Fenster.
+        static void Suchbilder(Fenster f, string bild)
+        {
+            var b = f.Width; var g = f.Height; f.Width = f.MinWidth; f.Height = f.MinHeight; f.geprueft = true; var k = Suchknopf(f); var version = Alle<System.Windows.Controls.Button>(f).First(x => System.Windows.Automation.AutomationProperties.GetName(x).StartsWith("WUT "));
+            Ist(k.ToolTip as string == T("Check for updates", "Nach Updates suchen") && System.Windows.Automation.AutomationProperties.GetName(k) == k.ToolTip as string && k.IsTabStop && k.Focusable && k.FocusVisualStyle != null, "Suchknopf mit Name, Hinweis und Tastatur");
+            foreach (var r in new[] { null, Rel("v0.12.0") })
+            {
+                f.neueVersion = r; f.ZeichneUnten(); Pumpe(100); var o = Ort(f, k); var pfeil = Ort(f, Alle<System.Windows.Shapes.Path>(version).Single()); var v = Ort(f, version);
+                Ist(Math.Abs(o.Width - o.Height) < .1 && o.Top >= v.Top && o.Bottom <= v.Bottom && o.Right <= pfeil.Left && pfeil.Right <= v.Right, "Suchknopf rund und links vom Menüpfeil: " + o + " in " + v); Ist(Alle<System.Windows.Controls.TextBlock>(version).All(x => { var q = Ort(f, x); return q.Right <= o.Left && x.ActualHeight < 25; }), "Text einzeilig und frei neben dem Suchknopf");
+                Ist(IstRund(Oben(f, new Point(o.Left + 14, o.Top + 14))) && !IstRund(Oben(f, new Point(pfeil.Left + 6, pfeil.Top + 3))), "Klickfläche getrennt vom Menü");
+            }
+            Ersatz.Antworte = p => { System.Threading.Thread.Sleep(500); return Ersatz.Json(200, Antwort("v0.12.0")); }; f.neueVersion = null; f.ZeichneUnten(); KlickRund(f); Pumpe(200); Knips(f, bild + "-sucht.png");
+            var ende = DateTime.Now.AddSeconds(30); while (!Da(f, T("Install now", "Jetzt installieren")) && DateTime.Now < ende) Pumpe(100); Pumpe(100); Knips(f, bild + "-klein-popup.png"); Klick(f, T("Later", "Später")); f.Width = b; f.Height = g; Pumpe(200); Knips(f, bild + "-verfuegbar.png"); Ersatz.Antworte = Ersatz.Standard; f.neueVersion = null; f.ZeichneUnten();
+        }
+        static DependencyObject Oben(Fenster f, Point p) { var x = ((UIElement)f.Content).InputHitTest(p) as DependencyObject; while (x != null && !(x is System.Windows.Controls.Button)) x = VisualTreeHelper.GetParent(x); return x; }
 
         // Klickt durch die Oberfläche. Bestätigt nie echte Posten, ausgeführt werden nur harmlose Probe-Posten.
         static void Ablauf(Fenster f, string ordner)
@@ -1253,7 +1277,7 @@ namespace WinUtilityTools
             Klick(f, Symbole.Installiert("TailRemote") ? T("2 changes queued", "2 Änderungen vorgemerkt") : Steht(f, T("3 changes", "3 Änderungen")) ? T("3 changes queued", "3 Änderungen vorgemerkt") : T("4 changes queued", "4 Änderungen vorgemerkt")); Knips(f, System.IO.Path.Combine(ordner, "ablauf-ansehen.png")); Klick(f, T("Discard all", "Alle verwerfen")); Ist(!Da(f, T("Apply", "Anwenden")), "Auftrag leer");
             Klick(f, T("Load profile", "Profil laden")); Knips(f, System.IO.Path.Combine(ordner, "ablauf-profil.png")); Klick(f, Sprache.Name("Datenschutz")); Ist(Da(f, T("Apply", "Anwenden")), "Profil vorgemerkt");
             var t = f.Fuehre(new List<Posten> { new Posten { K = "x:1", Name = () => "Probe gut", Art = () => "Probe", Tun = z => { z("Probe"); System.Threading.Thread.Sleep(600); } }, new Posten { K = "x:2", Name = () => "Probe schlecht", Art = () => "Probe", Tun = z => { throw new InvalidOperationException("Absichtlicher Fehler."); } } }, false);
-            Pumpe(250); Ist(Steht(f, T("Step 1 of 2", "Schritt 1 von 2")), "Fortschritt"); Ist(!Da(f, T("Apply", "Anwenden")) && !Alle<System.Windows.Controls.Button>(f).Any(x => x.IsEnabled && System.Windows.Automation.AutomationProperties.GetName(x).StartsWith("WUT ")), "Popup und Version gesperrt, solange etwas läuft"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-laeuft.png")); Pumpe(1200);
+            Pumpe(250); Ist(Steht(f, T("Step 1 of 2", "Schritt 1 von 2")), "Fortschritt"); Ist(!Da(f, T("Apply", "Anwenden")) && !Alle<System.Windows.Controls.Button>(f).Any(x => x.IsEnabled && System.Windows.Automation.AutomationProperties.GetName(x).StartsWith("WUT ")), "Popup und Version gesperrt, solange etwas läuft"); Ist(!Suchknopf(f).IsEnabled, "Suchen gesperrt, solange etwas läuft"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-laeuft.png")); Pumpe(1200);
             Ist(Steht(f, T("Not everything worked", "Nicht alles hat geklappt")) && Steht(f, "Absichtlicher Fehler."), "Fehler gemeldet"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-ergebnis.png")); Klick(f, T("Close", "Schließen"));
             f.Oeffne("Werkzeuge"); Pumpe(200); Klick(f, T("Check system files: Check", "Systemdateien prüfen: Prüfen")); Ist(Steht(f, T("This will be run", "Das wird ausgeführt")) && Steht(f, "dism.exe") && Haken(f, Punkthaken).IsChecked == true, "Rückfrage Werkzeug"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-werkzeug.png")); Klick(f, T("Cancel", "Abbrechen"));
             bool lief = false; var a1 = f.Fuehre(new List<Posten> { new Posten { K = "x:3", Name = () => "Probe", Art = () => "Probe", Tun = z => { lief = true; } } }, true); Pumpe(250);
@@ -1273,7 +1297,55 @@ namespace WinUtilityTools
             Klick(f, T("Restore Eigener Punkt from 24-12-2026 18:00:00", "Eigener Punkt vom 24-12-2026 18:00:00 laden")); Ist(Steht(f, T("will restart for this", "startet dafür neu")), "Warnung vor dem Laden"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-laden.png")); Klick(f, T("Cancel", "Abbrechen"));
             Klick(f, T("Delete Eigener Punkt from 24-12-2026 18:00:00", "Eigener Punkt vom 24-12-2026 18:00:00 löschen")); Ist(Steht(f, T("can't be undone", "nicht rückgängig")), "Warnung vor dem Löschen"); Klick(f, T("Cancel", "Abbrechen"));
             f.Oeffne("Übersicht"); Pumpe(200); Klick(f, T("Update now", "Jetzt aktualisieren")); Pumpe(400); Ist(Steht(f, T("Update to version 9.0.0?", "Auf Version 9.0.0 aktualisieren?")), "Update-Rückfrage"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-update.png")); Klick(f, T("Cancel", "Abbrechen"));
+            Updateknopf(f, ordner);
             Limit(f, ordner);
+        }
+        // Der runde Knopf neben der Version und das Popup nach der Suche. GitHub ist der lokale Ersatz, installiert wird nur zum Schein.
+        static void Updateknopf(Fenster f, string ordner)
+        {
+            var name = T("Check for updates", "Nach Updates suchen"); var da = T("Version 0.12.0 is available", "Version 0.12.0 ist verfügbar"); var jetzt = T("Install now", "Jetzt installieren"); var spaeter = T("Later", "Später"); var frei = T("Update available", "Update verfügbar");
+            Action<Func<bool>, string> bis = (w, was) => { var ende = DateTime.Now.AddSeconds(30); while (!w() && DateTime.Now < ende) Pumpe(50); Ist(w(), "Update-Knopf: " + was); };
+            var hole = f.holeVersion; var installiere = f.installiere; var laufend = f.laufend; int geladen = 0, frisch = 0; bis(() => f.Bereit, "alles geladen");
+            f.laufend = new Version(0, 11, 0); f.neueVersion = null; f.geprueft = false; f.holeVersion = t => { frisch++; return Rel(t); }; f.installiere = (r, z) => { geladen++; throw new InvalidOperationException("Probe: nicht installiert."); }; f.Oeffne("Übersicht"); Pumpe(100);
+            var tor = new System.Threading.ManualResetEvent(false); Ersatz.Gefragt.Clear();
+            try
+            {
+                // Doppelklick während der Suche: eine Abfrage, kein Menü, ein Popup.
+                Ersatz.Antworte = p => { tor.WaitOne(20000); return Ersatz.Json(200, Antwort("v0.12.0")); }; Fenster.Bewegung = () => true;
+                KlickRund(f); KlickRund(f); Pumpe(200); var b = Suchknopf(f); var zeichen = (UIElement)b.Content; var dreh = zeichen.RenderTransform as RotateTransform;
+                Ist(!b.IsEnabled && Steht(f, T("Checking …", "Wird gesucht …")) && !Da(f, T("Older version …", "Ältere Version …")) && !Da(f, jetzt), "Suche läuft: Knopf gesperrt, kein Menü"); Ist(dreh != null && dreh.HasAnimatedProperties, "Pfeil dreht sich"); Knips(f, System.IO.Path.Combine(ordner, "update-sucht.png"));
+                KlickRund(f); tor.Set(); bis(() => Da(f, jetzt), "Popup nach der Suche"); Fenster.Bewegung = () => false; Pumpe(300);
+                Ist(Ersatz.Gefragt.Count == 1, "Doppelklick fragt nur einmal: " + Ersatz.Gefragt.Count); Ist(Steht(f, da) && Steht(f, T("You are using version 0.11.0.", "Du benutzt Version 0.11.0.")) && Steht(f, "Beispieltext") && Da(f, spaeter), "Popup nennt beide Versionen"); Ist(zeichen.RenderTransform as RotateTransform == null, "Pfeil steht wieder"); Ist(Fokus(f) == jetzt, "Fokus im Popup: " + Fokus(f)); Knips(f, System.IO.Path.Combine(ordner, "update-popup.png"));
+                Klick(f, spaeter); Pumpe(100); Ist(!Steht(f, da) && Steht(f, frei) && f.neueVersion != null && geladen + frisch == 0, "Später ändert nichts"); Ist(Fokus(f) == "rund:" + name, "Fokus zurück auf dem Knopf: " + Fokus(f)); Ist(Suchknopf(f).IsEnabled, "Knopf wieder frei");
+
+                // Menüpunkt und Einstellungen gehen denselben Weg. Jede Suche fragt frisch, obwohl das Ergebnis gemerkt ist.
+                Klick(f, T("WUT 0.11.0, Update available, open menu", "WUT 0.11.0, Update verfügbar, Menü öffnen")); Klick(f, name); bis(() => Da(f, jetzt) && Steht(f, da), "Popup aus dem Menü"); f.Taste(System.Windows.Input.Key.Escape, false); Pumpe(100); Ist(!Steht(f, da) && Steht(f, frei), "Esc ist Später");
+                f.neueVersion = null; f.Oeffne("Einstellungen"); Pumpe(100); Klick(f, name); bis(() => Da(f, jetzt) && Steht(f, da), "Popup aus den Einstellungen"); Klick(f, spaeter); Ist(Ersatz.Gefragt.Count == 3, "jeder Klick fragt frisch: " + Ersatz.Gefragt.Count); f.Oeffne("Übersicht"); Pumpe(100);
+
+                // Jetzt installieren: frisch abfragen, laden, keine zweite Rückfrage.
+                f.installiere = (r, z) => { geladen++; Ist(r.tag_name == "v0.12.0" && r.assets.Length == 2, "installiert wird die frisch geholte Version"); System.Threading.Thread.Sleep(400); throw new InvalidOperationException("Probe: nicht installiert."); };
+                KlickRund(f); bis(() => Da(f, jetzt), "Popup vor dem Installieren"); Klick(f, jetzt); bis(() => geladen == 1, "Installieren beginnt"); Ist(frisch == 1 && !Da(f, T("Update", "Aktualisieren")) && !Suchknopf(f).IsEnabled, "frisch geholt, keine zweite Frage, Knopf gesperrt"); bis(() => Steht(f, "Probe: nicht installiert."), "Fehler beim Installieren"); Klick(f, T("Close", "Schließen")); Pumpe(100); Ist(Steht(f, frei) && geladen == 1, "nach dem Fehler bleibt das Update angeboten");
+                // Klappt es, schließt sich das Fenster. Hier wird das nur gezählt.
+                var zu = 0; System.ComponentModel.CancelEventHandler halt = (o, e) => { zu++; e.Cancel = true; }; f.Closing += halt; f.installiere = (r, z) => geladen++; KlickRund(f); bis(() => Da(f, jetzt), "Popup zum zweiten Mal"); Klick(f, jetzt); bis(() => zu == 1, "Fenster schließt sich nach dem Installieren"); f.Closing -= halt; Ist(geladen == 2 && frisch == 2, "genau einmal installiert");
+
+                // Ist inzwischen ein Dialog offen, erscheint kein zweites Popup, auch nicht nach dem Schließen.
+                tor.Reset(); KlickRund(f); Klick(f, T("Update now", "Jetzt aktualisieren")); bis(() => Steht(f, T("Update to version 0.12.0?", "Auf Version 0.12.0 aktualisieren?")), "Dialog während der Suche"); tor.Set(); bis(() => Suchknopf(f).IsEnabled, "Suche fertig"); Ist(!Da(f, jetzt) && Steht(f, T("Update to version 0.12.0?", "Auf Version 0.12.0 aktualisieren?")), "keine zwei Popups"); Klick(f, T("Cancel", "Abbrechen")); Pumpe(200); Ist(!Da(f, jetzt) && Steht(f, frei), "danach kein nachträgliches Popup");
+                // Werden gerade Änderungen angewendet, bleibt es ebenfalls beim Stand unten links.
+                tor.Reset(); KlickRund(f); var t = f.Fuehre(new List<Posten> { new Posten { K = "x:7", Name = () => "Probe", Art = () => "Probe", Tun = z => { tor.Set(); System.Threading.Thread.Sleep(1200); } } }, false); bis(() => Steht(f, frei), "Suche endet beim Anwenden"); Ist(!Suchknopf(f).IsEnabled && !Da(f, jetzt), "beim Anwenden gesperrt und ohne Popup"); bis(() => Da(f, T("Close", "Schließen")), "Anwenden fertig"); Klick(f, T("Close", "Schließen")); bis(() => f.Bereit, "neu geladen"); Ist(!Da(f, jetzt), "auch danach kein Popup");
+
+                // Nichts Neues und Fehler: nur die kurze Meldung.
+                f.neueVersion = null; Ersatz.Antworte = Ersatz.Standard; KlickRund(f); bis(() => Steht(f, T("You have the latest version.", "Du hast die neueste Version.")), "nichts Neues gemeldet"); Ist(!Da(f, jetzt) && !Da(f, spaeter) && Steht(f, T("Up to date", "Aktuell")), "nichts Neues ohne Popup"); Ist(Fokus(f) == "rund:" + name, "Fokus bleibt auf dem Knopf: " + Fokus(f));
+                f.neueVersion = Rel("v0.12.0"); Ersatz.Antworte = p => Ersatz.Json(500, "{}"); KlickRund(f); Pumpe(50); bis(() => Suchknopf(f).IsEnabled && Steht(f, "500"), "Fehler gemeldet"); Ist(!Da(f, jetzt) && Steht(f, frei), "Fehler ohne Popup, bekanntes Update bleibt");
+
+                // Die Suche beim Start zeigt nur den Stand. Dafür ein zweites Fenster mit eingeschalteter Suche.
+                Registrierung.Schreib(Fenster.Einstellungen, "UpdateSuche", "an", RegistryValueKind.String); Registrierung.LoescheWert(GitHub.Merkort, "nilszh/win-utility-tools"); Ersatz.Antworte = p => Ersatz.Json(200, Antwort("v0.12.0")); Ersatz.Gefragt.Clear();
+                var g = new Fenster { merkeGruppen = false, Left = -6000, Top = 0, WindowStartupLocation = WindowStartupLocation.Manual, ShowInTaskbar = false, ShowActivated = false }; g.holeAutostart = f.holeAutostart; g.oeffne = f.oeffne; g.machePunkt = f.machePunkt; g.installiere = f.installiere; g.Show();
+                try { bis(() => Steht(g, frei), "Suche beim Start"); bis(() => g.Bereit, "zweites Fenster geladen"); Pumpe(300); Ist(g.neueVersion != null && Ersatz.Gefragt.Any(p => p.Contains("win-utility-tools")) && !Da(g, jetzt) && !Da(g, spaeter) && !Steht(g, da), "beim Start kein Popup"); } finally { g.Close(); }
+            }
+            finally
+            {
+                tor.Set(); Fenster.Bewegung = () => false; Registrierung.Schreib(Fenster.Einstellungen, "UpdateSuche", "aus", RegistryValueKind.String); Ersatz.Antworte = Ersatz.Standard; f.holeVersion = hole; f.installiere = installiere; f.laufend = laufend; f.neueVersion = null; f.ZeichneUnten();
+            }
         }
         // Die Meldungen zum Abfragelimit an allen Stellen, die GitHub fragen. Die Antworten kommen vom lokalen Ersatz.
         static void Limit(Fenster f, string ordner)

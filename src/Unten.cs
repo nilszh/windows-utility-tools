@@ -22,7 +22,7 @@ namespace WinUtilityTools
         readonly ScrollViewer popupRolle = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
         readonly StackPanel popupListe = new StackPanel { Margin = new Thickness(0, 0, 4, 0) }, popupMehr = new StackPanel { Visibility = Visibility.Collapsed };
         readonly Grid menue = new Grid { Background = Brushes.Transparent, Visibility = Visibility.Collapsed };
-        TextBlock popupZahl, versionName, versionStand; ToggleButton popupKopf; Button popupAn, popupLeeren, version, navHier;
+        TextBlock popupZahl, versionName, versionStand; ToggleButton popupKopf; Button popupAn, popupLeeren, version, suchen, navHier; Path suchZeichen;
         readonly StackPanel fuss = new StackPanel(); // Version und Verweise, immer sichtbar unter dem Menü links
         internal Action<string> oeffne = Ausfuehrer.Oeffne; // In den Tests ausgetauscht, damit kein Browser aufgeht.
         IInputElement vorher; // Hatte den Fokus, bevor Menü oder Dialog aufging.
@@ -42,12 +42,16 @@ namespace WinUtilityTools
             popup = Schwebend(s, new Thickness(16, 12, 14, 12), "AkRand"); schwebe.Children.Add(Schatten()); schwebe.Children.Add(popup);
 
             versionStand = Text("", "Leise", false, "FsKlein");
-            var t = new StackPanel(); t.Children.Add(versionName = Text("", "Text", true)); t.Children.Add(versionStand);
+            var t = new StackPanel(); t.Children.Add(versionName = Text("", "Text", true)); t.Children.Add(versionStand); t.Margin = new Thickness(0, 0, 38, 0); // Platz für den Knopf zum Suchen
             var pfeil = Bild("M6 15 L12 9 L18 15", 12); Farbe(pfeil, Shape.StrokeProperty, "Leise"); DockPanel.SetDock(pfeil, Dock.Right);
             var d = new DockPanel(); d.Children.Add(pfeil); d.Children.Add(t);
             version = new Button { Content = d, Style = (Style)FindResource("Nav"), HorizontalContentAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(8, 0, 8, 0) };
             version.Click += (o, e) => MenueAuf();
-            fuss.Children.Add(version); fuss.Children.Add(Verweise());
+            // Der Knopf zum Suchen liegt neben dem Menüpfeil über der Version, nicht in ihr. So öffnet ein Klick darauf nicht das Menü.
+            suchen = new Button { Content = suchZeichen = Bild(Info["Programm-Updates"].Icon, 14), Style = (Style)FindResource("Rund"), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 40, 0) };
+            suchen.Click += (o, e) => { var x = SucheUpdate(true); };
+            var oben = new Grid(); oben.Children.Add(version); oben.Children.Add(suchen);
+            fuss.Children.Add(oben); fuss.Children.Add(Verweise());
             menue.MouseLeftButtonDown += (o, e) => MenueZu();
             KeyboardNavigation.SetTabNavigation(menue, KeyboardNavigationMode.Cycle); KeyboardNavigation.SetDirectionalNavigation(menue, KeyboardNavigationMode.Cycle);
         }
@@ -80,6 +84,10 @@ namespace WinUtilityTools
             versionName.Text = "WUT " + laufend; versionStand.Text = VersionStand; Farbe(versionStand, TextBlock.ForegroundProperty, neueVersion != null && !sucht ? "Ak" : "Leise");
             versionStand.FontWeight = neueVersion != null && !sucht ? FontWeights.SemiBold : FontWeights.Normal;
             version.ToolTip = updateStand == null ? null : updateStand(); version.IsEnabled = !beschaeftigt; AutomationProperties.SetName(version, "WUT " + laufend + ", " + VersionStand + Sprache.T(", open menu", ", Menü öffnen"));
+            var name = Sprache.T("Check for updates", "Nach Updates suchen"); suchen.ToolTip = name; AutomationProperties.SetName(suchen, name); suchen.IsEnabled = !beschaeftigt && !sucht;
+            // Während der Suche ist der Knopf gesperrt, das drehende Zeichen bleibt aber gut sichtbar.
+            if (sucht && !beschaeftigt) suchen.Opacity = 1; else suchen.ClearValue(OpacityProperty);
+            Farbe(suchZeichen, Shape.StrokeProperty, sucht ? "Ak" : "Text"); Drehe(suchZeichen, sucht);
 
             var nurWeg = auftrag.Count > 0 && auftrag.All(p => p.Weg); popupAn.Content = AnwendenText(auftrag); popupAn.Style = (Style)FindResource(nurWeg ? "HauptWeg" : "Haupt"); Farbe(popup, Border.BorderBrushProperty, nurWeg ? "RotRand" : "AkRand"); popupLeeren.Content = Sprache.T("Discard all", "Alle verwerfen");
             if (auftrag.Count == 0) popupKopf.IsChecked = false;
