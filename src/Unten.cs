@@ -23,6 +23,8 @@ namespace WindowsUtilityTools
         readonly StackPanel popupListe = new StackPanel { Margin = new Thickness(0, 0, 4, 0) }, popupMehr = new StackPanel { Visibility = Visibility.Collapsed };
         readonly Grid menue = new Grid { Background = Brushes.Transparent, Visibility = Visibility.Collapsed };
         TextBlock popupZahl, versionName, versionStand; ToggleButton popupKopf; Button popupAn, version, navHier;
+        readonly StackPanel fuss = new StackPanel(); // Version und Verweise, immer sichtbar unter dem Menü links
+        internal Action<string> oeffne = Ausfuehrer.Oeffne; // In den Tests ausgetauscht, damit kein Browser aufgeht.
         IInputElement vorher; // Hatte den Fokus, bevor Menü oder Dialog aufging.
 
         void BaueUnten()
@@ -45,10 +47,32 @@ namespace WindowsUtilityTools
             var t = new StackPanel(); t.Children.Add(versionName = Text("", "Text", true)); t.Children.Add(versionStand);
             var pfeil = Bild("M6 15 L12 9 L18 15", 12); Farbe(pfeil, Shape.StrokeProperty, "Leise"); DockPanel.SetDock(pfeil, Dock.Right);
             var d = new DockPanel(); d.Children.Add(pfeil); d.Children.Add(t);
-            version = new Button { Content = d, Style = (Style)FindResource("Nav"), HorizontalContentAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(8, 0, 8, 8) };
+            version = new Button { Content = d, Style = (Style)FindResource("Nav"), HorizontalContentAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(8, 0, 8, 0) };
             version.Click += (o, e) => MenueAuf();
+            fuss.Children.Add(version); fuss.Children.Add(Verweise());
             menue.MouseLeftButtonDown += (o, e) => MenueZu();
             KeyboardNavigation.SetTabNavigation(menue, KeyboardNavigationMode.Cycle); KeyboardNavigation.SetDirectionalNavigation(menue, KeyboardNavigationMode.Cycle);
+        }
+
+        // ---------- Verweise unter der Version ----------
+        // Das Zeichen von GitHub, unverändert aus github.com/primer/octicons (mark-github-24). Weltkugel und Tasse sind selbst gezeichnet.
+        const string GitHubZeichen = "F1 M10.226 17.284c-2.965-.36-5.054-2.493-5.054-5.256 0-1.123.404-2.336 1.078-3.144-.292-.741-.247-2.314.09-2.965.898-.112 2.111.36 2.83 1.01.853-.269 1.752-.404 2.853-.404 1.1 0 1.999.135 2.807.382.696-.629 1.932-1.1 2.83-.988.315.606.36 2.179.067 2.942.72.854 1.101 2 1.101 3.167 0 2.763-2.089 4.852-5.098 5.234.763.494 1.28 1.572 1.28 2.807v2.336c0 .674.561 1.056 1.235.786 4.066-1.55 7.255-5.615 7.255-10.646C23.5 6.188 18.334 1 11.978 1 5.62 1 .5 6.188.5 12.545c0 4.986 3.167 9.12 7.435 10.669.606.225 1.19-.18 1.19-.786V20.63a2.9 2.9 0 0 1-1.078.224c-1.483 0-2.359-.808-2.987-2.313-.247-.607-.517-.966-1.034-1.033-.27-.023-.359-.135-.359-.27 0-.27.45-.471.898-.471.652 0 1.213.404 1.797 1.235.45.651.921.943 1.483.943.561 0 .92-.202 1.437-.719.382-.381.674-.718.944-.943";
+        const string Weltkugel = "M12 3 A9 9 0 1 0 12 21 A9 9 0 1 0 12 3 M3 12 H21 M12 3 C7.5 7.5 7.5 16.5 12 21 C16.5 16.5 16.5 7.5 12 3";
+        const string TasseMitHerz = "M3 5 H17 V15 A4 4 0 0 1 13 19 H7 A4 4 0 0 1 3 15 Z M17 7.5 H18.5 A3 3 0 0 1 18.5 13.5 H17 M10 15 L6.9 11.7 A1.9 1.9 0 0 1 10 9.5 A1.9 1.9 0 0 1 13.1 11.7 Z";
+
+        UIElement Verweise()
+        {
+            var s = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(12, 2, 8, 8) };
+            Action<string, string, string, bool> dazu = (name, ziel, zeichen, gefuellt) =>
+            {
+                var i = Bild(zeichen, 18); if (gefuellt) i.StrokeThickness = 0; Farbe(i, gefuellt ? Shape.FillProperty : Shape.StrokeProperty, "Zeichen");
+                var b = new Button { Content = i, Style = (Style)FindResource("Nav"), Width = 34, Height = 30, Padding = new Thickness(0), Margin = new Thickness(0, 0, 6, 0), ToolTip = name };
+                AutomationProperties.SetName(b, name); b.Click += (o, e) => oeffne(ziel); s.Children.Add(b);
+            };
+            dazu("GitHub-Projekt öffnen", Aktualisierung.Seite, GitHubZeichen, true);
+            dazu("Webseite öffnen", "https://wut.nilszh.de", Weltkugel, false);
+            dazu("Auf Ko-Fi spenden", "https://ko-fi.com/nilszh", TasseMitHerz, false);
+            return s;
         }
 
         string VersionStand { get { return sucht ? "Wird gesucht …" : neueVersion != null ? "Update verfügbar" : geprueft ? "Aktuell" : "Nicht geprüft"; } }
@@ -98,7 +122,7 @@ namespace WindowsUtilityTools
             if (neueVersion != null) dazu("Update auf " + Aktualisierung.LiesVersion(neueVersion.tag_name) + " installieren", () => { var x = Wechsle(neueVersion); }, !sucht, true);
             dazu("Nach Updates suchen", () => { var x = SucheUpdate(true); }, !sucht, false);
             dazu("Ältere Version …", () => { var x = AeltereVersion(); }, true, false);
-            var r = new Border { Child = s, BorderThickness = new Thickness(1), Padding = new Thickness(4), MinWidth = Spalte - 16, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(8, 8, 8, version.ActualHeight + 12) };
+            var r = new Border { Child = s, BorderThickness = new Thickness(1), Padding = new Thickness(4), MinWidth = Spalte - 16, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(8, 8, 8, fuss.ActualHeight + 4) };
             Farbe(r, Border.BackgroundProperty, "Fl"); Farbe(r, Border.BorderBrushProperty, "Leise"); r.SetResourceReference(Border.CornerRadiusProperty, "R");
             r.MouseLeftButtonDown += (o, e) => e.Handled = true;
             menue.Children.Clear(); menue.Children.Add(r); menue.Visibility = Visibility.Visible;

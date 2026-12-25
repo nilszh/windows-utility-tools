@@ -241,7 +241,7 @@ namespace WindowsUtilityTools
         static void Bilder(string ordner, string stil)
         {
             Directory.CreateDirectory(ordner); new Application(); System.Threading.SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
-            var f = new Fenster { merkeGruppen = false, Left = -6000, Top = 0, WindowStartupLocation = WindowStartupLocation.Manual, ShowInTaskbar = false, ShowActivated = false }; f.machePunkt = n => { throw new InvalidOperationException("Tests legen keinen Punkt an."); }; f.Show();
+            var f = new Fenster { merkeGruppen = false, Left = -6000, Top = 0, WindowStartupLocation = WindowStartupLocation.Manual, ShowInTaskbar = false, ShowActivated = false }; f.machePunkt = n => { throw new InvalidOperationException("Tests legen keinen Punkt an."); }; f.oeffne = z => Ist(false, "Test wollte öffnen: " + z); f.Show();
             var ende = DateTime.Now.AddSeconds(90); do Pumpe(300); while (!f.Bereit && DateTime.Now < ende);
             Ist(f.Bereit, "Daten geladen"); Ist(f.Title == "WUT – Windows Utility Tools" && Steht(f, "WUT"), "Kürzel in Titel und Menü");
             foreach (var s in Fenster.Stile.Keys.Where(x => x == stil)) foreach (var h in s == "technik" ? new[] { "dark" } : new[] { "light", "dark" })
@@ -283,12 +283,30 @@ namespace WindowsUtilityTools
             var letzte = Alle<System.Windows.Controls.CheckBox>(seite).Where(x => x.IsVisible).Max(x => Ort(f, x).Bottom); Ist(letzte <= p.Top, "letzte Zeile frei: " + letzte + " über " + p.Top); seite.ScrollToVerticalOffset(stand); Pumpe(100);
         }
 
+        // Die drei Verweise unter der Version: Ziel, Name, Hinweis, Tastatur und Platz.
+        static void Verweise(Fenster f, string bild)
+        {
+            var namen = new[] { "GitHub-Projekt öffnen", "Webseite öffnen", "Auf Ko-Fi spenden" };
+            var l = Alle<System.Windows.Controls.Button>(f).Where(x => namen.Contains(System.Windows.Automation.AutomationProperties.GetName(x))).ToList();
+            Ist(l.Count == 3 && l.All(x => x.IsVisible && x.IsEnabled && x.ToolTip as string == System.Windows.Automation.AutomationProperties.GetName(x)), "drei Verweise mit Name und Hinweis"); if (l.Count != 3) return;
+            Ist(l.All(x => x.Focusable && x.IsTabStop && x.FocusVisualStyle != null), "Verweise mit Tab erreichbar, Fokus sichtbar");
+            var ziele = new List<string>(); var alt = f.oeffne; f.oeffne = ziele.Add; try { foreach (var n in namen) { Klick(f, n); Ist(Fokus(f) == n, "Fokus auf " + n); } } finally { f.oeffne = alt; }
+            Ist(string.Join("|", ziele) == "https://github.com/nilszh/windows-utility-tools|https://wut.nilszh.de|https://ko-fi.com/nilszh", "Adressen: " + string.Join("|", ziele));
+            var version = Alle<System.Windows.Controls.Button>(f).First(x => System.Windows.Automation.AutomationProperties.GetName(x).StartsWith("WUT ")); version.Focus(); var reihe = new List<string>();
+            foreach (var n in namen) { ((UIElement)System.Windows.Input.FocusManager.GetFocusedElement(f)).MoveFocus(new System.Windows.Input.TraversalRequest(System.Windows.Input.FocusNavigationDirection.Next)); reihe.Add(Fokus(f)); } Ist(reihe.SequenceEqual(namen), "Tab-Reihenfolge: " + string.Join("|", reihe));
+            var b = f.Width; var h = f.Height; f.Width = f.MinWidth; f.Height = f.MinHeight; Pumpe(200);
+            var c = (FrameworkElement)f.Content; var menue = Ort(f, Alle<System.Windows.Controls.ScrollViewer>(f).First(x => x.IsVisible && Ort(f, x).Left < 1)); var v = Ort(f, version);
+            Ist(menue.Bottom <= v.Top && l.All(x => { var o = Ort(f, x); return o.Top >= v.Bottom && o.Bottom <= c.ActualHeight && o.Left >= 0 && o.Right <= 232; }), "Verweise im kleinsten Fenster frei unter Menü und Version");
+            Knips(f, bild + "-klein-verweise.png"); f.Width = b; f.Height = h; Pumpe(200);
+        }
+
         // Popup, Versionsmenü, Bestätigung und ältere Versionen. Alles wird abgebrochen, Releases sind erfunden.
         static void UntenLinks(Fenster f, string bild)
         {
             var warte = DateTime.Now.AddSeconds(90); do Pumpe(300); while (!f.Bereit && DateTime.Now < warte);
             f.laufend = new Version(0, 11, 0); f.neueVersion = null; f.geprueft = false; f.holeReleases = Erfunden; f.Oeffne("Tweaks"); Pumpe(200); f.AllesAuf(); Pumpe(200);
             Ist(!Da(f, "Anwenden"), "ohne Auswahl kein Popup"); Func<double> hoehe = () => Alle<System.Windows.Controls.ScrollViewer>(f).Where(x => x.IsVisible).OrderByDescending(x => x.ActualWidth * x.ActualHeight).First().ExtentHeight; var vorher = hoehe(); Ist(Steht(f, "Nicht geprüft"), "Stand: nicht geprüft"); f.geprueft = true; f.ZeichneUnten(); Pumpe(50); Ist(Steht(f, "Aktuell"), "Stand: aktuell");
+            Verweise(f, bild);
             Klick(f, "WUT 0.11.0, Aktuell, Menü öffnen"); Ist(Da(f, "Nach Updates suchen") && Da(f, "Ältere Version …") && !Alle<System.Windows.Controls.Button>(f).Any(x => System.Windows.Automation.AutomationProperties.GetName(x).StartsWith("Update auf")), "Menü ohne Update"); Ist(Fokus(f) == "Nach Updates suchen", "Fokus im Menü: " + Fokus(f));
             Ist(f.Taste(System.Windows.Input.Key.Escape, false), "Esc im Menü"); Pumpe(100); Ist(!Da(f, "Ältere Version …") && Fokus(f).StartsWith("WUT 0.11.0"), "Esc schließt das Menü, Fokus zurück: " + Fokus(f));
 

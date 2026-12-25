@@ -79,7 +79,7 @@ namespace WindowsUtilityTools
 
             BaueUnten();
             var n = new DockPanel { Width = Spalte }; DockPanel.SetDock(n, Dock.Left);
-            DockPanel.SetDock(version, Dock.Bottom); n.Children.Add(version);
+            DockPanel.SetDock(fuss, Dock.Bottom); n.Children.Add(fuss);
             n.Children.Add(new ScrollViewer { Content = nav, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false });
             var rahmen = new Border { Padding = new Thickness(26, 18, 26, 36), Child = inhalt };
             rolle.Content = rahmen;
@@ -137,6 +137,8 @@ namespace WindowsUtilityTools
             var p = Paletten[stil + (Dunkel ? "-dark" : "-light")].Split(' ').Select(C).ToArray();
             for (int i = 0; i < Farben.Length; i++) f(Farben[i], p[i]);
             var ak = Kompakt ? p[4] : C(Akzente[akzent][Dunkel ? 0 : 1]);
+            // GitHub erlaubt sein Zeichen nur in reinem Schwarz oder Weiß, die beiden daneben passen sich an.
+            f("Zeichen", Dunkel ? Colors.White : Colors.Black);
             f("Ak", ak); f("AufAk", Dunkel ? C("#0a1214") : Colors.White); f("Zart", Misch(ak, p[1], Dunkel ? .16 : .11));
             var t = stil == "technik"; double r = t ? 2 : Kompakt ? 3 : 7;
             Resources["R"] = new CornerRadius(r);
