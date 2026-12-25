@@ -49,7 +49,7 @@ So hieß WUT bis Version 0.3.1. Diese Versionen finden 0.4.0 und neuer nicht sel
 
 ## Programme direkt vom Hersteller
 
-NVIDIA App, AMD Software und Roblox lädt WUT direkt bei NVIDIA, AMD und Roblox, weil WinGet sie nicht brauchbar anbietet. Eine Verbindung dorthin gibt es nur, wenn du eines dieser Programme installierst. Wie bei jedem Download sieht der Hersteller dabei deine IP-Adresse.
+NVIDIA App, AMD Software, Roblox und Overwolf lädt WUT direkt beim jeweiligen Hersteller, weil WinGet sie nicht brauchbar anbietet. Eine Verbindung dorthin gibt es nur, wenn du eines dieser Programme installierst. Wie bei jedem Download sieht der Hersteller dabei deine IP-Adresse.
 
 Bevor der Installer startet, prüft WUT, ob jede Adresse zum Hersteller gehört und ob die Datei eine gültige digitale Signatur dieser Firma hat. NVIDIA App und AMD Software müssen außerdem zu einer festen Prüfsumme passen. Stimmt etwas nicht, startet WUT nichts und löscht die Datei.
 

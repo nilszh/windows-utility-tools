@@ -49,7 +49,7 @@ That was WUT's name up to version 0.3.1. Those versions can't find 0.4.0 or late
 
 ## Programs directly from the manufacturer
 
-WUT downloads NVIDIA App, AMD Software, and Roblox directly from NVIDIA, AMD, and Roblox, because WinGet doesn't offer them in a usable form. It only connects to them when you install one of these programs. As with any download, the manufacturer sees your IP address.
+WUT downloads NVIDIA App, AMD Software, Roblox, and Overwolf directly from their manufacturers, because WinGet doesn't offer them in a usable form. It only connects to them when you install one of these programs. As with any download, the manufacturer sees your IP address.
 
 Before the installer starts, WUT checks that every address belongs to the manufacturer and that the file has a valid digital signature from that company. NVIDIA App and AMD Software also have to match a fixed checksum. If anything is wrong, WUT starts nothing and deletes the file.
 
