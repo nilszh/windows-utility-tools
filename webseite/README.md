@@ -12,8 +12,8 @@ In `impressum.html` und `datenschutz.html` alle `[PLATZHALTER: …]` ersetzen, d
 2. **Stack starten:** Das Netz `nginx-proxy-manager` muss schon existieren.
 
    ```sh
-   git clone https://github.com/nilszh/windows-utility-tools.git
-   cd windows-utility-tools/webseite
+   git clone https://github.com/nilszh/win-utility-tools.git
+   cd win-utility-tools/webseite
    docker compose up -d --build
    docker compose ps   # nach kurzer Zeit „healthy“
    ```
@@ -26,7 +26,7 @@ In `impressum.html` und `datenschutz.html` alle `[PLATZHALTER: …]` ersetzen, d
 ## Aktualisieren
 
 ```sh
-cd windows-utility-tools/webseite
+cd win-utility-tools/webseite
 git pull
 docker compose up -d --build
 ```

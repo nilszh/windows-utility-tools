@@ -10,7 +10,7 @@ using System.Text;
 using System.Web.Script.Serialization;
 using Microsoft.Win32;
 
-namespace WindowsUtilityTools
+namespace WinUtilityTools
 {
     public class Tweak
     {
@@ -81,10 +81,16 @@ namespace WindowsUtilityTools
         }
     }
 
+    public static class Projekt
+    {
+        public const string Name = "Win Utility Tools", FrueherName = "Windows Utility Tools"; // So hieß WUT vor 0.4.0.
+        public static bool Eigenes(string name) { return new[] { Name, FrueherName }.Any(n => name.StartsWith(n, StringComparison.OrdinalIgnoreCase)); }
+    }
+
     public static class Protokoll
     {
         static readonly object Sperre = new object();
-        public static readonly string Ordner = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Windows Utility Tools", "Protokolle");
+        public static readonly string Ordner = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Projekt.Name, "Protokolle");
         static readonly string Datei = Path.Combine(Ordner, DateTime.Now.ToString("dd-MM-yyyy_HH-mm-ss") + ".log");
         public static void Schreib(string text)
         {
@@ -303,7 +309,7 @@ namespace WindowsUtilityTools
     // Sicherungen und Verlauf liegen unter HKLM. Dort können nur Administratoren schreiben.
     public static class Speicher
     {
-        public static string Basis = @"HKLM\SOFTWARE\Windows Utility Tools";
+        public static string Basis = @"HKLM\SOFTWARE\" + Projekt.Name;
         static string Sid { get { return System.Security.Principal.WindowsIdentity.GetCurrent().User.Value; } }
         static string SicherungPfad { get { return Basis + @"\Sicherung\" + Sid; } }
 

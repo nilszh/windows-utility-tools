@@ -14,7 +14,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Microsoft.Win32;
 
-namespace WindowsUtilityTools
+namespace WinUtilityTools
 {
     public class ProgrammUpdate { public string Id, Name, Alt, Neu; }
 
@@ -165,7 +165,7 @@ namespace WindowsUtilityTools
         // Was sich entfernen lässt. Nur gleicher Name, gleiche Version und gleicher Hersteller gelten als ein Programm, das Paket vor seinen MSI-Teilen.
         public static List<Installiertes> Liste(IEnumerable<ArpEintrag> alle)
         {
-            return alle.Where(e => e.Name != "" && !e.Versteckt && !e.Name.StartsWith("Windows Utility Tools", StringComparison.OrdinalIgnoreCase))
+            return alle.Where(e => e.Name != "" && !e.Versteckt && !Projekt.Eigenes(e.Name))
                 .GroupBy(e => e.Name.ToUpperInvariant() + "\n" + e.Version + "\n" + e.Hersteller)
                 .Select(g => { var t = g.OrderBy(e => e.Msi).ToList(); return new Installiertes { Name = t[0].Name, Version = t[0].Version, Hersteller = t[0].Hersteller, Icon = t.Select(e => e.Icon).FirstOrDefault(x => x != null), Arp = t.Select(e => e.Arp).ToArray(), Fest = t.Any(e => e.Fest || !Winget.ArpGueltig(e.Arp)) }; })
                 .OrderBy(p => p.Name, AbisZ.Regel).ThenBy(p => p.Version, AbisZ.Regel).ToList();
@@ -190,7 +190,7 @@ namespace WindowsUtilityTools
         internal static Stream Hole(string url, int warten = 30000)
         {
             var a = (System.Net.HttpWebRequest)System.Net.WebRequest.Create(url);
-            a.UserAgent = "WindowsUtilityTools"; a.Timeout = warten; a.ReadWriteTimeout = warten * 2; a.ServicePoint.ConnectionLimit = 8;
+            a.UserAgent = "WinUtilityTools"; a.Timeout = warten; a.ReadWriteTimeout = warten * 2; a.ServicePoint.ConnectionLimit = 8;
             return a.GetResponse().GetResponseStream();
         }
 
@@ -637,7 +637,7 @@ namespace WindowsUtilityTools
             return null;
         }
 
-        public static readonly string Zwischenspeicher = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Windows Utility Tools", "Icons");
+        public static readonly string Zwischenspeicher = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Projekt.Name, "Icons");
 
         // Quelle ist eine Domain (Icon-Dienst von Google, ersatzweise DuckDuckGo) oder eine feste Adresse.
         public static string[] Adressen(string quelle)

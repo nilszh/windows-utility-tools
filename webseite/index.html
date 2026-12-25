@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>WUT – Windows Utility Tools</title>
+<title>WUT – Win Utility Tools</title>
 <meta name="description" content="Programme installieren, Windows 11 anpassen, aufräumen und Treiber finden. Alles in einem Fenster, auf Deutsch.">
 <meta name="theme-color" content="#0d0f12">
 <meta name="color-scheme" content="dark">
@@ -15,11 +15,11 @@
 <body>
 <a class="sprung" href="#inhalt">Zum Inhalt springen</a>
 <header class="kopf breite">
-  <a class="marke" href="/"><img src="wut-schriftzug.svg" alt="WUT – Windows Utility Tools, Startseite" width="174" height="56"></a>
+  <a class="marke" href="/"><img src="wut-schriftzug.svg" alt="WUT – Win Utility Tools, Startseite" width="174" height="56"></a>
   <nav aria-label="Hauptmenü">
     <a href="#funktionen">Funktionen</a>
     <a href="#hinweise">Hinweise</a>
-    <a href="https://github.com/nilszh/windows-utility-tools">GitHub</a>
+    <a href="https://github.com/nilszh/win-utility-tools">GitHub</a>
   </nav>
 </header>
 
@@ -30,13 +30,13 @@
     <div class="wege" id="download">
       <div>
         <h2>Herunterladen</h2>
-        <a class="knopf" href="https://github.com/nilszh/windows-utility-tools/releases/latest/download/WindowsUtilityTools.exe">WindowsUtilityTools.exe laden</a>
+        <a class="knopf" href="https://github.com/nilszh/win-utility-tools/releases/latest/download/WinUtilityTools.exe">WinUtilityTools.exe laden</a>
         <p>Die neueste Version von GitHub. Du musst nichts installieren.</p>
       </div>
       <div>
         <h2>Oder in PowerShell starten</h2>
         <div class="befehl">
-          <code id="befehl" tabindex="0">irm https://raw.githubusercontent.com/nilszh/windows-utility-tools/main/start.ps1 | iex</code>
+          <code id="befehl" tabindex="0">irm https://raw.githubusercontent.com/nilszh/win-utility-tools/main/start.ps1 | iex</code>
           <button type="button" id="kopieren" hidden>Kopieren</button>
         </div>
         <p id="meldung" role="status">Lädt die neueste Version, vergleicht die Prüfsumme und startet sie.</p>
@@ -98,15 +98,15 @@
     <ul class="hinweise">
       <li><strong>Administratorrechte sind nötig.</strong> Ohne sie kann das Programm Windows nicht ändern.</li>
       <li><strong>Die .exe ist nicht signiert.</strong> Windows SmartScreen kann deshalb beim ersten Start warnen.</li>
-      <li><strong>Du kannst die Datei prüfen.</strong> Die SHA256-Prüfsumme steht bei jedem <a href="https://github.com/nilszh/windows-utility-tools/releases/latest">Release auf GitHub</a>. Vergleiche sie mit <code>Get-FileHash .\WindowsUtilityTools.exe</code>.</li>
+      <li><strong>Du kannst die Datei prüfen.</strong> Die SHA256-Prüfsumme steht bei jedem <a href="https://github.com/nilszh/win-utility-tools/releases/latest">Release auf GitHub</a>. Vergleiche sie mit <code>Get-FileHash .\WinUtilityTools.exe</code>.</li>
       <li><strong>Das Programm geht ins Internet.</strong> Beim Start sucht es auf GitHub nach einer neuen Version, das lässt sich ausschalten. Icons lädt es beim ersten Start von Google, DuckDuckGo, GitHub oder Microsoft.</li>
-      <li><strong>Kostenlos, auf eigene Gefahr.</strong> Den Quellcode kannst du ansehen, alle Rechte sind vorbehalten. Details stehen in der <a href="https://github.com/nilszh/windows-utility-tools/blob/main/LICENSE">Lizenz</a>.</li>
+      <li><strong>Kostenlos, auf eigene Gefahr.</strong> Den Quellcode kannst du ansehen, alle Rechte sind vorbehalten. Details stehen in der <a href="https://github.com/nilszh/win-utility-tools/blob/main/LICENSE">Lizenz</a>.</li>
     </ul>
   </section>
 </main>
 
 <footer class="fuss breite">
-  <p>Windows ist eine Marke von Microsoft. WUT gehört nicht zu Microsoft.</p>
+  <p>WUT ist ein privates Projekt und gehört nicht zu Microsoft. Windows ist eine Marke von Microsoft.</p>
   <nav aria-label="Rechtliches"><a href="/impressum">Impressum</a> <a href="/datenschutz">Datenschutz</a></nav>
 </footer>
 </body>

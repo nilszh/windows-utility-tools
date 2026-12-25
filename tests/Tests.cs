@@ -10,7 +10,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Microsoft.Win32;
 
-namespace WindowsUtilityTools
+namespace WinUtilityTools
 {
     public static class Tests
     {
@@ -26,7 +26,7 @@ namespace WindowsUtilityTools
             if (a.Length > 1) { Bilder(a[0], a[1]); Console.WriteLine(a[1] + ": " + fehler + " fehlgeschlagen"); return fehler; }
             Speicher.Basis = B + @"\Speicher";
             Weg();
-            try { Listen(); Rueckgaengig(); Kleines(); Sortierung(); Deinstallieren(); Updates(); Versionen(); Ordner(); } finally { Weg(); }
+            try { Listen(); Rueckgaengig(); Kleines(); Umzug(); Sortierung(); Deinstallieren(); Updates(); Versionen(); Ordner(); } finally { Weg(); }
             Console.WriteLine(gut + " bestanden, " + fehler + " fehlgeschlagen");
             return fehler == 0 ? 0 : 1;
         }
@@ -114,6 +114,69 @@ namespace WindowsUtilityTools
             var s = Ausfuehrer.PowerShell("Write-Output 'äöü→'", null); Ist(s.Trim() == "äöü→", "Umlaute aus PowerShell: " + s);
         }
 
+        [System.Runtime.InteropServices.DllImport("advapi32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+        static extern int RegSetValueExW(Microsoft.Win32.SafeHandles.SafeRegistryHandle k, string name, int frei, int art, byte[] daten, int laenge);
+        [System.Runtime.InteropServices.DllImport("advapi32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+        static extern int RegQueryValueExW(Microsoft.Win32.SafeHandles.SafeRegistryHandle k, string name, IntPtr frei, out int art, byte[] daten, ref int laenge);
+        // Alles unter einem Probe-Schlüssel: Unterschlüssel, Namen, Typnummern und rohe Bytes.
+        static string Inhalt(string pfad)
+        {
+            string rest; using (var w = Registrierung.Wurzel(pfad, out rest)) using (var k = w.OpenSubKey(rest)) return k == null ? null : Inhalt(k, "");
+        }
+        static string Inhalt(RegistryKey k, string wo)
+        {
+            var z = "[" + wo + "]\n";
+            foreach (var n in k.GetValueNames().OrderBy(x => x, StringComparer.Ordinal)) { int art, l = 70000; var d = new byte[l]; Ist(RegQueryValueExW(k.Handle, n, IntPtr.Zero, out art, d, ref l) == 0, "Wert lesbar " + n); z += n + "|" + art + "|" + Convert.ToBase64String(d, 0, l) + "\n"; }
+            foreach (var n in k.GetSubKeyNames().OrderBy(x => x, StringComparer.Ordinal)) using (var u = k.OpenSubKey(n)) z += Inhalt(u, wo + "\\" + n);
+            return z;
+        }
+
+        // Umzug vom früheren Namen. Nur in Probe-Schlüsseln, die echten Orte kommen hier nicht vor.
+        static void Umzug()
+        {
+            const string alt = B + @"\Umzug\Alt", neu = B + @"\Umzug\Neu", halb = neu + Uebernahme.Halb;
+            Ist(Uebernahme.Ort(neu, alt) == neu && !Registrierung.Gibt(neu) && !Registrierung.Gibt(halb), "nichts Altes: nichts angelegt");
+
+            Registrierung.Schreib(alt, "Stil", "kompakt", RegistryValueKind.String); Registrierung.Schreib(alt, "", "Standardwert", RegistryValueKind.String); Registrierung.Schreib(alt, "Leer", "", RegistryValueKind.String);
+            Registrierung.Schreib(alt + @"\Sicherung\S-1-5-21-1", "tweak", "{\"Zeit\":\"ä→\"}", RegistryValueKind.String); Registrierung.Schreib(alt + @"\Sicherung\S-1-5-21-2", "Lang", new string('x', 30000), RegistryValueKind.String);
+            Registrierung.Schreib(alt + @"\Arten", "DWord", -1, RegistryValueKind.DWord); Registrierung.Schreib(alt + @"\Arten", "QWord", -5L, RegistryValueKind.QWord); Registrierung.Schreib(alt + @"\Arten", "Binary", new byte[] { 0, 255 }, RegistryValueKind.Binary);
+            Registrierung.Schreib(alt + @"\Arten", "Multi", new[] { "a", "b" }, RegistryValueKind.MultiString); Registrierung.Schreib(alt + @"\Arten", "Expand", "%TEMP%\\x", RegistryValueKind.ExpandString); Registrierung.Schreib(alt + @"\Arten", "None", new byte[] { 1, 2 }, RegistryValueKind.None);
+            using (var k = Registry.CurrentUser.OpenSubKey(alt.Substring(5) + @"\Arten", true)) Ist(RegSetValueExW(k.Handle, "BigEndian", 0, 5, new byte[] { 0, 0, 0, 7 }, 4) == 0 && RegSetValueExW(k.Handle, "OhneEnde", 0, 1, new byte[] { 65, 0 }, 2) == 0, "seltene Werte angelegt");
+            using (Registry.CurrentUser.CreateSubKey(alt.Substring(5) + @"\Leerer")) { }
+            var soll = Inhalt(alt); Ist(soll.Contains("BigEndian|5|") && soll.Contains(@"[\Leerer]"), "Probe vollständig");
+
+            // Abgebrochen: Es liegt nur ein halber Zwischenschlüssel da, mit einem Rest, der nicht mitkommen darf.
+            Registrierung.Schreib(halb, "Stil", "halb", RegistryValueKind.String); Registrierung.Schreib(halb + @"\Rest", "x", 1, RegistryValueKind.DWord); Ist(!Registrierung.Gibt(neu), "halbe Daten gelten nicht als übernommen");
+            Ist(Uebernahme.Ort(neu, alt) == neu && Inhalt(neu) == soll, "nach Abbruch vollständig übernommen, alle Typen gleich"); Ist(!Registrierung.Gibt(halb), "Zwischenschlüssel weg"); Ist(Inhalt(alt) == soll, "alter Schlüssel unverändert");
+
+            // Der neue Ort zählt ab jetzt allein.
+            Registrierung.Schreib(neu, "Stil", "win", RegistryValueKind.String); Registrierung.LoescheWert(neu, "Leer"); Registrierung.Schreib(alt, "Stil", "technik", RegistryValueKind.String); var stand = Inhalt(neu);
+            Ist(Uebernahme.Ort(neu, alt) == neu && Inhalt(neu) == stand && !Registrierung.Gibt(halb), "neuere Daten nicht überschrieben");
+            Uebernahme.Kopiere(alt, halb); bool nein = false; try { Uebernahme.Benenne(halb, neu); } catch (System.ComponentModel.Win32Exception) { nein = true; } Ist(nein && Inhalt(neu) == stand, "Umbenennen ersetzt keinen vorhandenen Schlüssel");
+            const string einzeln = B + @"\Umzug\Einzeln"; Registrierung.Schreib(einzeln, "x", 1, RegistryValueKind.DWord); stand = Inhalt(einzeln); Ist(Uebernahme.Ort(einzeln, B + @"\Umzug\Fehlt") == einzeln && Inhalt(einzeln) == stand, "nur Neues vorhanden: bleibt");
+
+            // Scheitern: Der Zwischenname ist zu lang für die Registry. Dann gilt der alte Ort, bis es klappt.
+            var lang = B + @"\Umzug\" + new string('n', 253); soll = Inhalt(alt); Ist(Uebernahme.Ort(lang, alt) == alt && !Registrierung.Gibt(lang) && Inhalt(alt) == soll, "gescheitert: weiter mit dem alten Ort");
+
+            // Sicherung aus der alten Version: Rückgängig holt nach dem Umzug den ursprünglichen Wert.
+            var basis = Speicher.Basis; var t = new Tweak { id = "umzug", name = "Umzug", reg = new[] { B + @"\Umzug\Ziel|Zahl|1|0" } }; Registrierung.Schreib(B + @"\Umzug\Ziel", "Zahl", 7, RegistryValueKind.DWord);
+            try { Speicher.Basis = B + @"\Umzug\AltBasis"; TweakKern.Einschalten(t); Speicher.Vermerke("Umzug", "Probe", "t:umzug"); Speicher.Basis = Uebernahme.Ort(B + @"\Umzug\NeuBasis", Speicher.Basis); Ist(Speicher.Basis.EndsWith("NeuBasis") && Speicher.Verlauf().Count == 1, "Verlauf übernommen"); TweakKern.Ausschalten(t); Ist((int)Registrierung.Lies(B + @"\Umzug\Ziel", "Zahl") == 7, "Rückgängig nach dem Umzug"); }
+            finally { Speicher.Basis = basis; }
+
+            Ist(Projekt.Eigenes("Win Utility Tools") && Projekt.Eigenes("windows utility tools 0.3.1") && !Projekt.Eigenes("Windows Terminal"), "eigenes Programm unter beiden Namen");
+            foreach (var p in new[] { "\"programm\":\"Windows Utility Tools\",", "\"programm\":\"Win Utility Tools\",", "" }) Ist(Fenster.LiesAuswahl("{" + p + "\"version\":1,\"auswahl\":[\"t:a\",\"p:b\"]}").SequenceEqual(new[] { "t:a", "p:b" }), "Auswahldatei gelesen: " + p);
+            nein = false; try { Fenster.LiesAuswahl("{\"programm\":\"Win Utility Tools\"}"); } catch (InvalidDataException) { nein = true; } Ist(nein, "Datei ohne Auswahl abgelehnt");
+
+            // Die Namen hier sind erfunden, damit eine laufende echte Version nicht gestört wird.
+            Ist(Sperre.Namen.SequenceEqual(new[] { @"Local\WindowsUtilityTools", @"Local\WinUtilityTools" }), "Sperre hält beide Namen");
+            var g = Guid.NewGuid().ToString("N"); var namen = new[] { @"Local\WUT-Test-alt-" + g, @"Local\WUT-Test-neu-" + g }; bool frei;
+            using (new System.Threading.Mutex(true, namen[0], out frei)) Ist(Sperre.Nimm(namen, 0) == null, "alte Version läuft: neue startet nicht");
+            using (new System.Threading.Mutex(true, namen[1], out frei)) Ist(Sperre.Nimm(namen, 0) == null, "neue Version läuft: zweite startet nicht");
+            using (var a = Sperre.Nimm(namen, 0)) { Ist(a != null, "nach dem Beenden wieder frei"); using (new System.Threading.Mutex(true, namen[0], out frei)) Ist(!frei, "alte Version sieht die laufende neue"); }
+            var bereit = new System.Threading.ManualResetEvent(false); var faden = new System.Threading.Thread(() => { var x = Sperre.Nimm(namen, 0); bereit.Set(); System.Threading.Thread.Sleep(400); GC.KeepAlive(x); }); faden.Start(); bereit.WaitOne();
+            using (var a = Sperre.Nimm(namen, 5000)) Ist(a != null, "nach einem Update wird auf das Ende der alten gewartet"); faden.Join();
+        }
+
         static void Sortierung()
         {
             Func<string, string> s = x => string.Join("|", x.Split('|').OrderBy(y => y, AbisZ.Regel));
@@ -144,10 +207,10 @@ namespace WindowsUtilityTools
 
             // Liest Einträge aus dem Testzweig, nicht aus den echten Uninstall-Schlüsseln.
             Action<string, string, object> setz = (k, n, w) => Registrierung.Schreib(B + @"\Arp\" + k, n, w, w is int ? RegistryValueKind.DWord : RegistryValueKind.String);
-            foreach (var k in new[] { "a", "b", "c", "d", "e", "f", "g", "h", "i" }) { setz(k, "DisplayName", "Probe " + k); setz(k, "UninstallString", "x.exe"); }
+            foreach (var k in new[] { "a", "b", "c", "d", "e", "f", "g", "h", "i", "j" }) { setz(k, "DisplayName", "Probe " + k); setz(k, "UninstallString", "x.exe"); }
             setz("a", "DisplayIcon", "\"C:\\P\\a.exe\",0"); setz("a", "DisplayVersion", "1.0"); setz("b", "SystemComponent", 1); setz("c", "ParentKeyName", "a"); setz("d", "DisplayName", " ");
-            setz("e", "DisplayName", "Doppelt"); setz("e", "WindowsInstaller", 1); setz("f", "DisplayName", "DOPPELT"); setz("g", "DisplayName", "Windows Utility Tools"); setz("h", "NoRemove", 1); setz("i", "UninstallString", "");
-            var l = new List<ArpEintrag>(); foreach (var k in "abcdefghi") using (var u = Registry.CurrentUser.OpenSubKey(@"Software\WUT-Test\Arp\" + k)) l.Add(Installierte.Lies(u, @"ARP\User\X64\" + k));
+            setz("e", "DisplayName", "Doppelt"); setz("e", "WindowsInstaller", 1); setz("f", "DisplayName", "DOPPELT"); setz("g", "DisplayName", "Win Utility Tools"); setz("j", "DisplayName", "Windows Utility Tools 0.3.1"); setz("h", "NoRemove", 1); setz("i", "UninstallString", "");
+            var l = new List<ArpEintrag>(); foreach (var k in "abcdefghij") using (var u = Registry.CurrentUser.OpenSubKey(@"Software\WUT-Test\Arp\" + k)) l.Add(Installierte.Lies(u, @"ARP\User\X64\" + k));
             var r = Installierte.Liste(l); Ist(string.Join("|", r.Select(p => p.Name)) == "DOPPELT|Probe a|Probe h|Probe i", "Auswahl der Einträge: " + string.Join("|", r.Select(p => p.Name)));
             Ist(string.Join("|", r[0].Arp) == @"ARP\User\X64\f|ARP\User\X64\e" && !r[0].Fest, "doppelte zusammengefasst, Paket zuerst"); Ist(r[1].Version == "1.0" && r[1].Icon == @"C:\P\a.exe" && !r[1].Fest, "Version und Icon"); Ist(r[2].Fest && r[3].Fest, "nicht entfernbare erkannt");
             // Zwei Programme mit gleichem Namen: jedes wird nur über seinen eigenen Schlüssel angesprochen, nie über eine Paket-Kennung.
@@ -194,23 +257,23 @@ namespace WindowsUtilityTools
             using (var beide = new System.Threading.Barrier(3)) Ist(suche(new[] { hub, tail, side }, id => { if (!beide.SignalAndWait(4000)) throw new TimeoutException(); return rel(id, "v1.0"); }) == "" && offen.Count == 0, "gleichzeitig gefragt");
         }
 
-        static GitHub.Release Rel(string tag, string datum = "2026-12-24T12:00:00Z", string digest = null, string datei = "WindowsUtilityTools.exe", bool entwurf = false, bool vorab = false)
+        static GitHub.Release Rel(string tag, string datum = "2026-12-24T12:00:00Z", string digest = null, string datei = "WinUtilityTools.exe", bool entwurf = false, bool vorab = false)
         {
-            return new GitHub.Release { tag_name = tag, published_at = datum, draft = entwurf, prerelease = vorab, body = "Beispieltext " + tag, assets = new[] { new GitHub.Datei { name = "SHA256.txt" }, new GitHub.Datei { name = datei, browser_download_url = "https://github.com/nilszh/windows-utility-tools/releases/download/" + tag + "/" + datei, digest = digest ?? "sha256:" + new string('a', 64) } } };
+            return new GitHub.Release { tag_name = tag, published_at = datum, draft = entwurf, prerelease = vorab, body = "Beispieltext " + tag, assets = new[] { new GitHub.Datei { name = "SHA256.txt" }, new GitHub.Datei { name = datei, browser_download_url = "https://github.com/nilszh/win-utility-tools/releases/download/" + tag + "/" + datei, digest = digest ?? "sha256:" + new string('a', 64) } } };
         }
         // Erfundene Releases, ungeordnet und mit allem, was nicht angeboten werden darf.
         static List<GitHub.Release> Erfunden()
         {
-            return new List<GitHub.Release> { Rel("v0.3.0"), Rel("v0.10.0"), Rel("v0.9.0", digest: ""), Rel("v0.8.0", entwurf: true), Rel("v0.7.0", vorab: true), Rel("v0.6.0", datei: "Anderes.exe"), Rel("v0.5.0-beta"), new GitHub.Release { tag_name = "v0.4.5" },
-                Rel("v0.4.0", "2026-12-23T12:00:00Z"), Rel("v0.2.0"), Rel("v0.1.0"), Rel("v0.11.0"), Rel("v0.12.0") };
+            return new List<GitHub.Release> { Rel("v0.3.0", datei: "WindowsUtilityTools.exe"), Rel("v0.10.0"), Rel("v0.9.0", digest: ""), Rel("v0.8.0", entwurf: true), Rel("v0.7.0", vorab: true), Rel("v0.6.0", datei: "Anderes.exe"), Rel("v0.5.0-beta"), new GitHub.Release { tag_name = "v0.4.5" },
+                Rel("v0.4.0", "2026-12-23T12:00:00Z"), Rel("v0.4.1", datei: "WindowsUtilityTools.exe"), Rel("v0.2.0"), Rel("v0.1.0", datei: "WindowsUtilityTools.exe"), Rel("v0.11.0"), Rel("v0.12.0") };
         }
         static void Versionen()
         {
             var l = Aktualisierung.Aeltere(Erfunden(), new Version(0, 11, 0)); var s = string.Join("|", l.Select(r => r.tag_name));
-            Ist(s == "v0.10.0|v0.4.0|v0.3.0|v0.2.0", "ältere Versionen gefiltert und sortiert: " + s);
-            Ist(Aktualisierung.Aeltere(Erfunden(), new Version(0, 2, 0)).Count == 0, "nichts Älteres als die erste mit Selbst-Update");
+            Ist(s == "v0.10.0|v0.4.0", "ältere Versionen gefiltert und sortiert: " + s);
+            Ist(Aktualisierung.Aeltere(Erfunden(), new Version(0, 4, 0)).Count == 0, "nichts Älteres als die erste unter dem neuen Namen"); Ist(Aktualisierung.GibtFruehere(Erfunden()) && !Aktualisierung.GibtFruehere(new[] { Rel("v0.4.0"), Rel("neu"), Rel("v0.3.0", entwurf: true) }), "Versionen unter dem alten Namen erkannt");
             Ist(Aktualisierung.Datum(l[1]) == "23-12-2026" && Aktualisierung.Datum(new GitHub.Release()) == "", "Datum der Version");
-            var fremd = Rel("v0.3.0"); fremd.assets[1].browser_download_url = "https://github.com/fremd/x/WindowsUtilityTools.exe"; Ist(Aktualisierung.Aeltere(new[] { fremd }, new Version(1, 0, 0)).Count == 0, "Download aus fremdem Projekt verworfen");
+            var fremd = Rel("v0.5.0"); fremd.assets[1].browser_download_url = "https://github.com/fremd/x/WinUtilityTools.exe"; Ist(Aktualisierung.Aeltere(new[] { fremd }, new Version(1, 0, 0)).Count == 0, "Download aus fremdem Projekt verworfen");
             var j = Json.Lies<List<GitHub.Release>>("[{\"tag_name\":\"v0.3.0\",\"draft\":false,\"prerelease\":true,\"published_at\":\"2026-12-24T12:00:00Z\",\"id\":5,\"assets\":[{\"name\":\"a\",\"size\":1}]}]");
             Ist(j.Count == 1 && j[0].prerelease && !j[0].draft && Aktualisierung.Datum(j[0]) == "24-12-2026", "Antwort von GitHub gelesen");
         }
@@ -226,7 +289,8 @@ namespace WindowsUtilityTools
                 Ist(Ausfuehrer.Starte(Ausfuehrer.System32("cmd.exe"), "/c mklink /J \"" + o + "\\link\" \"" + ziel + "\"", null).Code == 0, "Verknüpfung angelegt");
                 Directory.SetCreationTime(o + @"\alt", frueher); var bis = DateTime.Now.AddDays(-1);
                 Ist(Aufraeumen.Gehe(o, "*", bis, false) == 5, "Messen"); Aufraeumen.Gehe(o, "*", bis, true);
-                var exe = o + @"\p.exe"; File.WriteAllText(exe, "alt"); File.WriteAllText(exe + ".neu", "neu");
+                var exe = o + @"\WindowsUtilityTools (1) – Kopie & ä.exe"; // beim Nutzer darf die Datei beliebig heißen
+                File.WriteAllText(exe, "alt"); File.WriteAllText(exe + ".neu", "neu");
                 var summe = "sha256:" + BitConverter.ToString(System.Security.Cryptography.SHA256.Create().ComputeHash(System.Text.Encoding.UTF8.GetBytes("neu"))).Replace("-", "").ToLowerInvariant();
                 bool falsch = false; try { GitHub.Pruefe(new GitHub.Datei { digest = "sha256:" + new string('0', 64) }, exe + ".neu", FileShare.Read).Dispose(); } catch (InvalidOperationException) { falsch = true; } Ist(falsch, "falsche Prüfsumme abgelehnt");
                 using (GitHub.Pruefe(new GitHub.Datei { digest = summe }, exe + ".neu", FileShare.Read | FileShare.Delete)) { bool zu = false; try { File.WriteAllText(exe + ".neu", "böse"); } catch (IOException) { zu = true; } Ist(zu, "geprüfte Datei gesperrt"); Aktualisierung.Tausche(exe, exe + ".neu"); }
@@ -240,19 +304,24 @@ namespace WindowsUtilityTools
         // Zeichnet das Fenster unsichtbar in PNG-Dateien. Liest dabei echte Daten, ändert nichts.
         static void Bilder(string ordner, string stil)
         {
-            Directory.CreateDirectory(ordner); new Application(); System.Threading.SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+            Directory.CreateDirectory(ordner); new Application();
+            // Das Fenster liest hier aus leeren Probe-Schlüsseln, nie aus den echten. Beim Öffnen darf keine Übernahme laufen.
+            var echte = new[] { Fenster.Einstellungen, Speicher.Basis, Fenster.Einstellungen + Uebernahme.Halb, Speicher.Basis + Uebernahme.Halb }; var vorher = echte.Select(Registrierung.Gibt).ToList();
+            Fenster.Einstellungen = B + @"\Fenster\Einstellungen"; Speicher.Basis = B + @"\Fenster\Speicher"; System.Threading.SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
             var f = new Fenster { merkeGruppen = false, Left = -6000, Top = 0, WindowStartupLocation = WindowStartupLocation.Manual, ShowInTaskbar = false, ShowActivated = false }; f.machePunkt = n => { throw new InvalidOperationException("Tests legen keinen Punkt an."); }; f.oeffne = z => Ist(false, "Test wollte öffnen: " + z); f.Show();
             var ende = DateTime.Now.AddSeconds(90); do Pumpe(300); while (!f.Bereit && DateTime.Now < ende);
-            Ist(f.Bereit, "Daten geladen"); Ist(f.Title == "WUT – Windows Utility Tools" && Steht(f, "WUT"), "Kürzel in Titel und Menü");
+            Ist(f.Bereit, "Daten geladen"); Ist(f.Title == "WUT – Win Utility Tools" && Steht(f, "WUT"), "Kürzel in Titel und Menü");
             foreach (var s in Fenster.Stile.Keys.Where(x => x == stil)) foreach (var h in s == "technik" ? new[] { "dark" } : new[] { "light", "dark" })
             {
                 f.Stelle(s, "Türkis", h, false);
                 foreach (var n in f.SeitenNamen) { if (h == "dark" && s != "technik" && !new[] { "Tweaks", "Programme", "Deinstallieren" }.Contains(n)) continue; f.Oeffne(n); Pumpe(120); Knips(f, System.IO.Path.Combine(ordner, s + "-" + h + "-" + n + ".png")); }
             }
+            f.Oeffne("Einstellungen"); Pumpe(100); Ist(Steht(f, "gehört nicht zu Microsoft"), "Hinweis zu Microsoft"); f.Height = 1300; Pumpe(200); Knips(f, System.IO.Path.Combine(ordner, "einstellungen-" + stil + ".png")); f.Height = 800; Pumpe(100);
             if (stil == "technik") Ablauf(f, ordner);
             Reihenfolge(f, System.IO.Path.Combine(ordner, "reihenfolge-" + stil));
             foreach (var h in stil == "technik" ? new[] { "dark" } : new[] { "light", "dark" }) { f.Stelle(stil, "Türkis", h, false); UntenLinks(f, System.IO.Path.Combine(ordner, "unten-" + stil + "-" + h)); }
             f.Close();
+            Ist(echte.Select(Registrierung.Gibt).SequenceEqual(vorher), "Fenster hat an den echten Schlüsseln nichts angelegt");
         }
 
         static IEnumerable<T> Alle<T>(DependencyObject o) where T : DependencyObject
@@ -291,7 +360,7 @@ namespace WindowsUtilityTools
             Ist(l.Count == 3 && l.All(x => x.IsVisible && x.IsEnabled && x.ToolTip as string == System.Windows.Automation.AutomationProperties.GetName(x)), "drei Verweise mit Name und Hinweis"); if (l.Count != 3) return;
             Ist(l.All(x => x.Focusable && x.IsTabStop && x.FocusVisualStyle != null), "Verweise mit Tab erreichbar, Fokus sichtbar");
             var ziele = new List<string>(); var alt = f.oeffne; f.oeffne = ziele.Add; try { foreach (var n in namen) { Klick(f, n); Ist(Fokus(f) == n, "Fokus auf " + n); } } finally { f.oeffne = alt; }
-            Ist(string.Join("|", ziele) == "https://github.com/nilszh/windows-utility-tools|https://wut.nilszh.de|https://ko-fi.com/nilszh", "Adressen: " + string.Join("|", ziele));
+            Ist(string.Join("|", ziele) == "https://github.com/nilszh/win-utility-tools|https://wut.nilszh.de|https://ko-fi.com/nilszh", "Adressen: " + string.Join("|", ziele));
             var version = Alle<System.Windows.Controls.Button>(f).First(x => System.Windows.Automation.AutomationProperties.GetName(x).StartsWith("WUT ")); version.Focus(); var reihe = new List<string>();
             foreach (var n in namen) { ((UIElement)System.Windows.Input.FocusManager.GetFocusedElement(f)).MoveFocus(new System.Windows.Input.TraversalRequest(System.Windows.Input.FocusNavigationDirection.Next)); reihe.Add(Fokus(f)); } Ist(reihe.SequenceEqual(namen), "Tab-Reihenfolge: " + string.Join("|", reihe));
             var b = f.Width; var h = f.Height; f.Width = f.MinWidth; f.Height = f.MinHeight; Pumpe(200);
@@ -326,9 +395,10 @@ namespace WindowsUtilityTools
             Klick(f, "Anwenden"); Knips(f, bild + "-klein-bestaetigung.png"); Ist(Haken(f, Punkthaken) != null && Da(f, "Jetzt anwenden"), "Haken und Knöpfe bleiben sichtbar"); Klick(f, "Abbrechen");
             Ist(Steht(f, "Update verfügbar"), "Stand: Update verfügbar"); Klick(f, "WUT 0.11.0, Update verfügbar, Menü öffnen"); Ist(Da(f, "Update auf 0.12.0 installieren"), "Menü mit Update"); Knips(f, bild + "-klein-menue.png");
             Klick(f, "Ältere Version …"); Pumpe(400); var v = string.Join("|", Alle<System.Windows.Controls.Button>(f).Where(x => x.IsVisible).Select(x => System.Windows.Automation.AutomationProperties.GetName(x)).Where(x => x.StartsWith("Version ")));
-            Ist(v == "Version 0.10.0 vom 24-12-2026|Version 0.4.0 vom 23-12-2026|Version 0.3.0 vom 24-12-2026|Version 0.2.0 vom 24-12-2026", "Auswahl älterer Versionen: " + v); Ist(Steht(f, "kennen neuere Funktionen nicht"), "Hinweis zu älteren Versionen"); Ist(Fokus(f).StartsWith("Version 0.10.0"), "Fokus auf der neuesten: " + Fokus(f)); Knips(f, bild + "-klein-aeltere.png");
+            Ist(v == "Version 0.10.0 vom 24-12-2026|Version 0.4.0 vom 23-12-2026", "Auswahl älterer Versionen: " + v); Ist(Steht(f, "kennen neuere Funktionen nicht") && Steht(f, "Versionen vor 0.4.0 sind noch unter dem alten Namen"), "Hinweise zu älteren Versionen"); Ist(Fokus(f).StartsWith("Version 0.10.0"), "Fokus auf der neuesten: " + Fokus(f)); Knips(f, bild + "-klein-aeltere.png");
             Klick(f, "Version 0.4.0 vom 23-12-2026"); Ist(Steht(f, "Zu Version 0.4.0 wechseln?") && Steht(f, "nicht von selbst installiert") && Steht(f, "12 Änderungen vorgemerkt"), "Bestätigung vor dem Wechsel"); Knips(f, bild + "-klein-wechsel.png"); Klick(f, "Abbrechen");
             f.Width = b; f.Height = g; Pumpe(200); Klick(f, "WUT 0.11.0, Update verfügbar, Menü öffnen"); Knips(f, bild + "-menue.png"); Klick(f, "Update auf 0.12.0 installieren"); Ist(Steht(f, "Auf Version 0.12.0 aktualisieren?"), "Update aus dem Menü"); Klick(f, "Abbrechen");
+            f.laufend = new Version(0, 4, 0); f.ZeichneUnten(); Klick(f, "WUT 0.4.0, Update verfügbar, Menü öffnen"); Klick(f, "Ältere Version …"); Pumpe(400); Ist(Steht(f, "Es gibt keine ältere Version") && Steht(f, "nur von Hand über GitHub"), "0.4.0: Hinweis auf den alten Namen"); Knips(f, bild + "-aeltere-040.png"); Klick(f, "Schließen"); f.laufend = new Version(0, 11, 0); f.ZeichneUnten();
             f.holeReleases = () => { throw new InvalidOperationException("GitHub ist nicht erreichbar: Probe"); }; Klick(f, "WUT 0.11.0, Update verfügbar, Menü öffnen"); Klick(f, "Ältere Version …"); Pumpe(400); Ist(Steht(f, "Das hat nicht geklappt") && Steht(f, "nicht erreichbar"), "Fehler bei GitHub gemeldet"); Klick(f, "Schließen");
             Klick(f, "Alle verwerfen"); Ist(!Da(f, "Anwenden"), "am Ende nichts vorgemerkt");
         }
@@ -359,12 +429,12 @@ namespace WindowsUtilityTools
             f.machePunkt = n => { throw new InvalidOperationException("Absichtlich kein Punkt."); };
             var a3 = probe(); Pumpe(250); Klick(f, "Jetzt anwenden"); Pumpe(400); Ist(Steht(f, "Absichtlich kein Punkt.") && !lief, "ohne Punkt wird nichts geändert"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-keinpunkt.png")); Klick(f, "Abbrechen"); Pumpe(300); Ist(!lief && a3.IsCompleted, "Abbrechen nach gescheitertem Punkt ändert nichts");
             var a4 = probe(); Pumpe(250); Klick(f, "Jetzt anwenden"); Pumpe(400); Klick(f, "Trotzdem fortfahren"); Pumpe(600); Ist(lief, "nur mit Zustimmung geht es ohne Punkt weiter"); Klick(f, "Schließen");
-            lief = false; f.machePunkt = n => { if (!lief) punkt = n; }; var a5 = probe(); Pumpe(250); Klick(f, "Jetzt anwenden"); Pumpe(600); Ist(lief && punkt == "Windows Utility Tools: vor Probe", "Punkt kommt vor der Änderung"); Klick(f, "Schließen");
+            lief = false; f.machePunkt = n => { if (!lief) punkt = n; }; var a5 = probe(); Pumpe(250); Klick(f, "Jetzt anwenden"); Pumpe(600); Ist(lief && punkt == "Win Utility Tools: vor Probe", "Punkt kommt vor der Änderung"); Klick(f, "Schließen");
             Klick(f, Alle<System.Windows.Controls.Primitives.ToggleButton>(f).Select(x => System.Windows.Automation.AutomationProperties.GetName(x)).First(x => x.EndsWith(" vorgemerkt"))); Klick(f, "Alle verwerfen"); Ist(!Da(f, "Anwenden"), "Profil verworfen");
             var ende = DateTime.Now.AddSeconds(60); do Pumpe(300); while (!f.Bereit && DateTime.Now < ende);
-            f.punkte = new List<Punkt> { new Punkt { Nummer = 2, Name = "Windows Utility Tools: vor 3 Änderungen", Zeitpunkt = new DateTime(2026, 12, 25, 1, 2, 3) }, new Punkt { Nummer = 1, Name = "Eigener Punkt", Zeitpunkt = new DateTime(2026, 12, 24, 18, 0, 0) } }; f.OhneLadefehler();
+            f.punkte = new List<Punkt> { new Punkt { Nummer = 2, Name = "Win Utility Tools: vor 3 Änderungen", Zeitpunkt = new DateTime(2026, 12, 25, 1, 2, 3) }, new Punkt { Nummer = 3, Name = "Windows Utility Tools: vor Probe", Zeitpunkt = new DateTime(2026, 12, 24, 20, 0, 0) }, new Punkt { Nummer = 1, Name = "Eigener Punkt", Zeitpunkt = new DateTime(2026, 12, 24, 18, 0, 0) } }; f.OhneLadefehler();
             f.neueVersion = new GitHub.Release { tag_name = "v9.0.0", body = "Beispieltext", assets = new GitHub.Datei[0] };
-            f.Oeffne("Wiederherstellung"); Pumpe(200); Knips(f, System.IO.Path.Combine(ordner, "ablauf-punkte.png"));
+            f.Oeffne("Wiederherstellung"); Pumpe(200); Ist(Da(f, "Windows Utility Tools: vor Probe vom 24-12-2026 20:00:00 laden") && Da(f, "Win Utility Tools: vor 3 Änderungen vom 25-12-2026 01:02:03 laden"), "Punkte unter altem und neuem Namen"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-punkte.png"));
             Klick(f, "Eigener Punkt vom 24-12-2026 18:00:00 laden"); Ist(Steht(f, "startet dafür neu"), "Warnung vor dem Laden"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-laden.png")); Klick(f, "Abbrechen");
             Klick(f, "Eigener Punkt vom 24-12-2026 18:00:00 löschen"); Ist(Steht(f, "nicht rückgängig"), "Warnung vor dem Löschen"); Klick(f, "Abbrechen");
             f.Oeffne("Übersicht"); Pumpe(200); Klick(f, "Jetzt aktualisieren"); Ist(Steht(f, "Auf Version 9.0.0 aktualisieren?"), "Update-Rückfrage"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-update.png")); Klick(f, "Abbrechen");

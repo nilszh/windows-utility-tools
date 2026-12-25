@@ -12,7 +12,7 @@ using System.Windows.Media;
 using System.Windows.Shapes;
 using Microsoft.Win32;
 
-namespace WindowsUtilityTools
+namespace WinUtilityTools
 {
     public class SeitenInfo { public string Icon, Kenn; public Func<string> Kurz; }
     public class Auswahl { public string programm; public int version; public List<string> auswahl; }
@@ -492,6 +492,13 @@ namespace WindowsUtilityTools
             Zeichne();
             Melde(quelle + ": " + Zahl(neu) + " vorgemerkt." + (fremd > 0 ? " " + fremd + " unbekannte Einträge übergangen." : ""));
         }
+        // Das Feld „programm“ wird nicht geprüft, damit auch Dateien unter dem früheren Namen gelten.
+        internal static List<string> LiesAuswahl(string json)
+        {
+            var a = Json.Lies<Auswahl>(json);
+            if (a == null || a.auswahl == null) throw new InvalidDataException();
+            return a.auswahl;
+        }
         void Importieren()
         {
             var d = new OpenFileDialog { Filter = "Auswahl (*.json)|*.json", Title = "Auswahl importieren" };
@@ -499,9 +506,7 @@ namespace WindowsUtilityTools
             try
             {
                 if (new FileInfo(d.FileName).Length > 1000000) throw new InvalidDataException();
-                var a = Json.Lies<Auswahl>(File.ReadAllText(d.FileName, Encoding.UTF8));
-                if (a == null || a.auswahl == null) throw new InvalidDataException();
-                Vormerken(a.auswahl, "Import");
+                Vormerken(LiesAuswahl(File.ReadAllText(d.FileName, Encoding.UTF8)), "Import");
             }
             catch (Exception x) { Protokoll.Schreib("Import: " + x); Melde("Diese Datei enthält keine lesbare Auswahl."); }
         }
@@ -511,7 +516,7 @@ namespace WindowsUtilityTools
             if (l.Count == 0) { Melde("Merke zuerst Programme, Tweaks oder Apps vor. Sie werden dann gespeichert."); return; }
             var d = new SaveFileDialog { Filter = "Auswahl (*.json)|*.json", FileName = "Auswahl " + Zeit.Datum(DateTime.Now) + ".json", Title = "Auswahl exportieren" };
             if (d.ShowDialog(this) != true) return;
-            try { File.WriteAllText(d.FileName, Json.Schreib(new Auswahl { programm = "Windows Utility Tools", version = 1, auswahl = l }), Encoding.UTF8); Melde(l.Count + " Einträge gespeichert."); }
+            try { File.WriteAllText(d.FileName, Json.Schreib(new Auswahl { programm = Projekt.Name, version = 1, auswahl = l }), Encoding.UTF8); Melde(l.Count + " Einträge gespeichert."); }
             catch (Exception x) { Protokoll.Schreib("Export: " + x); Melde("Speichern fehlgeschlagen: " + x.Message); }
         }
 
@@ -767,8 +772,8 @@ namespace WindowsUtilityTools
         internal Version laufend = Aktualisierung.Jetzige;
         async Task AeltereVersion()
         {
-            List<GitHub.Release> l = null;
-            if (!await Warte("Ältere Versionen", "Die Versionen werden von GitHub geholt …", z => l = Aktualisierung.Aeltere(holeReleases(), laufend))) return;
+            List<GitHub.Release> l = null; var frueher = false;
+            if (!await Warte("Ältere Versionen", "Die Versionen werden von GitHub geholt …", z => { var alle = holeReleases(); l = Aktualisierung.Aeltere(alle, laufend); frueher = Aktualisierung.GibtFruehere(alle); })) return;
             var s = new StackPanel(); GitHub.Release wahl = null; Button erster = null;
             if (l.Count == 0) s.Children.Add(Text("Es gibt keine ältere Version, die sich mit Prüfsumme laden lässt."));
             else { var h = Hinweis("Ältere Versionen kennen neuere Funktionen nicht. Du benutzt Version " + laufend + "."); ((FrameworkElement)h).Margin = new Thickness(0, 0, 0, 12); s.Children.Add(h); }
@@ -779,6 +784,7 @@ namespace WindowsUtilityTools
                 AutomationProperties.SetName(b, name + " vom " + Aktualisierung.Datum(r)); b.Click += (o, e) => { wahl = r; abbrechen(); }; s.Children.Add(b);
                 erster = erster ?? b;
             }
+            if (frueher) s.Children.Add(Hinweis("Versionen vor " + Aktualisierung.Erste + " sind noch unter dem alten Namen „" + Projekt.FrueherName + "“ erschienen. Du kannst sie nur von Hand über GitHub laden."));
             var frage = Frage("Ältere Version", s, null, l.Count == 0 ? "Schließen" : "Abbrechen"); if (erster != null) FokusAuf(erster);
             await frage;
             if (wahl != null) await Wechsle(wahl);
@@ -811,6 +817,7 @@ namespace WindowsUtilityTools
             var auto = new CheckBox { Style = (Style)FindResource("Schalter"), IsChecked = SucheBeimStart }; AutomationProperties.SetName(auto, "Beim Start nach Updates suchen");
             auto.Click += (o, e) => Registrierung.Schreib(Einstellungen, "UpdateSuche", auto.IsChecked == true ? "an" : "aus", RegistryValueKind.String);
             inhalt.Children.Add(Karte(Zeile(null, "Beim Start nach Updates suchen", "Fragt nur die neueste Version bei GitHub ab.", 0, false, auto)));
+            inhalt.Children.Add(Hinweis("WUT ist ein privates Projekt und gehört nicht zu Microsoft. Windows ist eine Marke von Microsoft."));
             inhalt.Children.Add(Titel("Protokolle"));
             inhalt.Children.Add(Karte(Zeile(null, "Protokolle", Protokoll.Ordner, 0, true, Knopf("Ordner öffnen", () => { Directory.CreateDirectory(Protokoll.Ordner); Ausfuehrer.Oeffne(Protokoll.Ordner); }))));
         }

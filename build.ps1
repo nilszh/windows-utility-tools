@@ -1,4 +1,4 @@
-# Baut "Windows Utility Tools.exe" mit dem C#-Compiler, der in Windows enthalten ist.
+# Baut "Win Utility Tools.exe" mit dem C#-Compiler, der in Windows enthalten ist.
 param([string]$Version = '0.0.0', [switch]$Test)
 $ErrorActionPreference = 'Stop'
 if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "Version muss wie 1.2.3 aussehen: $Version" }
@@ -7,8 +7,8 @@ $fw = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
 New-Item -ItemType Directory -Force ausgabe | Out-Null
 @"
 using System.Reflection;
-[assembly: AssemblyTitle("Windows Utility Tools")]
-[assembly: AssemblyProduct("Windows Utility Tools")]
+[assembly: AssemblyTitle("Win Utility Tools")]
+[assembly: AssemblyProduct("Win Utility Tools")]
 [assembly: AssemblyCopyright("Alle Rechte vorbehalten")]
 [assembly: AssemblyVersion("$Version.0")]
 [assembly: AssemblyFileVersion("$Version.0")]
@@ -20,8 +20,8 @@ $opt += Get-ChildItem daten\*.json | ForEach-Object { "/res:$($_.FullName),$($_.
 $opt += '/res:src\Stil.xaml,Stil.xaml'
 $quellen = @(Get-ChildItem src\*.cs | ForEach-Object FullName) + 'ausgabe\Version.cs'
 if ($Test) {
-    & "$fw\csc.exe" $opt /target:exe /main:WindowsUtilityTools.Tests '/out:ausgabe\Tests.exe' $quellen tests\Tests.cs
+    & "$fw\csc.exe" $opt /target:exe /main:WinUtilityTools.Tests '/out:ausgabe\Tests.exe' $quellen tests\Tests.cs
 } else {
-    & "$fw\csc.exe" $opt /target:winexe /main:WindowsUtilityTools.Programm /win32manifest:src\app.manifest /win32icon:src\app.ico '/out:ausgabe\WindowsUtilityTools.exe' $quellen
+    & "$fw\csc.exe" $opt /target:winexe /main:WinUtilityTools.Programm /win32manifest:src\app.manifest /win32icon:src\app.ico '/out:ausgabe\WinUtilityTools.exe' $quellen
 }
 if ($LASTEXITCODE) { throw 'Kompilieren fehlgeschlagen.' }

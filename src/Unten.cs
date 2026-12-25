@@ -11,7 +11,7 @@ using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 
-namespace WindowsUtilityTools
+namespace WinUtilityTools
 {
     public partial class Fenster
     {

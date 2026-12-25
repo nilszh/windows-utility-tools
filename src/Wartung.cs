@@ -11,16 +11,16 @@ using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using System.Threading;
 
-namespace WindowsUtilityTools
+namespace WinUtilityTools
 {
     public static class Aktualisierung
     {
         // Einzige Stelle für das eigene GitHub-Projekt und den Namen der .exe in den Releases.
-        const string Id = @"github:nilszh/windows-utility-tools#^WindowsUtilityTools\.exe$";
+        const string Id = @"github:nilszh/win-utility-tools#^WinUtilityTools\.exe$";
         public static string Seite { get { return "https://github.com/" + GitHub.Projekt(Id); } }
         public const string Schalter = "--nach-update";
-        // Ab hier kennt WUT den Schalter und das Selbst-Update. Davor gäbe es keinen Weg zurück.
-        static readonly Version Erste = new Version(0, 2, 0);
+        // Ab hier heißen Projekt und .exe wie jetzt. Frühere Versionen fänden den Weg zurück nicht.
+        public static readonly Version Erste = new Version(0, 4, 0);
         static string Exe { get { return Assembly.GetExecutingAssembly().Location; } }
         public static Version Jetzige { get { var v = Assembly.GetExecutingAssembly().GetName().Version; return new Version(v.Major, v.Minor, v.Build); } }
 
@@ -58,6 +58,8 @@ namespace WindowsUtilityTools
             return alle.Where(r => !r.draft && !r.prerelease).Select(r => new { R = r, V = LiesVersion(r.tag_name) })
                 .Where(x => x.V != null && x.V < jetzt && x.V >= Erste && Ladbar(x.R)).OrderByDescending(x => x.V).Select(x => x.R).ToList();
         }
+        // Gibt es Veröffentlichungen unter dem alten Namen?
+        public static bool GibtFruehere(IEnumerable<GitHub.Release> alle) { return alle.Any(r => !r.draft && LiesVersion(r.tag_name) != null && LiesVersion(r.tag_name) < Erste); }
         static bool Ladbar(GitHub.Release r)
         {
             try { return r.assets != null && GitHub.Waehle(r, Id) != null; } catch (InvalidOperationException) { return false; }

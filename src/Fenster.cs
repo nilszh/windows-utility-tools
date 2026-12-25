@@ -16,7 +16,7 @@ using System.Windows.Shapes;
 using System.Windows.Threading;
 using Microsoft.Win32;
 
-namespace WindowsUtilityTools
+namespace WinUtilityTools
 {
     // Eine vorgemerkte Änderung.
     public class Posten
@@ -29,7 +29,7 @@ namespace WindowsUtilityTools
 
     public partial class Fenster : Window
     {
-        const string Einstellungen = @"HKCU\Software\Windows Utility Tools";
+        internal static string Einstellungen = @"HKCU\Software\" + Projekt.Name;
         static readonly string[] Farben = { "Bg", "Fl", "Fl2", "Rand", "Text", "Leise", "Gelb", "GelbZ", "Rot", "RotZ" };
         static readonly Dictionary<string, string> Paletten = new Dictionary<string, string>
         {
@@ -70,7 +70,7 @@ namespace WindowsUtilityTools
 
         public Fenster()
         {
-            Title = "WUT – Windows Utility Tools";
+            Title = "WUT – " + Projekt.Name;
             Width = 1240; Height = 800; MinWidth = 820; MinHeight = 520;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             UseLayoutRounding = true;
@@ -229,7 +229,7 @@ namespace WindowsUtilityTools
             }
             var g = Kompakt ? 24.0 : 32.0; // Rand im Zeichen: 2 von 16 Teilen
             var t = Text("WUT", "Text", true); t.FontSize = Kompakt ? 17 : 21; t.Margin = new Thickness(7, 0, 0, 0);
-            var s = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(12 - g / 8, 0, 0, Kompakt ? 6 : 10), ToolTip = "Windows Utility Tools" };
+            var s = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(12 - g / 8, 0, 0, Kompakt ? 6 : 10), ToolTip = Projekt.Name };
             s.Children.Add(new Viewbox { Width = g, Height = g, Child = c }); s.Children.Add(t);
             return s;
         }
@@ -379,7 +379,7 @@ namespace WindowsUtilityTools
                     schritt.Text = "Wiederherstellungspunkt wird erstellt …"; balken.IsIndeterminate = true;
                     Decke("Wird angewendet", mitte);
                     string grund = null;
-                    try { await Task.Run(() => machePunkt("Windows Utility Tools: vor " + (l.Count == 1 ? l[0].Name : Zahl(l.Count)))); }
+                    try { await Task.Run(() => machePunkt(Projekt.Name + ": vor " + (l.Count == 1 ? l[0].Name : Zahl(l.Count)))); }
                     catch (Exception x) { grund = x.Message; Protokoll.Schreib("Wiederherstellungspunkt: " + grund); }
                     balken.IsIndeterminate = false;
                     if (grund != null && !await Frage("Kein Wiederherstellungspunkt", Text("Windows konnte keinen Wiederherstellungspunkt erstellen:\n" + grund + "\n\nTweaks lassen sich trotzdem über den Verlauf rückgängig machen."), "Trotzdem fortfahren")) return;

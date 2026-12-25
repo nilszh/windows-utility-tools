@@ -1,15 +1,15 @@
-<img src="marke/wut-schriftzug.svg" alt="WUT – Windows Utility Tools" width="465">
+<img src="marke/wut-schriftzug.svg" alt="WUT – Win Utility Tools" width="465">
 
-# WUT – Windows Utility Tools
+# WUT – Win Utility Tools
 
 Programme installieren, Windows anpassen, aufräumen und Treiber finden. Alles in einem Fenster, auf Deutsch, für Windows 11.
 
 ## Starten
 
-Entweder `WindowsUtilityTools.exe` unter [Releases](https://github.com/nilszh/windows-utility-tools/releases/latest) herunterladen, oder in PowerShell:
+Entweder `WinUtilityTools.exe` unter [Releases](https://github.com/nilszh/win-utility-tools/releases/latest) herunterladen, oder in PowerShell:
 
 ```powershell
-irm https://raw.githubusercontent.com/nilszh/windows-utility-tools/main/start.ps1 | iex
+irm https://raw.githubusercontent.com/nilszh/win-utility-tools/main/start.ps1 | iex
 ```
 
 Das Programm braucht Administratorrechte. Die .exe ist nicht signiert, deshalb kann Windows SmartScreen beim ersten Start warnen. Die SHA256-Prüfsumme steht bei jedem Release.
@@ -22,14 +22,18 @@ Das Programm braucht Administratorrechte. Die .exe ist nicht signiert, deshalb k
 - **Tweaks:** Datenschutz, Werbung, Explorer, Taskleiste, Spiele und System
 - **Windows-Apps, Autostart, Windows Update, Werkzeuge und Aufräumen**
 - **Wiederherstellung:** Wiederherstellungspunkte erstellen, laden und löschen. Vor jeder Änderung am System legt das Programm einen Punkt an, wenn du den Haken in der Bestätigung nicht entfernst.
-- **Updates:** Das Programm sucht beim Start auf GitHub nach einer neuen Version und installiert sie auf Wunsch. Die Suche lässt sich ausschalten. Ein Klick auf die Version unten links sucht von Hand, installiert das Update oder wechselt zu einer älteren Version (ab 0.2.0). Darunter führen drei Symbole zum GitHub-Projekt, zur Webseite und zu Ko-Fi.
+- **Updates:** Das Programm sucht beim Start auf GitHub nach einer neuen Version und installiert sie auf Wunsch. Die Suche lässt sich ausschalten. Ein Klick auf die Version unten links sucht von Hand, installiert das Update oder wechselt zu einer älteren Version (ab 0.4.0). Darunter führen drei Symbole zum GitHub-Projekt, zur Webseite und zu Ko-Fi.
 - **Verlauf:** vor jedem Tweak werden die bisherigen Werte gesichert und lassen sich zurückholen
 
 Nichts wird sofort geändert. Alles sammelt sich unten rechts als Auftrag und wird vor dem Anwenden mit altem und neuem Wert angezeigt. Ausnahme sind die Werkzeuge, sie starten einzeln nach einer Rückfrage.
 
+## Umstieg von „Windows Utility Tools“
+
+So hieß WUT bis Version 0.3.1. Diese Versionen finden das Update auf 0.4.0 nicht selbst, lade es einmal von Hand. Einstellungen, gesicherte Werte und Verlauf übernimmt WUT beim ersten Start, die alten bleiben liegen. Versionen vor 0.4.0 gibt es nur noch von Hand über [Releases](https://github.com/nilszh/win-utility-tools/releases).
+
 ## Icons
 
-Icons installierter Programme liest das Programm vom PC. Die übrigen lädt es beim ersten Start von Google, DuckDuckGo, GitHub oder Microsoft und speichert sie unter `%LOCALAPPDATA%\Windows Utility Tools\Icons`. Im Repository liegen keine fremden Logos.
+Icons installierter Programme liest das Programm vom PC. Die übrigen lädt es beim ersten Start von Google, DuckDuckGo, GitHub oder Microsoft und speichert sie unter `%LOCALAPPDATA%\Win Utility Tools\Icons`. Im Repository liegen keine fremden Logos.
 
 ## Listen ergänzen
 
@@ -47,5 +51,7 @@ powershell -ExecutionPolicy Bypass -File build.ps1 -Test; .\ausgabe\Tests.exe
 Ein Tag wie `v1.0.0` baut die .exe auf GitHub und legt sie als Release ab.
 
 ## Rechte
+
+WUT ist ein privates Projekt und gehört nicht zu Microsoft. Windows ist eine Marke von Microsoft.
 
 Alle Rechte vorbehalten, siehe [LICENSE](LICENSE). Namen und Marken der aufgeführten Programme gehören ihren Herstellern.
