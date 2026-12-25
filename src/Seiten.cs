@@ -77,7 +77,7 @@ namespace WindowsUtilityTools
         readonly Dictionary<string, string> iconQuellen = Json.Lade<Dictionary<string, string>>("icons.json");
         readonly HashSet<string> zugeklappt = new HashSet<string>((Registrierung.Lies(Einstellungen, "Eingeklappt") as string ?? "").Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries));
         readonly HashSet<string> offen = new HashSet<string>();
-        internal HashSet<string> installiert; HashSet<string> vorhandeneApps;
+        internal HashSet<string> installiert, vorhandeneApps;
         internal List<Installiertes> aufDemPc;
         internal List<ProgrammUpdate> updates; internal List<string> updatesOffen = new List<string>();
         List<AutostartEintrag> autostart = new List<AutostartEintrag>();
@@ -141,7 +141,7 @@ namespace WindowsUtilityTools
             finally { ladezahl--; }
             // Während jemand tippt, nicht dazwischen neu zeichnen: nur die Ergebnisse erneuern.
             if (r != runde || beschaeftigt || (seite != name && !auch.Contains(seite))) return;
-            if (ergebnisse != null && ergebnisse.IsLoaded) FuelleErgebnisse(); else Zeichne();
+            if (ergebnisse != null && ergebnisse.IsLoaded) Erneuere(); else Zeichne();
         }
 
         IEnumerable<Tweak> AlleTweaks { get { return tweaks.Values.SelectMany(x => x); } }
@@ -367,6 +367,19 @@ namespace WindowsUtilityTools
             ergebnisse.Children.Clear(); fuelle(); if (ergebnisseNeu != null) ergebnisseNeu();
             if (ergebnisse.Children.Count == 0) ergebnisse.Children.Add(Leer(suche == "" ? "Hier ist nichts vorhanden." : "Nichts gefunden für „" + suche + "“."));
         }
+        // Nach dem Laden: Fokus und Bildlauf bleiben, auch wenn Zeilen umziehen.
+        internal void Erneuere()
+        {
+            var stand = rolle.VerticalOffset; var alt = System.Windows.Input.FocusManager.GetFocusedElement(this) as Control; if (alt != null && !ergebnisse.IsAncestorOf(alt)) alt = null;
+            FuelleErgebnisse(); ergebnisse.UpdateLayout();
+            var neu = alt == null ? null : Steuerelemente(ergebnisse).FirstOrDefault(x => x.GetType() == alt.GetType() && Benannt(x) == Benannt(alt)); if (neu != null) neu.Focus();
+            rolle.ScrollToVerticalOffset(stand);
+        }
+        static string Benannt(Control c) { var n = AutomationProperties.GetName(c); var i = c as ContentControl; return n != "" || i == null ? n : i.Content as string ?? ""; }
+        static IEnumerable<Control> Steuerelemente(DependencyObject o)
+        {
+            foreach (var k in LogicalTreeHelper.GetChildren(o).OfType<DependencyObject>()) { if (k is Control) yield return (Control)k; foreach (var x in Steuerelemente(k)) yield return x; }
+        }
         bool Passt(params string[] t) { return string.Join(" ", t).IndexOf(suche.Trim(), StringComparison.CurrentCultureIgnoreCase) >= 0; }
         bool Zustand(Panel p, string name, bool da, string wartet)
         {
@@ -420,12 +433,14 @@ namespace WindowsUtilityTools
             {
                 string f; if (ladefehler.TryGetValue("Programme", out f)) p.Children.Add(Kasten("WinGet antwortet nicht: " + f));
                 else if (installiert == null) p.Children.Add(Leer("Es wird noch geprüft, was schon installiert ist …"));
+                // Installierte stehen je Abschnitt hinten. Vorher gilt A bis Z, damit nur einmal umsortiert wird.
+                var allesGeprueft = (installiert != null || f != null) && (vorhandeneApps != null || ladefehler.ContainsKey("Windows-Apps"));
                 foreach (var g in programme)
                 {
                     var l = g.Value.Where(x => Passt(x[1], x[2])).ToList(); if (l.Count == 0) continue;
                     Button alle = null; var vc = l.Where(x => x[0].StartsWith("Microsoft.VCRedist") && !IstInstalliert(x)).ToList();
                     if (vc.Count > 1) alle = Knopf("Alle Visual-C++-Runtimes vormerken", () => { foreach (var x in vc) Merke(PostenProgramm(x)); FuelleErgebnisse(); });
-                    Gruppe(p, g.Key, l.Count, alle, i => { foreach (var teil in l.GroupBy(x => x.Length > 5 ? x[5] : null)) { if (i.Children.Count > 0) i.Children.Add(Strich()); i.Children.Add(Gitter(teil.Select(x =>
+                    Gruppe(p, g.Key, l.Count, alle, i => { foreach (var teil in l.GroupBy(x => x.Length > 5 ? x[5] : null)) { if (i.Children.Count > 0) i.Children.Add(Strich()); i.Children.Add(Gitter(teil.OrderBy(x => allesGeprueft && IstInstalliert(x)).Select(x =>
                     {
                         var k = "p:" + x[0];
                         if (IstSeite(x)) { var b = Knopf("Website", () => Ausfuehrer.Oeffne(x[0])); AutomationProperties.SetName(b, x[1] + ": Website öffnen"); return Karte(Zeile(Symbol(k, x[1]), x[1], x[2], 0, false, b)); }

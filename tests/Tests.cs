@@ -250,6 +250,7 @@ namespace WindowsUtilityTools
                 foreach (var n in f.SeitenNamen) { if (h == "dark" && s != "technik" && !new[] { "Tweaks", "Programme", "Deinstallieren" }.Contains(n)) continue; f.Oeffne(n); Pumpe(120); Knips(f, System.IO.Path.Combine(ordner, s + "-" + h + "-" + n + ".png")); }
             }
             if (stil == "technik") Ablauf(f, ordner);
+            Reihenfolge(f, System.IO.Path.Combine(ordner, "reihenfolge-" + stil));
             foreach (var h in stil == "technik" ? new[] { "dark" } : new[] { "light", "dark" }) { f.Stelle(stil, "Türkis", h, false); UntenLinks(f, System.IO.Path.Combine(ordner, "unten-" + stil + "-" + h)); }
             f.Close();
         }
@@ -362,6 +363,53 @@ namespace WindowsUtilityTools
             Ist(Steht(f, "Das wird geändert") && Steht(f, "Programm deinstallieren") && Steht(f, "WUT-Probe-2") && Steht(f, "Probe GmbH") && !Steht(f, "Lizenzbedingungen"), "Vorschau zum Entfernen"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-entfernen.png")); Klick(f, "Abbrechen");
             Ist(Steht(f, "1 Änderung") && Haken(f, "Probe Zwei 2.0").IsChecked == true, "Abbrechen lässt es vorgemerkt"); Klick(f, "Probe Zwei 2.0"); Ist(!Da(f, "Anwenden"), "wieder abgewählt");
             f.aufDemPc = pc; f.installiert = inst;
+        }
+        // Was auf der Seite Programme steht, je Kategorie von oben nach unten. Installiertes trägt ein *.
+        static Dictionary<string, List<string>> Angezeigt(Fenster f)
+        {
+            var d = new Dictionary<string, List<string>>(); List<string> l = null; var kategorien = Json.Lade<Dictionary<string, string[][]>>("programme.json").Keys;
+            foreach (var b in Alle<System.Windows.Controls.Primitives.ButtonBase>(f).Where(x => x.IsVisible))
+            {
+                var n = System.Windows.Automation.AutomationProperties.GetName(b);
+                if (b is System.Windows.Controls.CheckBox) { if (l != null) l.Add(n.Replace(", installiert", "*")); }
+                else if (b is System.Windows.Controls.Primitives.ToggleButton) { l = null; if (kategorien.Contains(n)) d[n] = l = new List<string>(); }
+                else if (l != null && n.EndsWith(": Website öffnen")) l.Add(n.Replace(": Website öffnen", ""));
+            }
+            return d;
+        }
+        // Installiertes steht je Abschnitt hinten. Der Installationsstand ist erfunden.
+        static void Reihenfolge(Fenster f, string bild)
+        {
+            var ende = DateTime.Now.AddSeconds(90); do Pumpe(300); while (!f.Bereit && DateTime.Now < ende);
+            var inst = f.installiert; var apps = f.vorhandeneApps; f.OhneLadefehler();
+            var da = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Brave.Brave", "Mozilla.Firefox", "Discord.Discord", "Valve.Steam", "ElectronicArts.EADesktop", "RiotGames.LeagueOfLegends.EUW" };
+            var xbox = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Microsoft.GamingApp" }; var pr = AbisZ.Programme(Json.Lade<Dictionary<string, string[][]>>("programme.json"));
+            const string spiele = "Launcher & Spiele", launcher = "Battle.net|CurseForge|Epic Games Launcher|GOG Galaxy|Modrinth|Playnite|Prism Launcher|Rockstar Games Launcher|Ubisoft Connect";
+            Func<string, string> zeige = k => { List<string> l; return Angezeigt(f).TryGetValue(k, out l) ? string.Join("|", l) : ""; }; Action<string, string, string> gleich = (k, soll, was) => { var s = zeige(k); Ist(s == soll, was + ": " + s); };
+            Func<bool> nurAbisZ = () => { var a = Angezeigt(f); return a.Count == pr.Count && a.All(g => g.Value.Select(x => x.TrimEnd('*')).SequenceEqual(pr[g.Key].Select(p => p[1]))); };
+            var rolle = Alle<System.Windows.Controls.ScrollViewer>(f).Where(x => x.IsVisible).OrderByDescending(x => x.ActualWidth * x.ActualHeight).First();
+            Func<System.Windows.Controls.TextBox> feld = () => Alle<System.Windows.Controls.TextBox>(f).First(x => System.Windows.Automation.AutomationProperties.GetName(x) == "Suchen");
+
+            f.installiert = null; f.vorhandeneApps = null; f.Oeffne("Programme"); f.AllesAuf(); Pumpe(200); Ist(nurAbisZ(), "vor dem Laden A bis Z");
+            Klick(f, "Medien"); var web = Alle<System.Windows.Controls.Button>(f).First(x => System.Windows.Automation.AutomationProperties.GetName(x) == "NVIDIA App: Website öffnen"); web.Focus(); Pumpe(100); rolle.ScrollToVerticalOffset(300); Pumpe(100); var stand = rolle.VerticalOffset; Ist(stand == 300, "Bildlauf gesetzt: " + stand);
+            f.installiert = da; f.Erneuere(); Pumpe(200); gleich("Browser", "Brave*|Firefox*|Google Chrome|LibreWolf|Opera|Opera GX|Tor Browser|Vivaldi", "solange die Apps fehlen, wird nicht umsortiert");
+            f.vorhandeneApps = xbox; f.Erneuere(); Pumpe(200);
+            gleich("Browser", "Google Chrome|LibreWolf|Opera|Opera GX|Tor Browser|Vivaldi|Brave*|Firefox*", "Installiertes hinten");
+            gleich("Kommunikation", "Element|Signal|TeamSpeak 3|TeamSpeak 6|Telegram|Thunderbird|Zoom|Discord*", "Website-Knopf zählt als nicht installiert");
+            gleich(spiele, launcher + "|EA app*|Steam*|Xbox*|Valorant|League of Legends*", "Launcher und Spiele getrennt");
+            Ist(Angezeigt(f).Keys.SequenceEqual(pr.Keys), "Kategorien in gleicher Reihenfolge"); gleich("Medien", "", "Medien bleibt eingeklappt");
+            Ist(rolle.VerticalOffset == stand, "Bildlauf bleibt: " + rolle.VerticalOffset); Ist(Fokus(f) == "NVIDIA App: Website öffnen", "Fokus bleibt: " + Fokus(f));
+            rolle.ScrollToTop(); Pumpe(100); Knips(f, bild + ".png"); Klick(f, "Medien");
+
+            // Alle Launcher installiert: Die Spiele bleiben trotzdem darunter.
+            f.installiert = new HashSet<string>(pr[spiele].Where(p => p.Length < 6).Select(p => p[0])); f.Erneuere(); Pumpe(100); Ist(zeige(spiele).EndsWith("|Xbox*|League of Legends|Valorant"), "Spiele bleiben unten: " + zeige(spiele)); f.installiert = da; f.Erneuere(); Pumpe(100);
+
+            // Suche: vor und nach dem Laden, mit Auswahl und Fokus im Suchfeld.
+            Klick(f, "Google Chrome"); f.installiert = null; f.vorhandeneApps = null; feld().Text = "browser"; feld().Focus(); Pumpe(200); gleich("Browser", "Brave|Firefox|Google Chrome|Opera|Opera GX|Tor Browser|Vivaldi", "Suche vor dem Laden");
+            f.installiert = da; f.vorhandeneApps = xbox; f.Erneuere(); Pumpe(200); gleich("Browser", "Google Chrome|Opera|Opera GX|Tor Browser|Vivaldi|Brave*|Firefox*", "Suche nach dem Laden");
+            Ist(feld().Text == "browser" && Fokus(f) == "Suchen", "Suchtext und Fokus bleiben: " + Fokus(f)); Ist(Haken(f, "Google Chrome").IsChecked == true && Steht(f, "1 Änderung"), "Auswahl bleibt");
+            Klick(f, "Tor Browser"); f.Erneuere(); Pumpe(100); Ist(Fokus(f) == "Tor Browser" && Haken(f, "Tor Browser").IsChecked == true, "Fokus auf der Zeile bleibt: " + Fokus(f)); Klick(f, "Tor Browser"); Klick(f, "Google Chrome"); Ist(!Da(f, "Anwenden"), "Auswahl wieder leer");
+            f.installiert = inst; f.vorhandeneApps = apps; f.Oeffne("Übersicht"); Pumpe(100);
         }
         // Echte Zeilen dieses PCs dürfen nie BatteryHub über WinGet anbieten. Danach ein erfundenes GitHub-Update bis zur Vorschau, dann Abbrechen.
         static void Aktualisieren(Fenster f, string ordner)
