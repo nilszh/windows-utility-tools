@@ -108,7 +108,7 @@ namespace WinUtilityTools
             autostart = Autostart.Lies();
             muell = Aufraeumen.Liste(); muellFertig = false; installiert = null; aufDemPc = null; updates = null; punkte = null; vorhandeneApps = null;
             Zeichne();
-            Lade("Programme", () => { var i = Winget.Installiert(); foreach (var p in AlleProgramme) if (Symbole.Installiert(p[1], !GitHub.Ist(p[0])) || Laufzeit.Da(p[0])) i.Add(p[0]); return i; }, x => { installiert = x; Bereinige(); }, "Übersicht", "Deinstallieren");
+            Lade("Programme", () => { var i = Winget.Installiert(); foreach (var p in AlleProgramme) if (Symbole.Installiert(p[1], !GitHub.Ist(p[0])) || Laufzeit.Da(p[0])) i.Add(p[0]); Erkennung.Korrigiere(i, Installierte.Alle()); return i; }, x => { installiert = x; Bereinige(); }, "Übersicht", "Deinstallieren");
             Lade("Deinstallieren", () => { var l = Installierte.Liste(Installierte.Alle()); return Tuple.Create(l, l.ToDictionary(p => p.K, p => Symbole.Lade(p.Icon))); },
                 x => { aufDemPc = x.Item1; foreach (var b in x.Item2) if (b.Value != null) bilder[b.Key] = b.Value; Bereinige(); });
             Lade("Programm-Updates", () => { var offen = new List<Ungeprueft>(); var l = GitHubUpdates.Alle(AlleProgramme, offen, frisch); return Tuple.Create(l, l.ToDictionary(u => u, u => Symbole.Lade(Symbole.PfadFuer(u.Name.TrimEnd('…', ' ')))), offen); },
@@ -154,8 +154,7 @@ namespace WinUtilityTools
         }
 
         internal IEnumerable<Tweak> AlleTweaks { get { return tweaks.Values.SelectMany(x => x); } }
-        IEnumerable<string[]> AlleProgramme { get { return programme.Values.SelectMany(x => x).Where(p => !IstSeite(p)); } }
-        static bool IstSeite(string[] p) { return p[0].StartsWith("https://"); }
+        IEnumerable<string[]> AlleProgramme { get { return programme.Values.SelectMany(x => x); } }
         bool IstInstalliert(string[] p) { var a = Eintrag.Paket(p); return a != null ? vorhandeneApps != null && vorhandeneApps.Contains(a) : installiert != null && (installiert.Contains(p[0]) || (AppPakete.TryGetValue(p[0], out a) && vorhandeneApps != null && vorhandeneApps.Contains(a))); }
 
         // Programme aus den Uninstall-Schlüsseln, dazu die aus der eigenen Liste, die als Appx-Paket installiert sind (Xbox zum Beispiel).
@@ -191,7 +190,8 @@ namespace WinUtilityTools
         Posten PostenProgramm(string[] p)
         {
             var id = p[0];
-            return new Posten { K = "p:" + id, Name = () => p[1], Ausfuhr = true, Art = () => Sprache.T("Install program", "Programm installieren"), VerlaufArt = () => Sprache.T("Program installed", "Programm installiert"), Tun = z => { if (GitHub.Ist(id)) GitHub.Installiere(id, z); else Winget.Installiere(id, z); }, Details = GitHubDetails(id) };
+            return new Posten { K = "p:" + id, Name = () => p[1], Ausfuhr = true, Art = () => Sprache.T("Install program", "Programm installieren"), VerlaufArt = () => Sprache.T("Program installed", "Programm installiert"), Tun = z => { if (GitHub.Ist(id)) GitHub.Installiere(id, z); else if (Direkt.Ist(id)) Direkt.Installiere(id, z); else Winget.Installiere(id, z); },
+                Details = Direkt.Ist(id) ? () => Direkt.Details(id) : GitHubDetails(id), Seite = Direkt.Ist(id) ? () => Direkt.Seite(id) : (Func<string>)null };
         }
         static Func<string> GitHubDetails(string id) { return !GitHub.Ist(id) ? (Func<string>)null : () => Sprache.T("Installer from ", "Installer von ") + "github.com/" + GitHub.Projekt(id) + Sprache.T("\nIs checked against the checksum from GitHub and opens its own window.", "\nWird mit der Prüfsumme von GitHub verglichen und öffnet ein eigenes Fenster."); }
         // Manche Programme brauchen ein zweites. Das kommt zuerst in den Auftrag.
@@ -515,9 +515,9 @@ namespace WinUtilityTools
                     Gruppe(p, g.Key, l.Count, alle, i => { foreach (var teil in l.GroupBy(Eintrag.Abschnitt)) { if (i.Children.Count > 0) i.Children.Add(Strich()); i.Children.Add(Gitter(teil.OrderBy(x => allesGeprueft && IstInstalliert(x)).Select(x =>
                     {
                         var k = "p:" + x[0];
-                        if (IstSeite(x)) { var b = Knopf(Sprache.T("Website", "Website"), () => Ausfuehrer.Oeffne(Sprache.Setze(x[0]))); AutomationProperties.SetName(b, x[1] + Sprache.T(": open website", ": Website öffnen")); return Karte(Zeile(Symbol(k, x[1]), x[1], Eintrag.Text(x), 0, false, b)); }
                         var fertig = IstInstalliert(x); UIElement da = null; if (fertig) { var t = Text(Sprache.T("Installed", "Installiert"), "Ak", true, "FsKlein"); t.Margin = new Thickness(8, 0, 0, 0); da = t; }
-                        var z = Zeile(Symbol(k, x[1]), x[1], Eintrag.Text(x), 0, false, da);
+                        // Bei Installiertem wäre die Version irreführend: Auf dem PC kann eine andere sein.
+                        var z = Zeile(Symbol(k, x[1]), x[1], Eintrag.Text(x) + (Direkt.Ist(x[0]) && !fertig ? ". " + Direkt.Stand(x[0]) : ""), 0, false, da);
                         var c = Haken(k, x[1] + (fertig ? Sprache.T(", installed", ", installiert") : ""), z, () => PostenProgramm(x), () => { if (Eintrag.Zusatz(x) != null && Vorgemerkt(k)) { Entmerke(k); MerkeProgramm(x); FuelleErgebnisse(); } }, true);
                         var geprueft = installiert != null && (Eintrag.Paket(x) == null || vorhandeneApps != null || ladefehler.ContainsKey("Windows-Apps"));
                         c.IsEnabled = geprueft && !fertig; if (!c.IsEnabled) Graue(z); return (UIElement)c;
@@ -552,7 +552,7 @@ namespace WinUtilityTools
         {
             if (installiert == null || vorhandeneApps == null) { Melde(Sprache.T("Please wait a moment, the program list is still loading.", "Bitte warte kurz, die Programmliste wird noch geladen.")); return; }
             int neu = 0, fremd = 0;
-            foreach (var k in l.Distinct())
+            foreach (var k in l.Select(Direkt.Heutige).Distinct())
             {
                 if (k == null || k.Length < 3 || NameVon(k) == null) { fremd++; continue; }
                 var id = k.Substring(2); Posten p = null;

@@ -22,8 +22,8 @@ namespace WinUtilityTools
     {
         static readonly string Exe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Microsoft\WindowsApps\winget.exe");
         const string Still = " --accept-source-agreements --disable-interactivity";
-        // Kennungen wie 9MV0B5HZVK9Z stehen im Microsoft Store.
-        static string Quelle(string id) { return Regex.IsMatch(id, "^[9X][A-Z0-9]{11}$") ? "msstore" : "winget"; }
+        // Kennungen wie 9MV0B5HZVK9Z und XPDCJ80KGNRVSS stehen im Microsoft Store.
+        internal static string Quelle(string id) { return Regex.IsMatch(id, "^(9[A-Z0-9]{11}|XP[A-Z0-9]{12})$") ? "msstore" : "winget"; }
         public static bool Da { get { return File.Exists(Exe); } }
         static readonly Regex IdMuster = new Regex(@"^[A-Za-z0-9][A-Za-z0-9.+_-]*$");
         public static bool Gueltig(string id) { return IdMuster.IsMatch(id); }
@@ -190,11 +190,12 @@ namespace WinUtilityTools
         public static bool Ist(string id) { return Form.IsMatch(id); }
         public static string Projekt(string id) { return Form.Match(id).Groups[1].Value; }
 
-        internal static Stream Hole(string url, int warten = 30000)
+        internal static Stream Hole(string url, int warten = 30000) { return Anfrage(url, warten).GetResponse().GetResponseStream(); }
+        internal static System.Net.HttpWebRequest Anfrage(string url, int warten = 30000)
         {
             var a = (System.Net.HttpWebRequest)System.Net.WebRequest.Create(url);
             a.UserAgent = "WinUtilityTools"; a.Timeout = warten; a.ReadWriteTimeout = warten * 2; a.ServicePoint.ConnectionLimit = 8;
-            return a.GetResponse().GetResponseStream();
+            return a;
         }
 
         public static Datei Waehle(Release r, string id)
@@ -302,23 +303,35 @@ namespace WinUtilityTools
         public static void Installiere(string id, Action<string> zeile)
         {
             var r = Neueste(id); var d = Waehle(r, id);
-            var ordner = Path.Combine(Path.GetTempPath(), "wut-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(ordner);
-            var datei = Path.Combine(ordner, "setup.exe");
-            try
+            ImOrdner(datei =>
             {
                 zeile(Sprache.T("Downloading " + d.name + " …", d.name + " wird geladen …"));
                 using (LadeGeprueft(d, datei, FileShare.Read))
                 {
                     Protokoll.Schreib("GitHub: " + Projekt(id) + " " + r.tag_name + " " + d.digest);
-                    zeile(Sprache.T("The installer is open. Follow the steps there.", "Der Installer ist geöffnet. Folge dort den Schritten."));
-                    using (var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(datei) { UseShellExecute = false }))
-                    {
-                        p.WaitForExit();
-                        if (p.ExitCode != 0) throw new Meldung("The installer was canceled or reported an error (code " + p.ExitCode + ").", "Der Installer wurde abgebrochen oder meldet einen Fehler (Code " + p.ExitCode + ").");
-                    }
+                    Starte(datei, zeile);
                 }
-            }
+            });
+        }
+
+        // Ein eigener Ordner für einen Installer. Danach ist er weg, auch nach einem Fehler.
+        internal static void ImOrdner(Action<string> tu)
+        {
+            var ordner = Path.Combine(Path.GetTempPath(), "wut-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(ordner);
+            try { tu(Path.Combine(ordner, "setup.exe")); }
             finally { try { Directory.Delete(ordner, true); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
+        }
+
+        internal static Func<string, int> Fuehre = datei => // Tests starten nie einen Installer.
+        {
+            using (var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(datei) { UseShellExecute = false })) { p.WaitForExit(); return p.ExitCode; }
+        };
+        internal static void Starte(string datei, Action<string> zeile)
+        {
+            zeile(Sprache.T("The installer is open. Follow the steps there.", "Der Installer ist geöffnet. Folge dort den Schritten."));
+            var code = Fuehre(datei);
+            // 3010 und 1641 heißen in Windows: fertig, ein Neustart fehlt noch.
+            if (code != 0 && code != 3010 && code != 1641) throw new Meldung("The installer was canceled or reported an error (code " + code + ").", "Der Installer wurde abgebrochen oder meldet einen Fehler (Code " + code + ").");
         }
     }
 

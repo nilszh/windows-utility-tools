@@ -21,7 +21,7 @@ WUT startet auf Englisch. Für Deutsch öffnest du **Settings** und wählst ganz
 ## Funktionen
 
 - **Übersicht und Hardware:** Mainboard, Grafikkarte, Prozessor, RAM und mehr, mit Knopf zur Treiberseite des Herstellers
-- **Programme:** installieren und aktualisieren über WinGet, Auswahl als Datei speichern und laden. Was schon installiert ist, ist ausgegraut.
+- **Programme:** installieren und aktualisieren über WinGet oder den Microsoft Store, einige direkt von GitHub oder vom Hersteller. Auswahl als Datei speichern und laden. Was schon installiert ist, ist ausgegraut.
 - **Deinstallieren:** alle Programme auf dem PC, auch solche, die nicht in der Liste stehen
 - **Tweaks:** Datenschutz, Werbung, Explorer, Taskleiste, Spiele und System
 - **Windows-Apps, Autostart, Windows Update, Werkzeuge und Aufräumen**
@@ -46,6 +46,12 @@ Lade die Original-ISO bei Microsoft und wähle sie in WUT aus. WUT liest sie nur
 
 So hieß WUT bis Version 0.3.1. Diese Versionen finden 0.4.0 und neuer nicht selbst, lade die neueste Version einmal von Hand. Einstellungen, gesicherte Werte und Verlauf übernimmt WUT beim ersten Start, die alten bleiben liegen. Versionen vor 0.4.0 gibt es nur noch von Hand über [Releases](https://github.com/nilszh/win-utility-tools/releases).
 
+## Programme direkt vom Hersteller
+
+NVIDIA App, AMD Software und Roblox lädt WUT direkt bei NVIDIA, AMD und Roblox, weil WinGet sie nicht brauchbar anbietet. Eine Verbindung dorthin gibt es nur, wenn du eines dieser Programme installierst. Wie bei jedem Download sieht der Hersteller dabei deine IP-Adresse.
+
+Bevor der Installer startet, prüft WUT, ob jede Adresse zum Hersteller gehört und ob die Datei eine gültige digitale Signatur dieser Firma hat. NVIDIA App und AMD Software müssen außerdem zu einer festen Prüfsumme passen. Stimmt etwas nicht, startet WUT nichts und löscht die Datei.
+
 ## Icons
 
 Icons installierter Programme liest das Programm vom PC. Die übrigen lädt es beim ersten Start von Google, DuckDuckGo, GitHub oder Microsoft und speichert sie unter `%LOCALAPPDATA%\Win Utility Tools\Icons`. Im Repository liegen keine fremden Logos.
@@ -55,6 +61,7 @@ Icons installierter Programme liest das Programm vom PC. Die übrigen lädt es b
 Die Listen liegen als JSON unter `daten/`. Jeder Text steht zweimal da, erst Englisch, dann Deutsch.
 
 - **Programm** (`programme.json`): `["WinGet-Kennung", "Name", "Beschreibung englisch", "Beschreibung deutsch"]`. Dazu gehört ein Eintrag in `icons.json` mit der Website des Programms oder der Adresse eines Bildes.
+- **Programm direkt vom Hersteller** (`direkt.json`): Die Kennung `direkt:name` in `programme.json` verweist auf einen Eintrag mit Adresse, erlaubten Servern (`hosts`) und unterzeichnender Firma (`firma`). `version` und `sha256` gehören zusammen. Lass beide weg, wenn die Adresse immer die neueste Version liefert.
 - **Windows-App** (`windows-apps.json`): `["Paket", "Name englisch", "Name deutsch", "Beschreibung englisch", "Beschreibung deutsch"]`
 - **Tweak oder Werkzeug** (`tweaks.json`, `werkzeuge.json`): `"name": ["Englisch", "Deutsch"]`, ebenso `text` und `knopf`. Ein Registry-Eintrag hat die Form `Pfad|Name|neuer Wert|Windows-Standard|Typ`. Ein leerer Standard heißt, dass es den Wert normalerweise nicht gibt, Typ `s` steht für Text.
 - **Gruppe** (`gruppen.json`): der angezeigte Name jeder Gruppe. Der deutsche Name in den Listen ist nur der Schlüssel.

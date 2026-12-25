@@ -1,0 +1,195 @@
+// Programme, die WUT direkt beim Hersteller lädt, und wie eine Datei vorher geprüft wird.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Runtime.InteropServices;
+using System.Text;
+
+namespace WinUtilityTools
+{
+    // Kennung "direkt:name". Adresse, Version und Prüfsumme stehen in direkt.json, damit die Kennung bei einer neuen Version gleich bleibt.
+    public static class Direkt
+    {
+        // Ohne „version“ liefert der Hersteller immer die neueste Datei. Dann gibt es keine feste Prüfsumme, und es zählt die Signatur.
+        public class Quelle { public string hersteller, firma, version, url, sha256, referer, seite; public string[] hosts, danach; }
+        internal static readonly Dictionary<string, Quelle> Quellen = Json.Lade<Dictionary<string, Quelle>>("direkt.json");
+        public static bool Ist(string id) { return Quellen.ContainsKey(id); }
+        public static string Seite(string id) { return Sprache.Setze(Quellen[id].seite); }
+
+        // Diese Programme standen früher nur als Webadresse in der Liste.
+        static readonly Dictionary<string, string> Frueher = new Dictionary<string, string>
+        {
+            { "https://teamspeak.com/«en|de»/downloads/", "XPDCJ80KGNRVSS" },
+            { "https://mpv.io/installation/", "shinchiro.mpv" },
+            { "https://www.roblox.com/download", "direkt:roblox" },
+            { "https://www.nvidia.com/«en-us|de-de»/software/nvidia-app/", "direkt:nvidia-app" },
+            { "https://www.amd.com/«en|de»/products/software/adrenalin.html", "direkt:amd-software" }
+        };
+        // Für Einträge aus älteren Exporten, zum Beispiel "p:https://…".
+        public static string Heutige(string k) { string neu; return k != null && k.StartsWith("p:") && Frueher.TryGetValue(k.Substring(2), out neu) ? "p:" + neu : k; }
+
+        public static string Stand(string id)
+        {
+            var v = Quellen[id].version; return v == null ? Sprache.T("Always the latest version", "Immer die neueste Version") : "Version " + v;
+        }
+        public static string Details(string id)
+        {
+            var q = Quellen[id];
+            return Stand(id) + (q.danach == null ? "" : ", " + Sprache.T(q.danach)) + "\n"
+                + Sprache.T("Downloaded directly from " + q.hersteller + " (" + q.hosts.Last() + ").\n", "Wird direkt bei " + q.hersteller + " geladen (" + q.hosts.Last() + ").\n")
+                + (q.sha256 == null ? Sprache.T("The digital signature is checked first.", "Vorher wird die digitale Signatur geprüft.") : Sprache.T("The checksum and digital signature are checked first.", "Vorher werden Prüfsumme und digitale Signatur geprüft."))
+                + Sprache.T(" The installer opens its own window.", " Der Installer öffnet ein eigenes Fenster.");
+        }
+
+        // ---------- Laden ----------
+        internal static Func<Uri, Uri> Umleitung = u => u; // Tests setzen einen lokalen Ersatz ein. Geprüft wird vorher die echte Adresse.
+
+        static bool Erlaubt(Quelle q, Uri u) { return u.Scheme == "https" && u.IsDefaultPort && u.UserInfo == "" && q.hosts.Contains(u.Host, StringComparer.OrdinalIgnoreCase); }
+        static Meldung KeineDatei(Quelle q, string grund)
+        {
+            Protokoll.Schreib(q.hersteller + ": " + grund);
+            return new Meldung(q.hersteller + " no longer offers this file or refuses the download (" + grund + "). Nothing was started. You can get the program from the official website.",
+                q.hersteller + " bietet diese Datei nicht mehr an oder verweigert den Download (" + grund + "). Es wurde nichts gestartet. Auf der offiziellen Webseite bekommst du das Programm.");
+        }
+        static Meldung NichtErreichbar(Quelle q, Exception x) { return new Meldung(q.hersteller + " can't be reached: " + x.Message, q.hersteller + " ist nicht erreichbar: " + x.Message); }
+
+        // Folgt Weiterleitungen selbst, damit jede Adresse geprüft ist, bevor WUT sie aufruft.
+        static HttpWebResponse Oeffne(Quelle q)
+        {
+            var u = new Uri(q.url);
+            for (int i = 0; i < 6; i++)
+            {
+                if (!Erlaubt(q, u)) throw KeineDatei(q, u.Scheme + "://" + u.Authority);
+                var a = GitHub.Anfrage(Umleitung(u).AbsoluteUri); a.AllowAutoRedirect = false; if (q.referer != null) a.Referer = q.referer;
+                HttpWebResponse r;
+                try { r = (HttpWebResponse)a.GetResponse(); }
+                catch (WebException x)
+                {
+                    var f = x.Response as HttpWebResponse; if (f == null) throw NichtErreichbar(q, x);
+                    using (f) throw KeineDatei(q, "HTTP " + (int)f.StatusCode);
+                }
+                var code = (int)r.StatusCode; var art = r.ContentType ?? "";
+                if (code == 200 && !art.StartsWith("text/", StringComparison.OrdinalIgnoreCase)) return r;
+                var ort = r.Headers["Location"]; r.Close();
+                if (code < 300 || code > 399) throw KeineDatei(q, code == 200 ? art : "HTTP " + code);
+                if (ort == null || !Uri.TryCreate(u, ort, out u)) throw KeineDatei(q, "HTTP " + code);
+            }
+            throw KeineDatei(q, "HTTP 3xx");
+        }
+
+        internal static void Lade(Quelle q, string datei, Action<string> zeile)
+        {
+            using (var r = Oeffne(q))
+                try
+                {
+                    using (var ein = r.GetResponseStream()) using (var aus = File.Create(datei))
+                    {
+                        var p = new byte[81920]; int n; long da = 0, gezeigt = -1;
+                        while ((n = ein.Read(p, 0, p.Length)) > 0)
+                        {
+                            aus.Write(p, 0, n); da += n; if (r.ContentLength <= 0 || da * 100 / r.ContentLength == gezeigt) continue;
+                            gezeigt = da * 100 / r.ContentLength; zeile(Sprache.T("Downloading, " + gezeigt + "% of ", "Wird geladen, " + gezeigt + " % von ") + Fenster.Groesse(r.ContentLength));
+                        }
+                    }
+                }
+                catch (WebException x) { throw NichtErreichbar(q, x); }
+                catch (IOException x) { throw NichtErreichbar(q, x); }
+        }
+
+        // Der zurückgegebene Zugriff sperrt die Datei gegen Austauschen, bis der Installer fertig ist.
+        internal static FileStream Pruefe(Quelle q, string datei)
+        {
+            var f = q.sha256 != null ? GitHub.Pruefe(new GitHub.Datei { digest = "sha256:" + q.sha256 }, datei, FileShare.Read) : new FileStream(datei, FileMode.Open, FileAccess.Read, FileShare.Read);
+            try
+            {
+                var firma = Signatur.Firma(datei);
+                if (firma != q.firma) throw new Meldung("The file is signed by “" + firma + "” instead of “" + q.firma + "”. Nothing was started.", "Die Datei ist von „" + firma + "“ signiert statt von „" + q.firma + "“. Es wurde nichts gestartet.");
+                return f;
+            }
+            catch (Exception) { f.Dispose(); throw; }
+        }
+
+        public static void Installiere(string id, Action<string> zeile)
+        {
+            var q = Quellen[id];
+            GitHub.ImOrdner(datei =>
+            {
+                zeile(Sprache.T("Downloading from " + q.hersteller + " …", "Wird bei " + q.hersteller + " geladen …"));
+                Lade(q, datei, zeile);
+                zeile(Sprache.T("Checking the file …", "Die Datei wird geprüft …"));
+                using (Pruefe(q, datei))
+                {
+                    Protokoll.Schreib(id + " " + q.version + " " + q.sha256);
+                    GitHub.Starte(datei, zeile);
+                }
+            });
+        }
+    }
+
+    // Programme, die unter „Deinstallieren“ anders heißen als in der Liste, oder die WinGet verwechselt.
+    public static class Erkennung
+    {
+        static Func<ArpEintrag, bool> Regel(string name, string hersteller)
+        {
+            return e => System.Text.RegularExpressions.Regex.IsMatch(e.Name, name, System.Text.RegularExpressions.RegexOptions.IgnoreCase) && (e.Hersteller ?? "").StartsWith(hersteller, StringComparison.OrdinalIgnoreCase);
+        }
+        static readonly Dictionary<string, Func<ArpEintrag, bool>> Regeln = new Dictionary<string, Func<ArpEintrag, bool>>
+        {
+            { "TeamSpeakSystems.TeamSpeakClient", Regel(@"^TeamSpeak 3\b", "TeamSpeak") },
+            { "XPDCJ80KGNRVSS", e => Regel(@"^TeamSpeak( 6\b.*)?$", "TeamSpeak")(e) && (e.Version ?? "").StartsWith("6.") },
+            { "direkt:nvidia-app", Regel(@"^NVIDIA App( \d[\d.]*)?$", "NVIDIA") }, // nicht „NVIDIA App driver settings“
+            { "direkt:amd-software", Regel(@"^AMD Software$", "Advanced Micro Devices") },
+            { "direkt:roblox", Regel(@"^Roblox( Player\b.*)?$", "Roblox") } // nicht „Roblox Studio“
+        };
+        // Für diese Programme zählt nur der Eintrag in Windows, egal was WinGet meint.
+        public static void Korrigiere(ISet<string> installiert, IEnumerable<ArpEintrag> alle)
+        {
+            var l = alle.ToList();
+            foreach (var r in Regeln) if (l.Any(r.Value)) installiert.Add(r.Key); else installiert.Remove(r.Key);
+        }
+    }
+
+    // Prüft die Authenticode-Signatur einer Datei mit Windows selbst.
+    public static class Signatur
+    {
+        internal static bool Widerruf = true; // Tests schalten die Abfrage im Internet ab.
+
+        // Name der Organisation, die signiert hat. Ohne gültige Signatur gibt es eine Meldung.
+        public static string Firma(string datei)
+        {
+            var i = new DateiInfo { Groesse = (uint)Marshal.SizeOf(typeof(DateiInfo)), Pfad = datei }; var zeiger = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(DateiInfo)));
+            Marshal.StructureToPtr(i, zeiger, false);
+            // Ohne Fenster (2), eine Datei (1), Ergebnis behalten (1). Mit Widerruf: ganze Kette ohne Stammzertifikat (0x80), sonst nur, was schon auf dem PC liegt (0x1000).
+            var d = new Daten { Groesse = (uint)Marshal.SizeOf(typeof(Daten)), Oberflaeche = 2, Widerruf = Widerruf ? 1u : 0u, Art = 1, Datei = zeiger, Schritt = 1, Schalter = Widerruf ? 0x80u : 0x1000u };
+            var aktion = new Guid("00AAC56B-CD44-11d0-8CC2-00C04FC295EE"); var niemand = new IntPtr(-1);
+            try
+            {
+                var code = WinVerifyTrust(niemand, ref aktion, ref d);
+                if (code != 0) throw new Meldung("The digital signature is missing or not valid (code 0x" + code.ToString("X8") + "). Nothing was started.", "Die digitale Signatur fehlt oder ist nicht gültig (Code 0x" + code.ToString("X8") + "). Es wurde nichts gestartet.");
+                // Der Name kommt aus genau dem Zertifikat, das Windows eben geprüft hat.
+                var unterzeichner = WTHelperGetProvSignerFromChain(WTHelperProvDataFromStateData(d.Zustand), 0, false, 0);
+                var z = unterzeichner == IntPtr.Zero ? IntPtr.Zero : WTHelperGetProvCertFromChain(unterzeichner, 0);
+                var name = new StringBuilder(512);
+                if (z != IntPtr.Zero) CertGetNameStringW(Marshal.ReadIntPtr(z, IntPtr.Size), 3, 0, "2.5.4.10", name, name.Capacity); // Feld „O“
+                return name.ToString();
+            }
+            finally
+            {
+                d.Schritt = 2; WinVerifyTrust(niemand, ref aktion, ref d);
+                Marshal.DestroyStructure(zeiger, typeof(DateiInfo)); Marshal.FreeHGlobal(zeiger);
+            }
+        }
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        struct DateiInfo { public uint Groesse; [MarshalAs(UnmanagedType.LPWStr)] public string Pfad; public IntPtr Zugriff, Thema; }
+        [StructLayout(LayoutKind.Sequential)]
+        struct Daten { public uint Groesse; public IntPtr Regel, Sip; public uint Oberflaeche, Widerruf, Art; public IntPtr Datei; public uint Schritt; public IntPtr Zustand, Url; public uint Schalter, Umfeld; public IntPtr Einstellungen; }
+        [DllImport("wintrust.dll")] static extern int WinVerifyTrust(IntPtr fenster, ref Guid aktion, ref Daten daten);
+        [DllImport("wintrust.dll")] static extern IntPtr WTHelperProvDataFromStateData(IntPtr zustand);
+        [DllImport("wintrust.dll")] static extern IntPtr WTHelperGetProvSignerFromChain(IntPtr daten, uint nummer, [MarshalAs(UnmanagedType.Bool)] bool gegen, uint gegenNummer);
+        [DllImport("wintrust.dll")] static extern IntPtr WTHelperGetProvCertFromChain(IntPtr unterzeichner, uint nummer);
+        [DllImport("crypt32.dll", CharSet = CharSet.Unicode)] static extern int CertGetNameStringW(IntPtr zertifikat, uint art, uint schalter, [MarshalAs(UnmanagedType.LPStr)] string feld, StringBuilder name, int laenge);
+    }
+}

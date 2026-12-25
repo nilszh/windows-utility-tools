@@ -27,7 +27,7 @@ namespace WinUtilityTools
         public int Risiko;
         public bool Weg { get { return K.StartsWith("a:") || K.StartsWith("d:"); } } // entfernt eine App oder ein Programm
         public bool Ausfuhr; // gehört in eine exportierte Auswahl
-        public Func<string> Details;
+        public Func<string> Details, Seite; // Seite: offizielle Webseite des Programms, falls WUT es nicht laden kann
         public Action<Action<string>> Tun;
     }
 
@@ -364,6 +364,12 @@ namespace WinUtilityTools
         }
         static UIElement Hinweis(string s) { var t = Text(s, "Leise", false, "FsKlein"); t.Margin = new Thickness(0, 8, 0, 0); return t; }
 
+        Button SeitenKnopf(Posten p)
+        {
+            var b = Knopf(Sprache.T("Official website", "Offizielle Webseite"), () => oeffne(p.Seite())); b.HorizontalAlignment = HorizontalAlignment.Left; b.Margin = new Thickness(0, 3, 0, 12);
+            AutomationProperties.SetName(b, p.Name() + Sprache.T(": open website", ": Webseite öffnen")); return b;
+        }
+
         // Die einzige Rückfrage vor jeder Änderung: 1 = mit Punkt, 0 = ohne, -1 = abbrechen. Der Haken ist jedes Mal neu gesetzt.
         Task<int> Bestaetige(List<Posten> l)
         {
@@ -376,6 +382,7 @@ namespace WinUtilityTools
                 s.Children.Add(k); s.Children.Add(Text((p.Text ?? p.Art)(), "Leise", false, "FsKlein"));
                 var d = p.Details == null ? null : p.Details();
                 s.Children.Add(string.IsNullOrEmpty(d) ? new Border { Height = 10 } : Kasten(d));
+                if (p.Seite != null) s.Children.Add(SeitenKnopf(p));
             }
             if (l.Any(p => p.K.StartsWith("p:") || p.K.StartsWith("v:"))) s.Children.Add(Hinweis(Sprache.T("By installing, you accept the license terms of the programs.", "Beim Installieren stimmst du den Lizenzbedingungen der Programme zu.")));
             var punkt = new CheckBox { IsChecked = true, Content = Text(Sprache.T("Create a restore point", "Wiederherstellungspunkt erstellen"), "Text", true), HorizontalAlignment = HorizontalAlignment.Left };
@@ -421,7 +428,7 @@ namespace WinUtilityTools
             var mitPunkt = false;
             if (fragen) { var w = await Bestaetige(l); if (w < 0 || beschaeftigt) return; mitPunkt = w == 1; }
             beschaeftigt = true;
-            var fehler = new List<string>(); int fertig = 0; bool halt = false; var geschafft = new List<Posten>();
+            var fehler = new List<KeyValuePair<Posten, string>>(); int fertig = 0; bool halt = false; var geschafft = new List<Posten>();
             try
             {
                 var balken = new ProgressBar { Maximum = l.Count, Margin = new Thickness(0, 4, 0, 12) };
@@ -453,7 +460,7 @@ namespace WinUtilityTools
                         geschafft.Add(q); auftrag.RemoveAll(x => x.K == q.K);
                         Protokoll.Schreib(Sprache.T("Done: ", "Fertig: ") + q.Name() + ", " + q.Art());
                     }
-                    catch (Exception x) { Protokoll.Schreib(Sprache.T("Error: ", "Fehler: ") + q.Name() + ": " + x); fehler.Add(q.Name() + "\n" + x.Message); }
+                    catch (Exception x) { Protokoll.Schreib(Sprache.T("Error: ", "Fehler: ") + q.Name() + ": " + x); fehler.Add(new KeyValuePair<Posten, string>(q, q.Name() + "\n" + x.Message)); }
                     fertig++; balken.Value = fertig;
                 }
             }
@@ -461,7 +468,7 @@ namespace WinUtilityTools
 
             var e = new StackPanel();
             e.Children.Add(Text(l.Count == 1 && fehler.Count == 0 ? l[0].Name() + Sprache.T(": done.", ": erledigt.") : Sprache.T("Applied " + geschafft.Count + " of " + Zahl(l.Count) + ".", geschafft.Count + " von " + Zahl(l.Count) + " angewendet.")));
-            foreach (var x in fehler) e.Children.Add(Kasten(x));
+            foreach (var x in fehler) { e.Children.Add(Kasten(x.Value)); if (x.Key.Seite != null) e.Children.Add(SeitenKnopf(x.Key)); }
             if (fehler.Count > 0) e.Children.Add(Hinweis(Sprache.T("What didn't work stays queued. See the log for more details.", "Was nicht geklappt hat, bleibt vorgemerkt. Mehr Details stehen im Protokoll.")));
             if (geschafft.Any(p => p.Neustart == "pc")) e.Children.Add(Hinweis(Sprache.T("Some changes only take effect after you restart your PC.", "Einiges gilt erst nach einem Neustart des PCs.")));
             var explorer = geschafft.Any(p => p.Neustart == "explorer");

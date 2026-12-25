@@ -21,7 +21,7 @@ WUT starts in English. To switch to German, open **Settings** and choose **Deuts
 ## Features
 
 - **Overview and Hardware:** motherboard, graphics card, processor, memory, and more, with a button that opens the manufacturer's driver page
-- **Programs:** install and update through WinGet, save your selection to a file and load it again. Programs you already have are grayed out.
+- **Programs:** install and update through WinGet or the Microsoft Store, a few directly from GitHub or the manufacturer. Save your selection to a file and load it again. Programs you already have are grayed out.
 - **Uninstall:** every program on your PC, including those that are not in the list
 - **Tweaks:** privacy, ads, File Explorer, taskbar, games, and system
 - **Windows apps, Startup, Windows Update, Tools, and Cleanup**
@@ -46,6 +46,12 @@ Download the original ISO from Microsoft and choose it in WUT. WUT only reads it
 
 That was WUT's name up to version 0.3.1. Those versions can't find 0.4.0 or later themselves, so download the latest version manually once. WUT takes over your settings, backed-up values, and history the first time it starts and leaves the old ones in place. Versions before 0.4.0 are only available manually from [Releases](https://github.com/nilszh/win-utility-tools/releases).
 
+## Programs directly from the manufacturer
+
+WUT downloads NVIDIA App, AMD Software, and Roblox directly from NVIDIA, AMD, and Roblox, because WinGet doesn't offer them in a usable form. It only connects to them when you install one of these programs. As with any download, the manufacturer sees your IP address.
+
+Before the installer starts, WUT checks that every address belongs to the manufacturer and that the file has a valid digital signature from that company. NVIDIA App and AMD Software also have to match a fixed checksum. If anything is wrong, WUT starts nothing and deletes the file.
+
 ## Icons
 
 The program reads the icons of installed programs from your PC. It downloads the others from Google, DuckDuckGo, GitHub, or Microsoft the first time it starts and saves them in `%LOCALAPPDATA%\Win Utility Tools\Icons`. This repository contains no third-party logos.
@@ -55,6 +61,7 @@ The program reads the icons of installed programs from your PC. It downloads the
 The lists are JSON files in `daten/`. Every text appears twice, English first, then German.
 
 - **Program** (`programme.json`): `["WinGet ID", "Name", "English description", "German description"]`. It also needs an entry in `icons.json` with the program's website or the address of an image.
+- **Program directly from the manufacturer** (`direkt.json`): the ID `direkt:name` in `programme.json` points to an entry with the address, allowed servers (`hosts`), and signing company (`firma`). `version` and `sha256` belong together. Leave both out if the address always delivers the latest version.
 - **Windows app** (`windows-apps.json`): `["Package", "English name", "German name", "English description", "German description"]`
 - **Tweak or tool** (`tweaks.json`, `werkzeuge.json`): `"name": ["English", "German"]`, and the same for `text` and `knopf` (the button). A registry entry has the form `path|name|new value|Windows default|type`. An empty default means that the value normally doesn't exist, and type `s` stands for text.
 - **Group** (`gruppen.json`): the name shown for each group. The German name in the lists is only the key.

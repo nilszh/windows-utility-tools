@@ -34,7 +34,7 @@ namespace WinUtilityTools
             {
                 Sprachwahl(); Texte(); Quelltext();
                 // Alles in beiden Sprachen: Die Logik darf nicht davon abhängen.
-                foreach (var de in new[] { false, true }) { Sprache.Deutsch = de; Listen(); Rueckgaengig(); Skripte(); Kleines(); Umzug(); Sortierung(); Deinstallieren(); Knopftexte(); Updates(); Versionen(); Abfragen(); Ordner(); Isos(); Weg(); }
+                foreach (var de in new[] { false, true }) { Sprache.Deutsch = de; Listen(); Rueckgaengig(); Skripte(); Kleines(); Umzug(); Sortierung(); Deinstallieren(); Knopftexte(); Updates(); Versionen(); Abfragen(); Direktes(); Ordner(); Isos(); Weg(); }
             }
             finally { Weg(); }
             Console.WriteLine(gut + " bestanden, " + fehler + " fehlgeschlagen");
@@ -56,6 +56,7 @@ namespace WinUtilityTools
             foreach (var t in Json.Lade<Dictionary<string, Tweak[]>>("tweaks.json").Values.SelectMany(x => x)) { dazu("Tweak " + t.id, t.name); dazu("Tweak " + t.id, t.text); }
             foreach (var w in Json.Lade<Dictionary<string, Werkzeug[]>>("werkzeuge.json").Values.SelectMany(x => x)) { dazu("Werkzeug " + w.id, w.name); dazu("Werkzeug " + w.id, w.text); dazu("Werkzeug " + w.id, w.knopf); }
             foreach (var p in Json.Lade<Dictionary<string, string[][]>>("programme.json").Values.SelectMany(x => x)) { dazu("Programm " + p[0], new[] { p[1], p[1] }); dazu("Programm " + p[0], p.Skip(2).Take(2).ToArray()); }
+            foreach (var q in Direkt.Quellen.Where(x => x.Value.danach != null)) dazu(q.Key, q.Value.danach);
             foreach (var a in Json.Lade<string[][]>("windows-apps.json")) { Ist(a.Length == 5, "Windows-App vollständig: " + a[0]); dazu("App " + a[0], new[] { a[1], a[2] }); dazu("App " + a[0], new[] { a[3], a[4] }); }
             var gr = Json.Lade<Dictionary<string, string[]>>("gruppen.json"); foreach (var g in gr) dazu("Gruppe " + g.Key, g.Value);
             foreach (var x in l)
@@ -66,7 +67,7 @@ namespace WinUtilityTools
             var namen = new[] { "programme.json", "tweaks.json", "werkzeuge.json", "profile.json" }.SelectMany(d => Json.Lade<Dictionary<string, object>>(d).Keys).Distinct().ToList();
             Ist(namen.All(gr.ContainsKey) && gr.Count == namen.Count, "jede Gruppe hat einen Namen: " + string.Join(", ", namen.Except(gr.Keys).Concat(gr.Keys.Except(namen))));
             // Mitten in Befehlen und Adressen: «englisch|deutsch»
-            foreach (var d in new[] { "programme.json", "icons.json", "tweaks.json", "werkzeuge.json", "hersteller.json" })
+            foreach (var d in new[] { "programme.json", "icons.json", "tweaks.json", "werkzeuge.json", "hersteller.json", "direkt.json" })
             {
                 var r = Json.Ressource(d); var m = Regex.Matches(r, "«([^«»|]+)\\|([^«»|]+)»").Cast<Match>().ToList();
                 Ist(m.Count == r.Count(c => c == '«') && m.Count == r.Count(c => c == '»'), "«englisch|deutsch» vollständig in " + d);
@@ -132,7 +133,7 @@ namespace WinUtilityTools
             Ist(string.Join("|", pr.Keys) == "Browser|Kommunikation|Launcher & Spiele|Medien|Werkzeuge|Entwicklung|Runtimes & Treiber", "Kategorien");
             Ist(string.Join("|", pr["Launcher & Spiele"].Where(p => Eintrag.Abschnitt(p) == "Spiele").Select(p => p[1])) == "Valorant|League of Legends|Roblox", "Spiele abgetrennt");
             Ist(alle.Select(p => p[0]).Distinct().Count() == alle.Count, "Programm-Kennungen eindeutig");
-            foreach (var p in alle) Ist(p.Length >= 4 && (p[0].StartsWith("https://") || GitHub.Ist(p[0]) || Winget.Gueltig(p[0])), "Programm " + p[0]);
+            foreach (var p in alle) Ist(p.Length >= 4 && (Direkt.Ist(p[0]) || GitHub.Ist(p[0]) || Winget.Gueltig(p[0])), "Programm " + p[0]);
             var ic = Json.Lade<Dictionary<string, string>>("icons.json"); Ist(alle.All(p => ic.ContainsKey(p[0])) && ic.Count == alle.Count, "Icon-Quelle für jedes Programm");
             Ist(ic.Values.SelectMany(Symbole.Adressen).All(a => { Uri u; return Uri.TryCreate(a, UriKind.Absolute, out u) && u.Scheme == "https"; }), "Icon-Adressen");
             Ist(Symbole.Dekodiere(new byte[] { 1, 2, 3 }) == null && Symbole.Dekodiere(new byte[0]) == null, "kaputtes Icon wird übergangen");
@@ -543,7 +544,8 @@ namespace WinUtilityTools
         {
             public static readonly Func<string, string> Standard = p => Json(200, Antwort("v0.0.0"));
             public static volatile Func<string, string> Antworte = Standard; public static int Uhr;
-            public static readonly Liste Gefragt = new Liste();
+            public static volatile Func<string, byte[]> Roh; // für Antworten, die kein Text sind
+            public static readonly Liste Gefragt = new Liste(), Verweise = new Liste(); // Pfade und mitgeschickte Referer
             public class Liste : IEnumerable<string>
             {
                 readonly List<string> l = new List<string>(); public int Count { get { lock (l) return l.Count; } } public void Add(string s) { lock (l) l.Add(s); } public void Clear() { lock (l) l.Clear(); }
@@ -565,12 +567,80 @@ namespace WinUtilityTools
                 {
                     using (c) using (var n = c.GetStream()) using (var l = new StreamReader(n))
                     {
-                        var erste = l.ReadLine(); if (erste == null) return; while (!string.IsNullOrEmpty(l.ReadLine())) { }
-                        var pfad = erste.Split(' ')[1]; Gefragt.Add(pfad); var b = System.Text.Encoding.UTF8.GetBytes(Antworte(pfad)); n.Write(b, 0, b.Length);
+                        var erste = l.ReadLine(); if (erste == null) return; string kopf; while (!string.IsNullOrEmpty(kopf = l.ReadLine())) if (kopf.StartsWith("Referer:", StringComparison.OrdinalIgnoreCase)) Verweise.Add(kopf.Substring(8).Trim());
+                        var pfad = erste.Split(' ')[1]; Gefragt.Add(pfad); var roh = Roh; var b = (roh == null ? null : roh(pfad)) ?? System.Text.Encoding.UTF8.GetBytes(Antworte(pfad)); n.Write(b, 0, b.Length);
                     }
                 }
                 catch (IOException) { } // Der Aufrufer hat aufgegeben.
             }
+        }
+
+        // ---------- Direkt vom Hersteller ----------
+        // Eine kleine Windows-Datei, die ihre Signatur von Microsoft in sich trägt.
+        static readonly string Signiert = Ausfuehrer.System32(@"drivers\disk.sys");
+        static byte[] Binaer(byte[] inhalt, string art = "application/octet-stream") { return System.Text.Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Type: " + art + "\r\nContent-Length: " + inhalt.Length + "\r\nConnection: close\r\n\r\n").Concat(inhalt).ToArray(); }
+        static string Summe(byte[] b) { using (var s = System.Security.Cryptography.SHA256.Create()) return BitConverter.ToString(s.ComputeHash(b)).Replace("-", "").ToLowerInvariant(); }
+
+        static void Direktes()
+        {
+            var ids = Json.Lade<Dictionary<string, string[][]>>("programme.json").Values.SelectMany(x => x).Select(p => p[0]).ToList();
+            Ist(ids.Where(Direkt.Ist).OrderBy(x => x).SequenceEqual(Direkt.Quellen.Keys.OrderBy(x => x)) && ids.Count(x => x.StartsWith("direkt:")) == 3, "jede direkte Kennung hat eine Quelle");
+            foreach (var x in Direkt.Quellen)
+            {
+                var q = x.Value; var u = new Uri(q.url); Ist(u.Scheme == "https" && q.hosts.Contains(u.Host) && q.seite.StartsWith("https://") && !string.IsNullOrEmpty(q.firma) && !string.IsNullOrEmpty(q.hersteller), "Quelle vollständig: " + x.Key);
+                Ist((q.version == null) == (q.sha256 == null) && (q.version == null || (q.url.Contains(q.version) && Regex.IsMatch(q.sha256, "^[0-9a-f]{64}$"))), "Version, Adresse und Prüfsumme passen zusammen: " + x.Key);
+                Ist((q.referer != null) == (x.Key == "direkt:amd-software"), "Referer nur bei AMD: " + x.Key); Ist(Direkt.Details(x.Key).Contains(q.hersteller) && Direkt.Seite(x.Key).IndexOf('«') < 0, "Details: " + x.Key);
+            }
+            Ist(Direkt.Quellen["direkt:nvidia-app"].sha256 != null && Direkt.Quellen["direkt:amd-software"].sha256 != null, "NVIDIA und AMD mit fester Prüfsumme");
+            Ist(Direkt.Stand("direkt:roblox") == T("Always the latest version", "Immer die neueste Version") && Direkt.Stand("direkt:nvidia-app") == "Version 11.0.9.603", "Stand");
+            Ist(Winget.Quelle("XPDCJ80KGNRVSS") == "msstore" && Winget.Quelle("9NF8H0H7WMLT") == "msstore" && Winget.Quelle("shinchiro.mpv") == "winget" && Winget.Quelle("7zip.7zip") == "winget", "Store-Kennungen erkannt");
+            foreach (var alt in new[] { "https://teamspeak.com/«en|de»/downloads/", "https://mpv.io/installation/", "https://www.roblox.com/download", "https://www.nvidia.com/«en-us|de-de»/software/nvidia-app/", "https://www.amd.com/«en|de»/products/software/adrenalin.html" }) Ist(ids.Contains(Direkt.Heutige("p:" + alt).Substring(2)), "alte Webadresse zugeordnet: " + alt);
+            Ist(Direkt.Heutige(null) == null && Direkt.Heutige("p:Git.Git") == "p:Git.Git" && Direkt.Heutige("p:https://example.com") == "p:https://example.com", "anderes bleibt");
+
+            // Erkennen, was installiert ist. „winget“ ist, was WinGet meint.
+            Func<string, string, string, ArpEintrag> e = (name, version, firma) => new ArpEintrag { Arp = "x", Name = name, Version = version, Hersteller = firma };
+            Func<string, ArpEintrag[], string> da = (winget, alle) => { var i = new HashSet<string>(winget.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries), StringComparer.OrdinalIgnoreCase); Erkennung.Korrigiere(i, alle); return string.Join(" ", i.OrderBy(x => x, StringComparer.Ordinal)); };
+            const string ts3 = "TeamSpeakSystems.TeamSpeakClient", ts6 = "XPDCJ80KGNRVSS"; var e3 = e("TeamSpeak 3 Client", "3.6.2", "TeamSpeak Systems GmbH"); var e6 = e("TeamSpeak", "6.0.0", "TeamSpeak");
+            Ist(da("", new[] { e6 }) == ts6 && da(ts3, new[] { e6 }) == ts6, "TeamSpeak 6 ist nicht TeamSpeak 3"); Ist(da("", new[] { e3 }) == ts3 && da(ts6, new[] { e3 }) == ts3, "TeamSpeak 3 ist nicht TeamSpeak 6"); Ist(da("", new[] { e3, e6 }) == ts3 + " " + ts6, "beide TeamSpeak");
+            Ist(da("Git.Git", new[] { e("TeamSpeak", "6.0.0", "Fremd"), e("TeamSpeak", "5.0", "TeamSpeak") }) == "Git.Git", "fremdes TeamSpeak zählt nicht");
+            Ist(da("", new[] { e("NVIDIA App 11.0.9.603", "11.0.9.603", "NVIDIA Corporation") }) == "direkt:nvidia-app" && da("", new[] { e("NVIDIA App driver settings", "1.0", "NVIDIA Corporation"), e("NVIDIA MessageBus 3 for NvApp", "3", "NVIDIA Corporation"), e("NVIDIA App 1", "1", null) }) == "", "NVIDIA App erkannt");
+            Ist(da("", new[] { e("AMD Software", "2026.04.15", "Advanced Micro Devices, Inc.") }) == "direkt:amd-software" && da("", new[] { e("AMD Chipset Software", "8", "Advanced Micro Devices, Inc.") }) == "", "AMD Software erkannt");
+            Ist(da("", new[] { e("Roblox Player", "1", "Roblox Corporation") }) == "direkt:roblox" && da("", new[] { e("Roblox Studio", "1", "Roblox Corporation") }) == "", "Roblox erkannt");
+
+            // Laden und Prüfen. Die Adressen sind die echten, geantwortet wird von diesem PC. Statt eines Starts wird nur gezählt.
+            var basis = GitHub.Api; var um = Direkt.Umleitung; var fuehre = GitHub.Fuehre; const string id = "direkt:probe"; var echt = File.ReadAllBytes(Signiert); int starts = 0, code = 0; string gestartet = null; bool gleich = false, gesperrt = false;
+            Direkt.Umleitung = u => new Uri(basis + u.Host + u.PathAndQuery); Signatur.Widerruf = false;
+            GitHub.Fuehre = d => { starts++; gestartet = d; gleich = File.ReadAllBytes(d).SequenceEqual(echt); try { File.WriteAllText(d, "böse"); } catch (IOException) { gesperrt = true; } return code; };
+            Func<Direkt.Quelle> neu = () => Direkt.Quellen[id] = new Direkt.Quelle { hersteller = "Probe", firma = "Microsoft Corporation", version = "1", url = "https://eins.example/a.exe", sha256 = Summe(echt), hosts = new[] { "eins.example", "zwei.example" }, seite = "https://eins.example/" };
+            Func<string> lauf = () => { starts = 0; gestartet = null; Ersatz.Gefragt.Clear(); Ersatz.Verweise.Clear(); try { Direkt.Installiere(id, z => { }); return null; } catch (Meldung x) { return x.Message; } };
+            Func<int> ordner = () => Directory.GetDirectories(System.IO.Path.GetTempPath(), "wut-*").Count(o => File.Exists(System.IO.Path.Combine(o, "setup.exe"))); var vorher = ordner();
+            Action<string, string, string> nein = (was, text, gefragt) => { var m = lauf(); Ist(m != null && m.Contains(text), was + ": " + m); Ist(starts == 0, was + ": nichts gestartet"); Ist(string.Join("|", Ersatz.Gefragt) == gefragt, was + ", gefragt: " + string.Join("|", Ersatz.Gefragt)); Ist(ordner() == vorher, was + ": Datei gelöscht"); };
+            Func<int, string, string> weiter = (c, ziel) => Ersatz.Json(c, "", "Location: " + ziel);
+            try
+            {
+                const string a = "/eins.example/a.exe"; var weg = T("no longer offers this file", "bietet diese Datei nicht mehr an"); var signatur = T("signature is missing or not valid", "Signatur fehlt oder ist nicht gültig");
+                Ersatz.Roh = p => Binaer(echt); neu(); var r = lauf(); Ist(r == null && starts == 1 && gleich && gesperrt, "geprüfte Datei gestartet und bis dahin gesperrt: " + r); Ist(Ersatz.Verweise.Count == 0, "kein Referer"); Ist(gestartet != null && !Directory.Exists(System.IO.Path.GetDirectoryName(gestartet)), "Ordner danach weg");
+                neu().sha256 = null; Ist(lauf() == null && starts == 1, "ohne feste Prüfsumme zählt die Signatur");
+                code = 3010; Ist(lauf() == null, "Neustart nötig ist kein Fehler"); code = 2; r = lauf(); Ist(r != null && r.Contains("2") && starts == 1 && !Directory.Exists(System.IO.Path.GetDirectoryName(gestartet)), "Abbruch im Installer gemeldet: " + r); code = 0;
+
+                neu().sha256 = new string('0', 64); nein("falsche Prüfsumme", T("checksum does not match", "Prüfsumme stimmt nicht"), a);
+                neu().firma = "Microsoft"; nein("falscher Unterzeichner", "Microsoft Corporation", a); neu().firma = "microsoft corporation"; nein("Unterzeichner genau verglichen", "Microsoft Corporation", a);
+                var kaputt = (byte[])echt.Clone(); kaputt[kaputt.Length / 3] ^= 1; Ersatz.Roh = p => Binaer(kaputt); neu().sha256 = Summe(kaputt); nein("veränderte Datei", signatur, a); neu().sha256 = null; nein("veränderte Datei ohne feste Prüfsumme", signatur, a);
+                var ohne = File.ReadAllBytes(System.Reflection.Assembly.GetExecutingAssembly().Location); Ersatz.Roh = p => Binaer(ohne); neu().sha256 = Summe(ohne); nein("Datei ohne Signatur", signatur, a);
+
+                Ersatz.Roh = null; foreach (var c in new[] { 404, 403, 410, 500 }) { var k = c; Ersatz.Antworte = p => Ersatz.Json(k, "nein"); neu(); nein("Antwort " + c, "HTTP " + c, a); Ist(lauf().Contains(weg), "verständlich bei " + c); }
+                Ersatz.Roh = p => Binaer(System.Text.Encoding.UTF8.GetBytes("<html>"), "text/html; charset=utf-8"); neu(); nein("Hilfeseite statt Datei", weg, a); Ersatz.Roh = null;
+                neu().url = "https://fremd.example/a.exe"; nein("falscher Host", "fremd.example", ""); neu().url = "http://eins.example/a.exe"; nein("ohne https", "http://eins.example", "");
+                foreach (var ziel in new[] { "https://fremd.example/a.exe", "//fremd.example/a.exe", "http://zwei.example/a.exe", "https://zwei.example:444/a.exe", "https://zwei.example@fremd.example/a.exe", "https://x@zwei.example/a.exe", "https://zwei.example.fremd.example/a.exe", "file:///C:/Windows/notepad.exe" }) { var z = ziel; Ersatz.Antworte = p => weiter(302, z); neu(); nein("Weiterleitung auf " + z, weg, a); }
+                Ersatz.Antworte = p => weiter(302, "/a.exe"); neu(); nein("endlose Weiterleitung", weg, string.Join("|", Enumerable.Repeat(a, 6)));
+                Ersatz.Antworte = p => weiter(301, "https://zwei.example/b.exe"); Ersatz.Roh = p => p == "/zwei.example/b.exe" ? Binaer(echt) : null; neu(); r = lauf(); Ist(r == null && starts == 1 && string.Join("|", Ersatz.Gefragt) == a + "|/zwei.example/b.exe", "erlaubte Weiterleitung: " + r);
+                Ersatz.Roh = null; Direkt.Umleitung = u => new Uri("http://127.0.0.1:1/"); neu(); nein("kein Netz", T("can't be reached", "nicht erreichbar"), ""); Direkt.Umleitung = u => new Uri(basis + u.Host + u.PathAndQuery);
+
+                // Die echten Einträge: Nur AMD bekommt den Referer. Fehlt die Datei, leitet AMD auf eine Hilfeseite um.
+                Ersatz.Antworte = p => weiter(302, "https://www.amd.com/en/resources/support-articles/faqs/download-incomplete.html");
+                foreach (var x in new[] { "direkt:nvidia-app", "direkt:amd-software", "direkt:roblox" }) { Ersatz.Verweise.Clear(); Ersatz.Gefragt.Clear(); starts = 0; r = null; try { Direkt.Installiere(x, z => { }); } catch (Meldung y) { r = y.Message; } Ist(r != null && r.Contains("www.amd.com") && starts == 0 && Ersatz.Gefragt.Count == 1, "fremde Hilfeseite: " + x + ": " + r); Ist(string.Join("|", Ersatz.Verweise) == (x == "direkt:amd-software" ? "https://www.amd.com/" : ""), "Referer: " + x + " " + string.Join("|", Ersatz.Verweise)); }
+            }
+            finally { Direkt.Quellen.Remove(id); Direkt.Umleitung = um; GitHub.Fuehre = fuehre; Signatur.Widerruf = true; Ersatz.Roh = null; Ersatz.Antworte = Ersatz.Standard; }
         }
 
         static void Ordner()
@@ -987,7 +1057,7 @@ namespace WinUtilityTools
             Klick(f, Sprache.Name("Browser")); Ist(!Steht(f, "LibreWolf") && Steht(f, "Discord"), "Browser eingeklappt"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-zu.png")); Klick(f, Sprache.Name("Browser")); Ist(Steht(f, "LibreWolf"), "Browser ausgeklappt");
             Klick(f, T("Collapse all", "Alle einklappen")); Ist(!Steht(f, "Discord") && !Steht(f, "Blender"), "alle eingeklappt"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-allezu.png")); Klick(f, T("Expand all", "Alle ausklappen")); Ist(Steht(f, "Discord"), "alle ausgeklappt");
             var gross = f.Height; f.Height = 3400; Pumpe(400); Knips(f, System.IO.Path.Combine(ordner, "ablauf-lang.png")); f.Oeffne("Deinstallieren"); Pumpe(300); Knips(f, System.IO.Path.Combine(ordner, "ablauf-deinstallieren.png")); f.Oeffne("Windows-Apps"); Pumpe(300); Knips(f, System.IO.Path.Combine(ordner, "ablauf-apps.png")); f.Height = gross;
-            Entfernen(f, ordner); Aktualisieren(f, ordner); IsoAblauf(f, ordner);
+            Entfernen(f, ordner); Aktualisieren(f, ordner); IsoAblauf(f, ordner); VomHersteller(f, ordner);
             f.Oeffne("Tweaks"); Pumpe(200); Klick(f, T("Turn off activity history", "Aktivitätsverlauf ausschalten")); Klick(f, T("Block location", "Standort sperren")); Ist(Steht(f, T("2 changes", "2 Änderungen")), "zwei vorgemerkt");
             f.Oeffne("Programme"); Pumpe(200); if (!Symbole.Installiert("TailRemote")) { Klick(f, "TailRemote"); Ist(Steht(f, T("3 changes", "3 Änderungen")) || Steht(f, T("4 changes", "4 Änderungen")), "TailRemote bringt Tailscale mit"); } Knips(f, System.IO.Path.Combine(ordner, "ablauf-tailremote.png"));
             Klick(f, T("Apply", "Anwenden")); Ist(Steht(f, T("This will be changed", "Das wird geändert")) && Steht(f, "EnableActivityFeed"), "Vorschau"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-vorschau.png")); Klick(f, T("Cancel", "Abbrechen"));
@@ -1040,6 +1110,43 @@ namespace WinUtilityTools
             var t = f.Fuehre(new List<Posten> { new Posten { K = "x:9", Name = () => "BatteryHub", Art = () => "Probe", Tun = z => GitHub.Installiere(id, z) } }, false); warte(() => Steht(f, T("Not everything worked", "Nicht alles hat geklappt"))); Ist(Steht(f, "BatteryHub\n" + text), "Limit beim Installieren"); Knips(f, System.IO.Path.Combine(ordner, "limit-installieren.png")); Klick(f, T("Close", "Schließen"));
             Ersatz.Antworte = Ersatz.Standard;
         }
+        // Programme direkt vom Hersteller: alter Export, Vorschau, Fehler mit Weg zur Webseite, Verlauf. Es wird nichts gestartet.
+        static void VomHersteller(Fenster f, string ordner)
+        {
+            var inst = f.installiert; var pakete = f.vorhandeneApps; var um = Direkt.Umleitung; var oeffne = f.oeffne; var ziele = new List<string>(); var api = GitHub.Api; var fuehre = GitHub.Fuehre;
+            Func<string, bool> warte = s => { var ende = DateTime.Now.AddSeconds(20); while (!Steht(f, s) && DateTime.Now < ende) Pumpe(100); return Steht(f, s); };
+            try
+            {
+                Direkt.Umleitung = u => new Uri(api + u.Host + u.PathAndQuery); GitHub.Fuehre = d => { Ist(false, "Installer gestartet"); return 0; }; f.oeffne = ziele.Add;
+                f.installiert = new HashSet<string>(StringComparer.OrdinalIgnoreCase); f.vorhandeneApps = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                f.Oeffne("Programme"); Pumpe(200); Ist(Steht(f, "Version 11.0.9.603") && Steht(f, "Version 26.12.1") && Steht(f, T("Always the latest version", "Immer die neueste Version")), "Versionen in der Liste");
+                var rolle = Alle<System.Windows.Controls.ScrollViewer>(f).Where(x => x.IsVisible).OrderByDescending(x => x.ActualWidth * x.ActualHeight).First(); rolle.ScrollToEnd(); Pumpe(200); Knips(f, System.IO.Path.Combine(ordner, "direkt-liste.png")); rolle.ScrollToTop();
+                f.Vormerken(new[] { "p:https://www.nvidia.com/«en-us|de-de»/software/nvidia-app/", "p:direkt:nvidia-app", "p:https://www.roblox.com/download", "p:https://teamspeak.com/«en|de»/downloads/", "p:https://mpv.io/installation/", "p:https://example.com/", "p:9NF8H0H7WMLT" }, "Import"); Pumpe(150);
+                Ist(string.Join("|", f.Ausfuhr()) == "p:direkt:nvidia-app|p:direkt:roblox|p:XPDCJ80KGNRVSS|p:shinchiro.mpv|p:9NF8H0H7WMLT", "alter Export mit Webadressen: " + string.Join("|", f.Ausfuhr())); Ist(Steht(f, T("1 unknown entry skipped", "1 unbekannter Eintrag übergangen")), "Unbekanntes übergangen");
+                Ist(Fenster.LiesAuswahl(Json.Schreib(new Auswahl { programm = Projekt.Name, version = 1, auswahl = f.Ausfuhr() })).SequenceEqual(f.Ausfuhr()), "neue Kennungen überstehen die Datei");
+                Klick(f, T("Apply", "Anwenden")); Pumpe(200); Ist(Steht(f, T("Version 11.0.9.603, updates itself afterwards", "Version 11.0.9.603, aktualisiert sich danach selbst")), "Version in den Details"); Knips(f, System.IO.Path.Combine(ordner, "direkt-vorschau.png"));
+                Klick(f, T("NVIDIA App: open website", "NVIDIA App: Webseite öffnen")); Ist(string.Join("|", ziele) == T("https://www.nvidia.com/en-us/software/nvidia-app/", "https://www.nvidia.com/de-de/software/nvidia-app/"), "Webseite aus den Details: " + string.Join("|", ziele)); ziele.Clear(); Klick(f, T("Cancel", "Abbrechen")); Pumpe(200);
+                Klick(f, T("5 changes queued", "5 Änderungen vorgemerkt")); Klick(f, T("Discard all", "Alle verwerfen")); Pumpe(100);
+
+                // Der echte Weg über Haken und Anwenden, nur antwortet der Hersteller mit 404.
+                Ersatz.Antworte = p => Ersatz.Json(404, "weg"); Klick(f, "AMD Software (Adrenalin)"); Klick(f, T("Apply", "Anwenden")); Pumpe(200); Klick(f, Punkthaken); Klick(f, T("Apply now", "Jetzt anwenden"));
+                Ist(warte(T("Not everything worked", "Nicht alles hat geklappt")) && Steht(f, "HTTP 404") && Steht(f, T("AMD no longer offers this file", "AMD bietet diese Datei nicht mehr an")), "404 verständlich gemeldet"); Knips(f, System.IO.Path.Combine(ordner, "direkt-fehler.png"));
+                Klick(f, T("AMD Software (Adrenalin): open website", "AMD Software (Adrenalin): Webseite öffnen")); Ist(string.Join("|", ziele) == T("https://www.amd.com/en/products/software/adrenalin.html", "https://www.amd.com/de/products/software/adrenalin.html"), "Webseite nach dem Fehler: " + string.Join("|", ziele)); Klick(f, T("Close", "Schließen"));
+                Ist(f.Ausfuhr().SequenceEqual(new[] { "p:direkt:amd-software" }) && !Speicher.Verlauf().Any(v => v.Name.StartsWith("AMD")), "nach dem Fehler noch vorgemerkt, nichts im Verlauf"); Klick(f, T("1 change queued", "1 Änderung vorgemerkt")); Klick(f, T("Discard all", "Alle verwerfen"));
+
+                // Gelungen, mit einer Probe-Datei von Microsoft statt des Installers.
+                int starts = 0; var bytes = File.ReadAllBytes(Signiert); var q = Direkt.Quellen["direkt:roblox"]; var firma = q.firma; q.firma = "Microsoft Corporation"; Signatur.Widerruf = false; GitHub.Fuehre = d => { starts++; return 0; }; Ersatz.Roh = p => Binaer(bytes);
+                try
+                {
+                    var ende = DateTime.Now.AddSeconds(90); do Pumpe(300); while (!f.Bereit && DateTime.Now < ende); f.installiert = new HashSet<string>(StringComparer.OrdinalIgnoreCase); f.vorhandeneApps = new HashSet<string>(StringComparer.OrdinalIgnoreCase); f.Vormerken(new[] { "p:direkt:roblox" }, "Import");
+                    Klick(f, T("Apply", "Anwenden")); Pumpe(200); Klick(f, Punkthaken); Klick(f, T("Apply now", "Jetzt anwenden")); Ist(warte(T("Roblox: done.", "Roblox: erledigt.")) && starts == 1, "Installation gelungen: " + starts); Klick(f, T("Close", "Schließen"));
+                    Ist(f.Ausfuhr().Count == 0 && Speicher.Verlauf().Any(v => v.Name == "Roblox" && v.Art == T("Program installed", "Programm installiert")), "Verlauf nach der Installation");
+                }
+                finally { q.firma = firma; Signatur.Widerruf = true; }
+            }
+            finally { Ersatz.Roh = null; Ersatz.Antworte = Ersatz.Standard; Direkt.Umleitung = um; GitHub.Fuehre = fuehre; f.oeffne = oeffne; }
+            var bis = DateTime.Now.AddSeconds(90); do Pumpe(300); while (!f.Bereit && DateTime.Now < bis); f.installiert = inst; f.vorhandeneApps = pakete; f.OhneLadefehler(); f.Oeffne("Programme"); Pumpe(100);
+        }
         // Benutzt erfundene Programme. Die Vorschau wird immer abgebrochen.
         static void Entfernen(Fenster f, string ordner)
         {
@@ -1062,7 +1169,6 @@ namespace WinUtilityTools
                 var n = System.Windows.Automation.AutomationProperties.GetName(b);
                 if (b is System.Windows.Controls.CheckBox) { if (l != null) l.Add(n.Replace(T(", installed", ", installiert"), "*")); }
                 else if (b is System.Windows.Controls.Primitives.ToggleButton) { l = null; var kat = kategorien.FirstOrDefault(k => Sprache.Name(k) == n); if (kat != null) d[kat] = l = new List<string>(); }
-                else if (l != null && n.EndsWith(T(": open website", ": Website öffnen"))) l.Add(n.Replace(T(": open website", ": Website öffnen"), ""));
             }
             return d;
         }
@@ -1080,14 +1186,14 @@ namespace WinUtilityTools
             Func<System.Windows.Controls.TextBox> feld = () => Alle<System.Windows.Controls.TextBox>(f).First(x => System.Windows.Automation.AutomationProperties.GetName(x) == T("Search", "Suchen"));
 
             f.installiert = null; f.vorhandeneApps = null; f.Oeffne("Programme"); f.AllesAuf(); Pumpe(200); Ist(nurAbisZ(), "vor dem Laden A bis Z");
-            Klick(f, Sprache.Name("Medien")); var web = Alle<System.Windows.Controls.Button>(f).First(x => System.Windows.Automation.AutomationProperties.GetName(x) == T("NVIDIA App: open website", "NVIDIA App: Website öffnen")); web.Focus(); Pumpe(100); rolle.ScrollToVerticalOffset(300); Pumpe(100); var stand = rolle.VerticalOffset; Ist(stand == 300, "Bildlauf gesetzt: " + stand);
+            Klick(f, Sprache.Name("Medien")); var knopf = Alle<System.Windows.Controls.Button>(f).First(x => x.Content as string == T("Export", "Exportieren")); knopf.Focus(); Pumpe(100); rolle.ScrollToVerticalOffset(300); Pumpe(100); var stand = rolle.VerticalOffset; Ist(stand == 300, "Bildlauf gesetzt: " + stand);
             f.installiert = da; f.Erneuere(); Pumpe(200); gleich("Browser", "Brave*|Firefox*|Floorp|Google Chrome|LibreWolf|Opera|Opera GX|Tor Browser|Ungoogled Chromium|Vivaldi|Waterfox|Zen Browser", "solange die Apps fehlen, wird nicht umsortiert");
             f.vorhandeneApps = xbox; f.Erneuere(); Pumpe(200);
             gleich("Browser", "Floorp|Google Chrome|LibreWolf|Opera|Opera GX|Tor Browser|Ungoogled Chromium|Vivaldi|Waterfox|Zen Browser|Brave*|Firefox*", "Installiertes hinten");
-            gleich("Kommunikation", "Element|Microsoft Teams|Proton Mail|Signal|Slack|TeamSpeak 3|TeamSpeak 6|Telegram|Thunderbird|WhatsApp|Zoom|Discord*", "Website-Knopf zählt als nicht installiert");
+            gleich("Kommunikation", "Element|Microsoft Teams|Proton Mail|Signal|Slack|TeamSpeak 3|TeamSpeak 6|Telegram|Thunderbird|WhatsApp|Zoom|Discord*", "TeamSpeak 3 und 6 getrennt");
             gleich(spiele, launcher + "|EA app*|Steam*|Xbox*|Roblox|Valorant|League of Legends*", "Launcher und Spiele getrennt");
             Ist(Angezeigt(f).Keys.SequenceEqual(pr.Keys), "Kategorien in gleicher Reihenfolge"); gleich("Medien", "", "Medien bleibt eingeklappt");
-            Ist(rolle.VerticalOffset == stand, "Bildlauf bleibt: " + rolle.VerticalOffset); Ist(Fokus(f) == T("NVIDIA App: open website", "NVIDIA App: Website öffnen"), "Fokus bleibt: " + Fokus(f));
+            Ist(rolle.VerticalOffset == stand, "Bildlauf bleibt: " + rolle.VerticalOffset); Ist(knopf.IsKeyboardFocused || Fokus(f) == T("Export", "Exportieren"), "Fokus bleibt: " + Fokus(f));
             rolle.ScrollToTop(); Pumpe(100); Knips(f, bild + ".png"); Klick(f, Sprache.Name("Medien"));
 
             // Alle Launcher installiert: Die Spiele bleiben trotzdem darunter.

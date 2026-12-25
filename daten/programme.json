@@ -19,7 +19,7 @@
   ["Mozilla.Thunderbird","Thunderbird","Email and calendar","E-Mail und Kalender"],
   ["Telegram.TelegramDesktop","Telegram","Messenger with cloud storage","Messenger mit Cloud-Speicher"],
   ["TeamSpeakSystems.TeamSpeakClient","TeamSpeak 3","Voice chat on your own servers","Sprachchat über eigene Server"],
-  ["https://teamspeak.com/«en|de»/downloads/","TeamSpeak 6","Successor to TeamSpeak 3, still in beta","Nachfolger von TeamSpeak 3, noch Beta"],
+  ["XPDCJ80KGNRVSS","TeamSpeak 6","Successor to TeamSpeak 3","Nachfolger von TeamSpeak 3"],
   ["Zoom.Zoom","Zoom","Video meetings","Videokonferenzen"],
   ["Element.Element","Element","Chat over the Matrix network","Chat über das Matrix-Netzwerk"],
   ["9NKSQGP7F2NH","WhatsApp","Messenger, linked to your phone","Messenger, verknüpft mit dem Handy","5319275A.WhatsAppDesktop"],
@@ -44,7 +44,7 @@
   ["RiotGames.LeagueOfLegends.EUW","League of Legends","MOBA from Riot","MOBA von Riot",null,null,"Spiele"],
   ["HeroicGamesLauncher.HeroicGamesLauncher","Heroic Games Launcher","Epic, GOG, and Amazon games in one","Spiele von Epic, GOG und Amazon in einem"],
   ["Nvidia.GeForceNow","GeForce NOW","Stream games from the cloud","Spiele aus der Cloud streamen"],
-  ["https://www.roblox.com/download","Roblox","Platform with games from its players","Plattform mit Spielen von Spielern",null,null,"Spiele"],
+  ["direkt:roblox","Roblox","Platform with games from its players","Plattform mit Spielen von Spielern",null,null,"Spiele"],
   ["ItchIo.Itch","itch.io","Indie games","Indie-Spiele"],
   ["MoonlightGameStreamingProject.Moonlight","Moonlight","Play games from another PC over the network","Spiele von einem anderen PC übers Netzwerk spielen"],
   ["LizardByte.Sunshine","Sunshine","Streams games from this PC to Moonlight","Streamt Spiele von diesem PC an Moonlight"]
@@ -63,7 +63,7 @@
   ["dotPDN.PaintDotNet","Paint.NET","Simple image editing","Einfache Bildbearbeitung"],
   ["IrfanSkiljan.IrfanView","IrfanView","Fast image viewer","Schneller Bildbetrachter"],
   ["PeterPawlowski.foobar2000","foobar2000","Lightweight music player","Schlanker Musikplayer"],
-  ["https://mpv.io/installation/","mpv","Minimalist video player","Minimalistischer Videoplayer"],
+  ["shinchiro.mpv","mpv","Minimalist video player, unofficial package","Minimalistischer Videoplayer, inoffizielles Paket"],
   ["clsid2.mpc-hc","MPC-HC","Lightweight video player","Schlanker Videoplayer"],
   ["Apple.iTunes","iTunes","Music, plus sync for iPhone and iPad","Musik, dazu Abgleich mit iPhone und iPad"],
   ["Jellyfin.Server","Jellyfin Server","Your own media server, open source","Eigener Medienserver, quelloffen"],
@@ -168,8 +168,9 @@
   ["WiresharkFoundation.Wireshark","Wireshark","Analyze network traffic","Netzwerkverkehr untersuchen"]
 ],
 "Runtimes & Treiber":[
-  ["https://www.nvidia.com/«en-us|de-de»/software/nvidia-app/","NVIDIA App","Drivers and settings for GeForce cards","Treiber und Einstellungen für GeForce-Karten"],
-  ["https://www.amd.com/«en|de»/products/software/adrenalin.html","AMD Software (Adrenalin)","Drivers and settings for Radeon cards","Treiber und Einstellungen für Radeon-Karten"],
+  ["direkt:nvidia-app","NVIDIA App","Drivers and settings for GeForce cards","Treiber und Einstellungen für GeForce-Karten"],
+  ["direkt:amd-software","AMD Software (Adrenalin)","Drivers and settings for Radeon cards","Treiber und Einstellungen für Radeon-Karten"],
+  ["9NF8H0H7WMLT","NVIDIA Control Panel","Display and 3D settings for NVIDIA cards","NVIDIA Systemsteuerung: Bild und 3D einstellen","NVIDIACorp.NVIDIAControlPanel"],
   ["Microsoft.VCRedist.2015+.x64","Visual C++ 2015–2026 (x64)","Runtime for 64-bit programs","Laufzeit für 64-Bit-Programme"],
   ["Microsoft.VCRedist.2015+.x86","Visual C++ 2015–2026 (x86)","Runtime for 32-bit programs","Laufzeit für 32-Bit-Programme"],
   ["Microsoft.VCRedist.2013.x64","Visual C++ 2013 (x64)","Runtime for 64-bit programs","Laufzeit für 64-Bit-Programme"],
