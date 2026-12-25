@@ -14,21 +14,21 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v7
-      - name: Bauen und testen
+      - name: Build and test
         shell: powershell
         run: |
           $v = if ($env:GITHUB_REF -match '^refs/tags/v(\d+\.\d+\.\d+)$') { $Matches[1] } else { '0.0.0' }
           .\build.ps1 -Test
           .\ausgabe\Tests.exe
-          if ($LASTEXITCODE) { throw 'Tests fehlgeschlagen.' }
+          if ($LASTEXITCODE) { throw 'Tests failed.' }
           .\build.ps1 -Version $v
           (Get-FileHash ausgabe\WinUtilityTools.exe).Hash.ToLower() + '  WinUtilityTools.exe' | Set-Content ausgabe\SHA256.txt -Encoding ascii
           Get-Content ausgabe\SHA256.txt
-      - name: Release anlegen
+      - name: Create release
         if: startsWith(github.ref, 'refs/tags/v')
         shell: powershell
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create $env:GITHUB_REF_NAME ausgabe\WinUtilityTools.exe ausgabe\SHA256.txt --verify-tag --title "Win Utility Tools $env:GITHUB_REF_NAME" --generate-notes
-          if ($LASTEXITCODE) { throw 'Release fehlgeschlagen.' }
+          if ($LASTEXITCODE) { throw 'Release failed.' }

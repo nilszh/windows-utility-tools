@@ -2,56 +2,68 @@
 
 # WUT – Win Utility Tools
 
-Programme installieren, Windows anpassen, aufräumen und Treiber finden. Alles in einem Fenster, auf Deutsch, für Windows 11.
+**English** | [Deutsch](README.de.md)
 
-## Starten
+Install programs, tweak Windows, clean up, and find drivers. All in one window, in English or German, for Windows 11.
 
-Entweder `WinUtilityTools.exe` unter [Releases](https://github.com/nilszh/win-utility-tools/releases/latest) herunterladen, oder in PowerShell:
+## Get started
+
+Either download `WinUtilityTools.exe` from [Releases](https://github.com/nilszh/win-utility-tools/releases/latest), or run this in PowerShell:
 
 ```powershell
 irm https://raw.githubusercontent.com/nilszh/win-utility-tools/main/start.ps1 | iex
 ```
 
-Das Programm braucht Administratorrechte. Die .exe ist nicht signiert, deshalb kann Windows SmartScreen beim ersten Start warnen. Die SHA256-Prüfsumme steht bei jedem Release.
+The program needs administrator rights. The .exe is not signed, so Windows SmartScreen may warn you the first time you start it. Every release lists its SHA256 checksum.
 
-## Funktionen
+WUT starts in English. To switch to German, open **Settings** and choose **Deutsch** at the top.
 
-- **Übersicht und Hardware:** Mainboard, Grafikkarte, Prozessor, RAM und mehr, mit Knopf zur Treiberseite des Herstellers
-- **Programme:** installieren und aktualisieren über WinGet, Auswahl als Datei speichern und laden. Was schon installiert ist, ist ausgegraut.
-- **Deinstallieren:** alle Programme auf dem PC, auch solche, die nicht in der Liste stehen
-- **Tweaks:** Datenschutz, Werbung, Explorer, Taskleiste, Spiele und System
-- **Windows-Apps, Autostart, Windows Update, Werkzeuge und Aufräumen**
-- **Wiederherstellung:** Wiederherstellungspunkte erstellen, laden und löschen. Vor jeder Änderung am System legt das Programm einen Punkt an, wenn du den Haken in der Bestätigung nicht entfernst.
-- **Updates:** Das Programm sucht beim Start auf GitHub nach einer neuen Version und installiert sie auf Wunsch. Die Suche lässt sich ausschalten. Ein Klick auf die Version unten links sucht von Hand, installiert das Update oder wechselt zu einer älteren Version (ab 0.4.0). Darunter führen drei Symbole zum GitHub-Projekt, zur Webseite und zu Ko-Fi.
-- **Verlauf:** vor jedem Tweak werden die bisherigen Werte gesichert und lassen sich zurückholen
+## Features
 
-Nichts wird sofort geändert. Alles sammelt sich unten rechts als Auftrag und wird vor dem Anwenden mit altem und neuem Wert angezeigt. Ausnahme sind die Werkzeuge, sie starten einzeln nach einer Rückfrage.
+- **Overview and Hardware:** motherboard, graphics card, processor, memory, and more, with a button that opens the manufacturer's driver page
+- **Programs:** install and update through WinGet, save your selection to a file and load it again. Programs you already have are grayed out.
+- **Uninstall:** every program on your PC, including those that are not in the list
+- **Tweaks:** privacy, ads, File Explorer, taskbar, games, and system
+- **Windows apps, Startup, Windows Update, Tools, and Cleanup**
+- **Restore:** create, load, and delete restore points. The program creates one before every change to the system, unless you clear the check box in the confirmation.
+- **Updates:** at startup, the program checks GitHub for a new version and installs it if you want. You can turn this check off. Click the version in the lower left to check manually, install the update, or switch to an older version (0.4.0 or later). The three icons below it lead to the GitHub project, the website, and Ko-fi.
+- **History:** your previous values are backed up before every tweak, and you can restore them
 
-## Umstieg von „Windows Utility Tools“
+Nothing changes right away. Everything you choose is queued in the lower right and shown with its old and new value before you apply it. Tools are the exception: each one starts on its own after you confirm.
 
-So hieß WUT bis Version 0.3.1. Diese Versionen finden das Update auf 0.4.0 nicht selbst, lade es einmal von Hand. Einstellungen, gesicherte Werte und Verlauf übernimmt WUT beim ersten Start, die alten bleiben liegen. Versionen vor 0.4.0 gibt es nur noch von Hand über [Releases](https://github.com/nilszh/win-utility-tools/releases).
+## Moving from “Windows Utility Tools”
+
+That was WUT's name up to version 0.3.1. Those versions can't find the update to 0.4.0 themselves, so download it manually once. WUT takes over your settings, backed-up values, and history the first time it starts and leaves the old ones in place. Versions before 0.4.0 are only available manually from [Releases](https://github.com/nilszh/win-utility-tools/releases).
 
 ## Icons
 
-Icons installierter Programme liest das Programm vom PC. Die übrigen lädt es beim ersten Start von Google, DuckDuckGo, GitHub oder Microsoft und speichert sie unter `%LOCALAPPDATA%\Win Utility Tools\Icons`. Im Repository liegen keine fremden Logos.
+The program reads the icons of installed programs from your PC. It downloads the others from Google, DuckDuckGo, GitHub, or Microsoft the first time it starts and saves them in `%LOCALAPPDATA%\Win Utility Tools\Icons`. This repository contains no third-party logos.
 
-## Listen ergänzen
+## Adding to the lists
 
-Die Listen liegen als JSON unter `daten/`. Ein Programm ist eine Zeile: `["WinGet-Kennung", "Name", "Beschreibung"]`. Dazu gehört ein Eintrag in `icons.json` mit der Website des Programms oder der Adresse eines Bildes. Die Reihenfolge ist egal, das Programm sortiert von A bis Z. Ein Registry-Eintrag bei Tweaks hat die Form `Pfad|Name|neuer Wert|Windows-Standard|Typ`. Ein leerer Standard heißt, dass es den Wert normalerweise nicht gibt, Typ `s` steht für Text.
+The lists are JSON files in `daten/`. Every text appears twice, English first, then German.
 
-## Bauen
+- **Program** (`programme.json`): `["WinGet ID", "Name", "English description", "German description"]`. It also needs an entry in `icons.json` with the program's website or the address of an image.
+- **Windows app** (`windows-apps.json`): `["Package", "English name", "German name", "English description", "German description"]`
+- **Tweak or tool** (`tweaks.json`, `werkzeuge.json`): `"name": ["English", "German"]`, and the same for `text` and `knopf` (the button). A registry entry has the form `path|name|new value|Windows default|type`. An empty default means that the value normally doesn't exist, and type `s` stands for text.
+- **Group** (`gruppen.json`): the name shown for each group. The German name in the lists is only the key.
+- **Commands and web addresses:** use `«english|german»` for the parts that differ.
 
-Windows 11 bringt alles mit, es muss nichts installiert werden:
+The order doesn't matter, because the program sorts everything from A to Z in the selected language. The tests report any text that is missing in one language.
+
+## Building
+
+Windows 11 comes with everything you need, so there is nothing to install:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File build.ps1 -Version 1.0.0
 powershell -ExecutionPolicy Bypass -File build.ps1 -Test; .\ausgabe\Tests.exe
 ```
 
-Ein Tag wie `v1.0.0` baut die .exe auf GitHub und legt sie als Release ab.
+A tag such as `v1.0.0` builds the .exe on GitHub and publishes it as a release.
 
-## Rechte
+## Legal
 
-WUT ist ein privates Projekt und gehört nicht zu Microsoft. Windows ist eine Marke von Microsoft.
+WUT is a private project and is not affiliated with Microsoft. Windows is a trademark of Microsoft.
 
-Alle Rechte vorbehalten, siehe [LICENSE](LICENSE). Namen und Marken der aufgeführten Programme gehören ihren Herstellern.
+All rights reserved, see [LICENSE](LICENSE) (in German). The names and trademarks of the listed programs belong to their owners.

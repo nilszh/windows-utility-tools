@@ -1,7 +1,7 @@
 # Baut "Win Utility Tools.exe" mit dem C#-Compiler, der in Windows enthalten ist.
 param([string]$Version = '0.0.0', [switch]$Test)
 $ErrorActionPreference = 'Stop'
-if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "Version muss wie 1.2.3 aussehen: $Version" }
+if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "Version must look like 1.2.3: $Version" }
 Set-Location $PSScriptRoot
 $fw = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
 New-Item -ItemType Directory -Force ausgabe | Out-Null
@@ -9,7 +9,7 @@ New-Item -ItemType Directory -Force ausgabe | Out-Null
 using System.Reflection;
 [assembly: AssemblyTitle("Win Utility Tools")]
 [assembly: AssemblyProduct("Win Utility Tools")]
-[assembly: AssemblyCopyright("Alle Rechte vorbehalten")]
+[assembly: AssemblyCopyright("All rights reserved")]
 [assembly: AssemblyVersion("$Version.0")]
 [assembly: AssemblyFileVersion("$Version.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8", FrameworkDisplayName = ".NET Framework 4.8")]
@@ -24,4 +24,4 @@ if ($Test) {
 } else {
     & "$fw\csc.exe" $opt /target:winexe /main:WinUtilityTools.Programm /win32manifest:src\app.manifest /win32icon:src\app.ico '/out:ausgabe\WinUtilityTools.exe' $quellen
 }
-if ($LASTEXITCODE) { throw 'Kompilieren fehlgeschlagen.' }
+if ($LASTEXITCODE) { throw 'Compilation failed.' }
