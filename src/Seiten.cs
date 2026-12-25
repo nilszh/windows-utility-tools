@@ -39,7 +39,7 @@ namespace WinUtilityTools
                     { "Deinstallieren", new SeitenInfo { Name = () => Sprache.T("Uninstall", "Deinstallieren"), Kenn = "d:", Icon = "M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14.5 14.5l5 5 M19.5 14.5l-5 5" } },
                     { "Programm-Updates", new SeitenInfo { Name = () => Sprache.T("Program updates", "Programm-Updates"), Kenn = "v:", Icon = "M20 11 A8 8 0 1 0 18 17 M20 5v6h-6", Kurz = () => updates == null ? Sprache.T("Checking …", "Wird gesucht …") : updates.Count == 0 ? Sprache.T("Everything is up to date", "Alles aktuell") : Sprache.Anzahl(updates.Count, "update available", "updates available", "Update verfügbar", "Updates verfügbar") } },
                     { "Windows-Apps", new SeitenInfo { Name = () => Sprache.T("Windows apps", "Windows-Apps"), Kenn = "a:", Icon = "M4 5h16v14H4z M4 9h16" } },
-                    { "Autostart", new SeitenInfo { Name = () => Sprache.T("Startup", "Autostart"), Kenn = "s:", Icon = "M12 3v9 M6.5 7 A8 8 0 1 0 17.5 7", Kurz = () => Sprache.Anzahl(autostart.Count(x => x.An), "program starts with Windows", "programs start with Windows", "Programm startet mit", "Programme starten mit") } },
+                    { "Autostart", new SeitenInfo { Name = () => Sprache.T("Startup", "Autostart"), Kenn = "s:", Icon = "M12 3v9 M6.5 7 A8 8 0 1 0 17.5 7", Kurz = () => { if (!autostartDa) return Sprache.T("Reading …", "Wird gelesen …"); var n = autostart.Count(x => x.Defekt); return Sprache.Anzahl(autostart.Count(x => x.An && !x.Defekt), "program starts with Windows", "programs start with Windows", "Programm startet mit", "Programme starten mit") + (n == 0 ? "" : Sprache.T(", " + n + " broken", ", " + n + " defekt")); } } },
                     { "Tweaks", new SeitenInfo { Name = () => Sprache.T("Tweaks", "Tweaks"), Kenn = "t:", Icon = "M4 8h9 M17 8h3 M4 16h3 M11 16h9 M15 6v4 M9 14v4" } },
                     { "Windows Update", new SeitenInfo { Name = () => Sprache.T("Windows Update", "Windows Update"), Kenn = "u:", Icon = "M12 3 L19 6 V11 C19 16 16 19 12 21 8 19 5 16 5 11 V6 Z M9 12l2 2 4-4", Kurz = () => Sprache.T("Mode: ", "Modus: ") + UpdateModus().Name } },
                     { "Werkzeuge", new SeitenInfo { Name = () => Sprache.T("Tools", "Werkzeuge"), Icon = "M20 7 A4.5 4.5 0 0 1 14 12 L8 20 4 16 12 10 A4.5 4.5 0 0 1 17 4 L14.5 6.5 17.5 9.5 Z" } },
@@ -89,7 +89,8 @@ namespace WinUtilityTools
         internal HashSet<string> installiert, vorhandeneApps;
         internal List<Installiertes> aufDemPc;
         internal List<ProgrammUpdate> updates; internal List<Ungeprueft> updatesOffen = new List<Ungeprueft>();
-        internal List<AutostartEintrag> autostart = new List<AutostartEintrag>();
+        internal List<AutostartEintrag> autostart = new List<AutostartEintrag>(); bool autostartDa;
+        internal Func<List<AutostartEintrag>> holeAutostart = () => Autostart.Lies(); // Tests setzen Probe-Orte ein.
         List<Muell> muell = Aufraeumen.Liste();
         internal List<Geraet> geraete;
         internal List<Punkt> punkte;
@@ -105,7 +106,7 @@ namespace WinUtilityTools
         void LadeAlles(bool frisch = false)
         {
             runde++; ladefehler.Clear(); Symbole.Vergiss();
-            autostart = Autostart.Lies();
+            autostart = new List<AutostartEintrag>(); autostartDa = false;
             muell = Aufraeumen.Liste(); muellFertig = false; installiert = null; aufDemPc = null; updates = null; punkte = null; vorhandeneApps = null;
             Zeichne();
             Lade("Programme", () => { var i = Winget.Installiert(); foreach (var p in AlleProgramme) if (Symbole.Installiert(p[1], !GitHub.Ist(p[0])) || Laufzeit.Da(p[0])) i.Add(p[0]); Erkennung.Korrigiere(i, Installierte.Alle()); return i; }, x => { installiert = x; Bereinige(); }, "Übersicht", "Deinstallieren");
@@ -115,6 +116,7 @@ namespace WinUtilityTools
                 x => { updates = x.Item1; updatesOffen = x.Item3; ImageSource b; foreach (var u in x.Item2) if (u.Value != null && !(bilder.TryGetValue("p:" + u.Key.Id, out b) && b != null)) bilder["p:" + u.Key.Id] = u.Value; }, "Übersicht");
             Lade("Windows-Apps", () => WindowsApps.Vorhanden(Admin()), x => { vorhandeneApps = x; Bereinige(); }, "Programme", "Deinstallieren");
             Lade("Aufräumen", () => { foreach (var m in muell) m.Groesse = m.Messe(); return true; }, x => muellFertig = true, "Übersicht");
+            Lade("Autostart", holeAutostart, x => { autostart = x; autostartDa = true; foreach (var a in x) if (a.Bild != null) bilder["s:" + a.Schluessel] = a.Bild; Bereinige(); }, "Übersicht", "Verlauf");
             Lade("Wiederherstellung", Wiederherstellung.Liste, x => punkte = x);
             if (!updateGesucht && SucheBeimStart) { updateGesucht = true; var y = SucheUpdate(false); }
             if (geraete == null) Lade("Hardware", Hardware.Lies, x => geraete = x, "Übersicht");
@@ -122,17 +124,16 @@ namespace WinUtilityTools
             {
                 var d = new Dictionary<string, ImageSource>();
                 foreach (var p in programme.Values.SelectMany(x => x)) d["p:" + p[0]] = Symbole.Lade(Symbole.PfadFuer(p[1]));
-                foreach (var a in autostart) d["s:" + a.Schluessel] = Symbole.Lade(Environment.ExpandEnvironmentVariables(a.Exe));
                 foreach (var a in apps) d["a:" + a[0]] = Symbole.App(a[0]);
                 return d;
-            }, x => { foreach (var k in x) if (k.Value != null) bilder[k.Key] = k.Value; LadeNetzIcons(); }, "Programme", "Autostart", "Windows-Apps");
+            }, x => { foreach (var k in x) if (k.Value != null) bilder[k.Key] = k.Value; LadeNetzIcons(); }, "Programme", "Windows-Apps");
         }
         // Vorgemerktes, das sich inzwischen erledigt hat, fällt aus dem Auftrag.
         void Bereinige()
         {
             var da = new HashSet<string>(AlleProgramme.Where(IstInstalliert).Select(p => "p:" + p[0]));
             var weg = aufDemPc == null || vorhandeneApps == null ? null : new HashSet<string>(Entfernbar().Select(p => p.K));
-            if (auftrag.RemoveAll(p => da.Contains(p.K) || (weg != null && p.K.StartsWith("d:") && !weg.Contains(p.K))) > 0) { ZeichneNav(); ZeichneUnten(); }
+            if (auftrag.RemoveAll(p => da.Contains(p.K) || (weg != null && p.K.StartsWith("d:") && !weg.Contains(p.K)) || (autostartDa && p.Start != null && !autostart.Any(e => e.Schluessel == p.Start.Schluessel && e.Stempel == p.Start.Stempel && (p.Loescht || e.An == p.Start.An)))) > 0) { ZeichneNav(); ZeichneUnten(); }
         }
         // Was auf diesem PC kein Icon hat, bekommt eins aus dem Internet.
         void LadeNetzIcons()
@@ -210,8 +211,21 @@ namespace WinUtilityTools
         Posten PostenAutostart(AutostartEintrag e)
         {
             var an = !e.An;
-            return new Posten { K = "s:" + e.Schluessel, Name = () => e.Name, Art = () => an ? Sprache.T("Turn on startup", "Autostart einschalten") : Sprache.T("Turn off startup", "Autostart ausschalten"), VerlaufArt = () => an ? Sprache.T("Startup turned on", "Autostart eingeschaltet") : Sprache.T("Startup turned off", "Autostart ausgeschaltet"), VerlaufSchluessel = "s:" + e.Schluessel, Details = () => e.Quelle() + ": " + e.Befehl + "\n" + (an ? Sprache.T("Off → On", "Aus → An") : Sprache.T("On → Off", "An → Aus")), Tun = z => Autostart.Setze(e, an) };
+            return new Posten { K = "s:" + e.Schluessel, Name = () => e.Anzeige, Art = () => an ? Sprache.T("Turn on startup", "Autostart einschalten") : Sprache.T("Turn off startup", "Autostart ausschalten"), VerlaufArt = () => an ? Sprache.T("Startup turned on", "Autostart eingeschaltet") : Sprache.T("Startup turned off", "Autostart ausgeschaltet"), VerlaufSchluessel = "s:" + e.Schluessel, Start = e, Details = () => e.Quelle() + ": " + e.Befehl + "\n" + (an ? Sprache.T("Off → On", "Aus → An") : Sprache.T("On → Off", "An → Aus")), Tun = z => Autostart.Setze(e, an) };
         }
+        // Dieselbe Kennung wie beim Schalten: Beides zugleich geht nicht.
+        internal Posten PostenLoeschen(AutostartEintrag e)
+        {
+            var id = "start-" + Guid.NewGuid().ToString("N"); Func<string> art = () => Sprache.T("Delete startup entry", "Autostart-Eintrag löschen");
+            return new Posten { K = "s:" + e.Schluessel, Loescht = true, Start = e, Name = () => e.Anzeige, Art = art, VerlaufArt = () => Sprache.T("Startup entry deleted", "Autostart-Eintrag gelöscht"), VerlaufSchluessel = "l:" + id,
+                Text = () => art() + ". " + (e.Defekt ? Sprache.T("You can bring it back from the history.", "Über den Verlauf bekommst du ihn zurück.") : Sprache.T("Only the startup entry is deleted, not the program. Turning it off is often enough. You can bring it back from the history.", "Nur der Autostart-Eintrag wird gelöscht, nicht das Programm. Ausschalten reicht oft. Über den Verlauf bekommst du ihn zurück.")),
+                Details = () => (e.Grund == null ? "" : e.Grund() + "\n") + e.Quelle() + ": " + StartBefehl(e.Befehl), Tun = z => Autostart.Loesche(e, id) };
+        }
+        Posten PostenZurueck(string id, AutostartSicherung s)
+        {
+            return new Posten { K = "r:" + id, Name = () => new AutostartEintrag { Name = s.Name }.Anzeige, Art = () => Sprache.T("Restore startup entry", "Autostart-Eintrag wiederherstellen"), VerlaufArt = () => Sprache.T("Startup entry restored", "Autostart-Eintrag wiederhergestellt"), Details = () => (s.Pfad == null ? "" : s.Pfad + "\n") + StartBefehl(s.Befehl), Tun = z => Autostart.Hole(id) };
+        }
+        static string StartBefehl(string s) { return string.IsNullOrWhiteSpace(s) ? Sprache.T("(empty)", "(leer)") : s; }
         Posten PostenUpdate(ProgrammUpdate u) { return new Posten { K = "v:" + u.Id, Name = () => u.Name, Art = () => Sprache.T("Update from " + u.Alt + " to " + u.Neu, "Von " + u.Alt + " auf " + u.Neu + " aktualisieren"), VerlaufArt = () => Sprache.T("Updated from " + u.Alt + " to " + u.Neu, "Aktualisiert von " + u.Alt + " auf " + u.Neu), Tun = z => { if (GitHub.Ist(u.Id)) GitHub.Installiere(u.Id, z); else Winget.Aktualisiere(u.Id, z); }, Details = GitHubDetails(u.Id) }; }
         Posten PostenMuell(Muell m) { return new Posten { K = "c:" + m.Id, Name = m.Name, Art = () => Sprache.T("Delete, ", "Löschen, ") + Groesse(m.Groesse), VerlaufArt = () => Sprache.T("Deleted, about ", "Gelöscht, etwa ") + Groesse(m.Groesse), Risiko = m.Risiko, Tun = z => m.Loesche() }; }
 
@@ -320,13 +334,17 @@ namespace WinUtilityTools
         // Inhalt einer Zeile: Symbol, Name mit Marke, Beschreibung, rechts beliebige Elemente.
         FrameworkElement Zeile(FrameworkElement symbol, string name, string text, int risiko, bool block, params UIElement[] rechts)
         {
+            return Zeile(symbol, name, text, risiko > 0 ? Marke(RisikoText(risiko), risiko) : null, block, rechts);
+        }
+        FrameworkElement Zeile(FrameworkElement symbol, string name, string text, Border m, bool block, params UIElement[] rechts)
+        {
             var d = new DockPanel();
             if (symbol != null) d.Children.Add(symbol);
             var r = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             foreach (var x in rechts) if (x != null) r.Children.Add(x);
             DockPanel.SetDock(r, Dock.Right); d.Children.Add(r);
             var kopf = new DockPanel { LastChildFill = false }; var n = Text(name, "Text", true);
-            if (risiko > 0) { var m = Marke(RisikoText(risiko), risiko); DockPanel.SetDock(m, Dock.Right); kopf.LastChildFill = true; var g = new Grid { HorizontalAlignment = HorizontalAlignment.Left }; g.ColumnDefinitions.Add(new ColumnDefinition()); g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); Grid.SetColumn(m, 1); g.Children.Add(n); g.Children.Add(m); kopf.Children.Add(g); }
+            if (m != null) { DockPanel.SetDock(m, Dock.Right); kopf.LastChildFill = true; var g = new Grid { HorizontalAlignment = HorizontalAlignment.Left }; g.ColumnDefinitions.Add(new ColumnDefinition()); g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); Grid.SetColumn(m, 1); g.Children.Add(n); g.Children.Add(m); kopf.Children.Add(g); }
             else kopf.Children.Add(n);
             if (string.IsNullOrEmpty(text)) { d.Children.Add(kopf); return d; }
             var t = Text(text, "Leise", false, "FsKlein");
@@ -379,6 +397,34 @@ namespace WinUtilityTools
             var b = Karte(Zeile(symbol, name, text, risiko, false, v, extra, s));
             Action zeig = () => { var w = Vorgemerkt(k); v.Visibility = w ? Visibility.Visible : Visibility.Hidden; b.Tag = w ? "an" : null; s.IsChecked = an != w; AutomationProperties.SetItemStatus(s, w ? v.Text : ""); AutomationProperties.SetHelpText(s, w ? v.Text : ""); };
             zeig(); s.Click += (o, e) => { if (Vorgemerkt(k)) Entmerke(k); else Merke(p()); zeig(); };
+            return b;
+        }
+
+        Action startNeu; // frischt den Knopf „Defekte Einträge aufräumen“ auf
+        // Eine Zeile im Autostart: Schalten und Löschen schließen sich aus. Was zum Löschen vorgemerkt ist, lässt sich nicht schalten.
+        UIElement Startzeile(AutostartEintrag e)
+        {
+            var k = "s:" + e.Schluessel; var name = e.Anzeige + (e.Defekt ? Sprache.T(", broken", ", defekt") : "");
+            // Beide Texte liegen übereinander, damit beim Wechsel nichts springt.
+            var an = Text(Sprache.T("Queued", "Vorgemerkt"), "Ak", true, "FsKlein"); var weg = Text(Sprache.T("Will be deleted", "Wird gelöscht"), "Rot", true, "FsKlein"); an.HorizontalAlignment = weg.HorizontalAlignment = HorizontalAlignment.Right;
+            var v = new Grid { Margin = new Thickness(12, 0, 0, 0) }; v.Children.Add(an); v.Children.Add(weg);
+            var s = new CheckBox { Style = (Style)FindResource("Schalter"), Margin = new Thickness(10, 0, 0, 0) }; AutomationProperties.SetName(s, name);
+            var l = Knopf("", () => { }, "LinkWeg"); l.MinWidth = Kompakt ? 70 : 78; l.HorizontalAlignment = HorizontalAlignment.Right;
+            var tasten = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right }; tasten.Children.Add(l); tasten.Children.Add(s);
+            var r = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center }; r.Children.Add(v); r.Children.Add(tasten);
+            var text = (e.Grund == null ? "" : (e.Defekt ? "" : Sprache.T("Can't be checked: ", "Nicht prüfbar: ")) + e.Grund() + "\n") + e.Quelle() + ": " + StartBefehl(e.Befehl);
+            var z = Zeile(Symbol(k, e.Anzeige), e.Anzeige, text, e.Defekt ? Marke(Sprache.T("Broken", "Defekt"), 1) : null, false, r); var b = Karte(z);
+            Action zeig = () =>
+            {
+                var p = auftrag.FirstOrDefault(x => x.K == k); var loescht = p != null && p.Loescht; var stand = p == null ? "" : loescht ? weg.Text : an.Text;
+                an.Visibility = p != null && !loescht ? Visibility.Visible : Visibility.Hidden; weg.Visibility = loescht ? Visibility.Visible : Visibility.Hidden; v.Visibility = p == null && r.Orientation == Orientation.Vertical ? Visibility.Collapsed : Visibility.Visible;
+                b.Tag = p == null ? null : loescht ? "weg" : "an"; s.IsChecked = e.An != (p != null && !loescht); s.IsEnabled = !loescht && e.Name.Length > 0;
+                l.Content = loescht ? Sprache.T("Keep", "Behalten") : Sprache.T("Delete", "Löschen"); AutomationProperties.SetName(l, loescht ? Sprache.T("Keep " + e.Anzeige, e.Anzeige + " behalten") : Sprache.T("Delete " + e.Anzeige, e.Anzeige + " löschen"));
+                foreach (var c in new Control[] { s, l }) { AutomationProperties.SetItemStatus(c, stand); AutomationProperties.SetHelpText(c, stand != "" ? stand : e.Defekt ? e.Grund() : ""); }
+            };
+            z.SizeChanged += (o, x) => { r.Orientation = x.NewSize.Width < 560 ? Orientation.Vertical : Orientation.Horizontal; zeig(); };
+            zeig(); s.Click += (o, x) => { if (Vorgemerkt(k)) Entmerke(k); else Merke(PostenAutostart(e)); zeig(); };
+            l.Click += (o, x) => { var w = auftrag.Any(p => p.K == k && p.Loescht); Entmerke(k); if (!w) Merke(PostenLoeschen(e)); zeig(); if (startNeu != null) startNeu(); };
             return b;
         }
 
@@ -644,8 +690,21 @@ namespace WinUtilityTools
         void SeiteAutostart()
         {
             Kopf(Seite("Autostart"), Sprache.T("What starts together with Windows. Programs you turn off stay installed and open normally.", "Was zusammen mit Windows startet. Ausgeschaltete Programme bleiben installiert und lassen sich normal öffnen."));
+            if (!Zustand(inhalt, "Autostart", autostartDa, Sprache.T("Reading startup entries …", "Autostart-Einträge werden gelesen …"))) return;
+            startNeu = null; var defekt = autostart.Where(e => e.Defekt).ToList(); Func<AutostartEintrag, bool> loescht = e => auftrag.Any(p => p.Loescht && p.K == "s:" + e.Schluessel);
+            if (defekt.Count > 0)
+            {
+                var alle = Knopf(Sprache.T("Clean up broken entries (" + defekt.Count + ")", "Defekte Einträge aufräumen (" + defekt.Count + ")"), () =>
+                {
+                    foreach (var e in defekt.Where(e => !loescht(e))) { Entmerke("s:" + e.Schluessel); Merke(PostenLoeschen(e)); }
+                    Zeichne(); FokusAuf(popupAn);
+                });
+                alle.Margin = new Thickness(0, 0, 14, 0); startNeu = () => alle.IsEnabled = !defekt.All(loescht); startNeu();
+                var t = Text(Sprache.T("Only queues them. They are deleted when you apply it.", "Merkt sie nur vor. Gelöscht wird erst beim Anwenden."), "Leise", false, "FsKlein");
+                var d = new DockPanel { Margin = new Thickness(0, 0, 0, 12) }; d.Children.Add(alle); d.Children.Add(t); inhalt.Children.Add(d);
+            }
             if (autostart.Count == 0) inhalt.Children.Add(Leer(Sprache.T("Nothing starts on its own.", "Es startet nichts von selbst.")));
-            else { var i = Liste(inhalt); foreach (var a in autostart) { var e = a; var k = "s:" + e.Schluessel; i.Children.Add(Schaltzeile(k, e.An, Symbol(k, e.Name), e.Name, e.Quelle() + ": " + e.Befehl, 0, () => PostenAutostart(e))); } }
+            else { var i = Liste(inhalt); foreach (var e in autostart.OrderBy(x => !x.Defekt)) i.Children.Add(Startzeile(e)); }
         }
 
         void SeiteTweaks()
@@ -759,7 +818,7 @@ namespace WinUtilityTools
 
         void SeiteVerlauf()
         {
-            Kopf(Seite("Verlauf"), Sprache.T("Your previous values are backed up before every tweak. You can restore them here.", "Vor jedem Tweak werden deine bisherigen Werte gesichert. Hier stellst du sie wieder her."));
+            Kopf(Seite("Verlauf"), Sprache.T("Your previous values are backed up before every tweak. You can restore them here, and deleted startup entries too.", "Vor jedem Tweak werden deine bisherigen Werte gesichert. Hier stellst du sie wieder her, auch gelöschte Autostart-Einträge."));
             var l = Speicher.Verlauf(); if (l.Count == 0) { inhalt.Children.Add(Leer(Sprache.T("No changes yet.", "Noch keine Änderungen."))); return; }
             var i = Liste(inhalt);
             var gesehen = new HashSet<string>();
@@ -770,6 +829,7 @@ namespace WinUtilityTools
                 {
                     var id = v.Schluessel.Substring(2);
                     if (v.Schluessel.StartsWith("t:")) { var t = AlleTweaks.FirstOrDefault(y => y.id == id); if (t != null && TweakKern.Aktiv(t)) zurueck = () => PostenTweak(t); }
+                    else if (v.Schluessel.StartsWith("l:")) { var s = Autostart.Gesichert(id); if (s != null) zurueck = () => PostenZurueck(id, s); }
                     else { var a = autostart.FirstOrDefault(y => y.Schluessel == id); if (a != null && !a.An) zurueck = () => PostenAutostart(a); }
                 }
                 if (zurueck != null) { b = Knopf(Sprache.T("Undo", "Rückgängig"), () => { var y = Fuehre(new List<Posten> { zurueck() }, true); }); AutomationProperties.SetName(b, Sprache.T("Undo: " + v.Name, v.Name + " rückgängig machen")); }

@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.ServiceProcess;
 using System.Text;
 using System.Web.Script.Serialization;
@@ -157,8 +158,43 @@ namespace WinUtilityTools
         public string Anzeige { get { return Name.Length == 0 ? Sprache.T("(Default)", "(Standard)") : Name; } }
     }
 
+    // Ein Wert mit Typnummer und rohen Bytes, damit auch seltene oder fehlerhafte Werte genau erhalten bleiben.
+    public class RohWert
+    {
+        public int Art; public byte[] Daten;
+        public string Stempel { get { return Art + ":" + Convert.ToBase64String(Daten); } }
+        // Nur bei REG_SZ und REG_EXPAND_SZ, sonst null. Umgebungsvariablen bleiben stehen.
+        public string Text { get { return Art == 1 || Art == 2 ? Encoding.Unicode.GetString(Daten, 0, Daten.Length & ~1).Split('\0')[0] : null; } }
+    }
+
     public static class Registrierung
     {
+        [DllImport("advapi32.dll", CharSet = CharSet.Unicode)]
+        static extern int RegQueryValueExW(Microsoft.Win32.SafeHandles.SafeRegistryHandle k, string name, IntPtr frei, out int art, byte[] daten, ref int laenge);
+        [DllImport("advapi32.dll", CharSet = CharSet.Unicode)]
+        static extern int RegSetValueExW(Microsoft.Win32.SafeHandles.SafeRegistryHandle k, string name, int frei, int art, byte[] daten, int laenge);
+        static void Pruefe(int code) { if (code != 0) throw new System.ComponentModel.Win32Exception(code); }
+
+        // null, wenn es den Wert nicht gibt.
+        public static RohWert LiesRoh(string pfad, string name)
+        {
+            string rest;
+            using (var w = Wurzel(pfad, out rest))
+            using (var k = w.OpenSubKey(rest))
+            {
+                if (k == null) return null;
+                int art, l = 0; var c = RegQueryValueExW(k.Handle, name, IntPtr.Zero, out art, null, ref l); if (c == 2) return null; Pruefe(c);
+                var d = new byte[l]; c = RegQueryValueExW(k.Handle, name, IntPtr.Zero, out art, d, ref l); if (c == 2) return null; Pruefe(c);
+                Array.Resize(ref d, l); return new RohWert { Art = art, Daten = d };
+            }
+        }
+        public static void SchreibRoh(string pfad, string name, RohWert wert)
+        {
+            string rest;
+            using (var w = Wurzel(pfad, out rest))
+            using (var k = w.CreateSubKey(rest)) Pruefe(RegSetValueExW(k.Handle, name, 0, wert.Art, wert.Daten, wert.Daten.Length));
+        }
+
         public static RegistryKey Wurzel(string pfad, out string rest)
         {
             int i = pfad.IndexOf('\\');
@@ -335,12 +371,13 @@ namespace WinUtilityTools
         static string Sid { get { return System.Security.Principal.WindowsIdentity.GetCurrent().User.Value; } }
         static string SicherungPfad { get { return Basis + @"\Sicherung\" + Sid; } }
 
-        public static Sicherung Hole(string id)
+        public static Sicherung Hole(string id) { return Hole<Sicherung>(id); }
+        public static T Hole<T>(string id) where T : class
         {
             var s = Registrierung.Lies(SicherungPfad, id) as string;
-            return s == null ? null : Json.Lies<Sicherung>(s);
+            return s == null ? null : Json.Lies<T>(s);
         }
-        public static void Lege(string id, Sicherung s) { Registrierung.Schreib(SicherungPfad, id, Json.Schreib(s), RegistryValueKind.String); }
+        public static void Lege(string id, object s) { Registrierung.Schreib(SicherungPfad, id, Json.Schreib(s), RegistryValueKind.String); }
         public static void Loesche(string id) { Registrierung.LoescheWert(SicherungPfad, id); }
 
         public static List<VerlaufEintrag> Verlauf()
@@ -352,6 +389,8 @@ namespace WinUtilityTools
         {
             var l = Verlauf();
             l.Insert(0, new VerlaufEintrag { Zeit = Zeit.Jetzt(), Name = name, Art = art, Schluessel = schluessel });
+            // Was aus dem Verlauf fällt, braucht auch keine Sicherung mehr.
+            foreach (var x in l.Skip(200).Where(x => x.Schluessel != null && x.Schluessel.StartsWith("l:"))) Autostart.Vergiss(x.Schluessel.Substring(2));
             Registrierung.Schreib(SicherungPfad, "Verlauf", Json.Schreib(l.Take(200).ToList()), RegistryValueKind.String);
         }
     }

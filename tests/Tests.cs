@@ -34,7 +34,7 @@ namespace WinUtilityTools
             {
                 Sprachwahl(); Texte(); Quelltext();
                 // Alles in beiden Sprachen: Die Logik darf nicht davon abhängen.
-                foreach (var de in new[] { false, true }) { Sprache.Deutsch = de; Listen(); Rueckgaengig(); Skripte(); Kleines(); Umzug(); Sortierung(); Deinstallieren(); Knopftexte(); Updates(); Versionen(); Abfragen(); Direktes(); Ordner(); Isos(); Weg(); }
+                foreach (var de in new[] { false, true }) { Sprache.Deutsch = de; Listen(); Rueckgaengig(); Skripte(); Kleines(); Umzug(); Sortierung(); Deinstallieren(); Knopftexte(); Updates(); Versionen(); Abfragen(); Direktes(); Ordner(); Isos(); Startpruefung(); Startloeschen(); Weg(); }
             }
             finally { Weg(); }
             Console.WriteLine(gut + " bestanden, " + fehler + " fehlgeschlagen");
@@ -263,7 +263,6 @@ namespace WinUtilityTools
             Ist(l.Count == 2 && l[0].Id == "Firma.Programm" && l[0].Alt == "< 1.0" && l[0].Neu == "2.0" && l[1].Name == "Kurz", "Update-Tabelle");
             Ist(Winget.LiesExport("{\"Sources\":[{\"Packages\":[{\"PackageIdentifier\":\"A.B\"}]}]}").Contains("a.b"), "Export");
             Ist(!Winget.Gueltig("a b") && !Winget.Gueltig("--x") && !Winget.Gueltig("a\"b") && Winget.Gueltig("Notepad++.Notepad++"), "Kennungen geprüft");
-            Ist(Autostart.ExeAus("\"C:\\A B\\c.exe\" -x") == @"C:\A B\c.exe" && Autostart.ExeAus(@"C:\A B\c.exe -x") == @"C:\A B\c.exe", "Pfad aus Befehl");
             Ist(Autostart.IstAn(null) && Autostart.IstAn(Autostart.Wert(true)) && !Autostart.IstAn(Autostart.Wert(false)) && Autostart.Wert(false).Length == 12, "Autostart-Ablage");
             Ist(Hardware.NvidiaVersion("32.0.15.9144") == "591.44", "NVIDIA-Version");
             var id = "github:A/B#^x-setup\\.exe$"; Func<string, string, string> gh = (url, dig) => { try { return GitHub.Waehle(new GitHub.Release { assets = new[] { new GitHub.Datei { name = "x-setup.exe", browser_download_url = url, digest = dig } } }, id).name; } catch (InvalidOperationException) { return null; } };
@@ -413,7 +412,8 @@ namespace WinUtilityTools
         // Der Knopf im Popup nennt die Anzahl nur, wenn ausschließlich entfernt wird.
         static void Knopftexte()
         {
-            Func<string, string> text = l => Fenster.AnwendenText(l.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).Select(k => new Posten { K = k }).ToList());
+            Func<string, string> text = l => Fenster.AnwendenText(l.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).Select(k => new Posten { K = k.TrimEnd('-'), Loescht = k.EndsWith("-") }).ToList());
+            foreach (var x in new[] { new[] { "s:x-", "Delete 1 entry", "1 Eintrag löschen" }, new[] { "s:x- s:y-", "Delete 2 entries", "2 Einträge löschen" }, new[] { "s:x- a:y", "Remove 2 entries", "2 Einträge entfernen" }, new[] { "s:x- s:y", "Apply", "Anwenden" }, new[] { "s:x- p:y", "Apply", "Anwenden" }, new[] { "s:x", "Apply", "Anwenden" } }) Ist(text(x[0]) == T(x[1], x[2]), "Knopf bei „" + x[0] + "“: " + text(x[0]));
             foreach (var x in new[] { new[] { "a:x", "Remove 1 app", "1 App entfernen" }, new[] { "a:x a:y", "Remove 2 apps", "2 Apps entfernen" }, new[] { "d:x", "Remove 1 program", "1 Programm entfernen" }, new[] { "d:x d:y d:z", "Remove 3 programs", "3 Programme entfernen" }, new[] { "a:x d:y", "Remove 2 entries", "2 Einträge entfernen" },
                 new[] { "", "Apply", "Anwenden" }, new[] { "p:x", "Apply", "Anwenden" }, new[] { "a:x p:y", "Apply", "Anwenden" }, new[] { "d:x t:y", "Apply", "Anwenden" }, new[] { "c:x", "Apply", "Anwenden" } }) Ist(text(x[0]) == T(x[1], x[2]), "Knopf bei „" + x[0] + "“: " + text(x[0]));
         }
@@ -666,6 +666,121 @@ namespace WinUtilityTools
             finally { if (Directory.Exists(o + @"\link")) Directory.Delete(o + @"\link"); Directory.Delete(o, true); Directory.Delete(ziel, true); }
         }
 
+        // ---------- Autostart ----------
+        // Nur Probe-Schlüssel und Probe-Ordner. Der echte Autostart wird hier nie geändert.
+        static AutostartOrt[] ProbeOrte(string basis, string ordner)
+        {
+            return new[] { new AutostartOrt { Pfad = basis + @"\Run", Freigabe = basis + @"\Frei\Run", Quelle = () => T("Only for you", "Nur für dich") }, new AutostartOrt { Ordner = ordner, Freigabe = basis + @"\Frei\StartupFolder", Quelle = () => T("Startup folder", "Autostart-Ordner") } };
+        }
+        static void Verknuepfe(string datei, string ziel, string argumente = "")
+        {
+            var t = Type.GetTypeFromProgID("WScript.Shell"); var sh = Activator.CreateInstance(t); var ruf = System.Reflection.BindingFlags.InvokeMethod; var setz = System.Reflection.BindingFlags.SetProperty;
+            var l = t.InvokeMember("CreateShortcut", ruf, null, sh, new object[] { datei }); l.GetType().InvokeMember("TargetPath", setz, null, l, new object[] { ziel }); l.GetType().InvokeMember("Arguments", setz, null, l, new object[] { argumente }); l.GetType().InvokeMember("Save", ruf, null, l, null);
+        }
+        // Eine Verknüpfung von Hand: „netz“ mit Freigabe statt Pfad, „umgebung“ mit einem Pfad samt Variable.
+        static byte[] Link(int merkmale, string netz = null, string umgebung = null)
+        {
+            var m = new MemoryStream(); var w = new BinaryWriter(m); w.Write(76); w.Write(new Guid("00021401-0000-0000-C000-000000000046").ToByteArray()); w.Write(merkmale | (netz != null ? 2 : 0) | (umgebung != null ? 0x200 : 0)); w.Write(new byte[52]);
+            if (netz != null) { var n = System.Text.Encoding.Default.GetBytes(netz + "\0"); w.Write(28 + 20 + n.Length); w.Write(28); w.Write(2); w.Write(0); w.Write(0); w.Write(28); w.Write(0); w.Write(new byte[20]); w.Write(n); }
+            if (umgebung != null) { w.Write(788); w.Write(0xA0000001); w.Write(new byte[260]); var u = new byte[520]; System.Text.Encoding.Unicode.GetBytes(umgebung).CopyTo(u, 0); w.Write(u); }
+            w.Write(0); return m.ToArray();
+        }
+
+        static void Startpruefung()
+        {
+            var o = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "wut start " + Guid.NewGuid().ToString("N")); var tief = o + @"\Mein Programm (x86)"; Directory.CreateDirectory(tief); var exe = tief + @"\Probe App.exe"; var weg = tief + @"\Fehlt hier.exe";
+            foreach (var x in new[] { exe, tief + @"\ohne.cmd", tief + @"\bib liothek.dll", tief + @"\skript.ps1", tief + @"\skript.vbs" }) File.WriteAllText(x, "x");
+            Action<string, Befund, string> ist = (b, soll, was) => { var p = Autostart.Befehl(b); Ist(p.Stand == soll && (soll == Befund.Gut) == (p.Grund == null) && (soll != Befund.Gut || File.Exists(p.Exe) || Directory.Exists(p.Exe)), "Autostart, " + was + ": " + p.Stand + (p.Grund == null ? "" : ", " + p.Grund())); };
+            Action<string, string> gut = (b, was) => ist(b, Befund.Gut, was), defekt = (b, was) => ist(b, Befund.Defekt, was), offen = (b, was) => ist(b, Befund.Offen, was);
+            var frei = "ZYXWVUTSRQPONMLKJIHGFED".First(c => new DriveInfo(c.ToString()).DriveType == DriveType.NoRootDirectory);
+            try
+            {
+                // Schreibweisen
+                gut("\"" + exe + "\"", "mit Anführungszeichen"); gut("\"" + exe + "\" --leise \"C:\\gibt es nicht\"", "mit Argumenten"); gut(exe, "Leerzeichen ohne Anführungszeichen"); gut(exe + " --leise /x:\"a b\" http://probe", "ohne Anführungszeichen mit Argumenten"); gut("  " + exe + "  ", "Leerraum außen"); gut(exe.Replace('\\', '/'), "Schrägstriche"); gut(exe.ToUpperInvariant() + "/hintergrund", "Argument direkt dahinter"); gut(tief + @"\ohne", "ohne Endung"); gut("\"" + exe, "Anführungszeichen nicht geschlossen"); gut("\"" + exe + " -x\"", "Argument in den Anführungszeichen"); gut(tief, "Ordner"); gut(@"\\?\" + exe, "langer Pfad");
+                Ist(Autostart.Befehl("\"" + exe + "\" -x").Exe == exe && Autostart.Befehl(exe + " -x").Exe == exe, "Pfad aus Befehl");
+                defekt("\"" + weg + "\" -x", "Datei fehlt"); defekt(weg + " -x", "Datei fehlt, ohne Anführungszeichen"); defekt(tief + @"\fehlt.exe /a:b", "Ordner auf dem Weg ist kein Fund"); defekt(o + @"\nichts\da\x.exe", "ganzer Ordner fehlt"); Ist(Autostart.Befehl(weg + " -x").Grund() == T("File not found: ", "Datei nicht gefunden: ") + weg, "Grund nennt nur die Datei");
+                foreach (var b in new[] { "", "   ", "\"\"", " \" \" ", null }) defekt(b, "leer");
+                // Umgebungsvariablen
+                Environment.SetEnvironmentVariable("WUTPROBE", tief); gut(@"%WUTPROBE%\Probe App.exe -x", "Variable"); gut("\"%wutprobe%\\Probe App.exe\"", "Variable in Anführungszeichen"); defekt(@"%WUTPROBE%\weg.exe", "Variable, Datei fehlt"); offen(@"%WUTGIBTSNICHT%\x.exe", "unbekannte Variable"); offen(@"C:\%WUTGIBTSNICHT%\x.exe", "unbekannte Variable mitten im Pfad");
+                // Nur ein Name
+                foreach (var b in new[] { "notepad.exe", "notepad", "NOTEPAD.EXE C:\\x.txt", "\"notepad.exe\" -x", "explorer.exe shell:AppsFolder\\Probe_1!App", "rundll32", "cmd", "powershell" }) gut(b, "nur Name " + b);
+                var alt = Environment.GetEnvironmentVariable("PATH"); try { Environment.SetEnvironmentVariable("PATH", alt + ";" + tief); gut("\"Probe App.exe\" -x", "Suchpfad"); gut("ohne /x", "Suchpfad ohne Endung"); Environment.SetEnvironmentVariable("PATH", alt + @";\\wut-probe.invalid\x"); offen("wut-gibt-es-nicht.exe", "Netzwerk im Suchpfad"); } finally { Environment.SetEnvironmentVariable("PATH", alt); }
+                var name = Autostart.Befehl("wut-gibt-es-nicht.exe -x"); Ist(name.Stand != Befund.Gut && name.Grund().Contains("wut-gibt-es-nicht.exe"), "unbekannter Name nicht gut");
+                using (var k = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths")) foreach (var n in k.GetSubKeyNames()) { var v = Registrierung.Lies(@"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\" + n, "") as string; if (v == null || !File.Exists(Environment.ExpandEnvironmentVariables(v).Trim('"'))) continue; gut(n + " -x", "App Paths"); break; }
+                // Programme, die nur ein anderes starten
+                gut("rundll32.exe \"" + tief + "\\bib liothek.dll\",Start 1", "rundll32"); gut("rundll32 " + tief + @"\bib liothek.dll,Start", "rundll32 ohne Anführungszeichen"); gut("rundll32.exe shell32.dll,Control_RunDLL", "rundll32 mit Namen"); defekt(@"%windir%\system32\rundll32.exe " + tief + @"\weg.dll,Start", "rundll32, dll fehlt"); gut("rundll32.exe " + tief + @"\weg,Start", "rundll32, nicht sicher bestimmbar");
+                gut("cmd /c \"" + tief + "\\ohne.cmd\"", "cmd"); gut("cmd.exe /d /c start \"\" /min \"" + exe + "\" -x", "cmd start"); defekt("cmd /c start \"\" \"" + weg + "\"", "cmd start, Datei fehlt"); defekt("cmd.exe /q /c \"\"" + weg + "\" -x\"", "cmd, Datei fehlt"); foreach (var b in new[] { "cmd /c del \"" + weg + "\"", "cmd /c \"" + weg + "\" & echo x", "cmd /c if exist " + weg + " echo", "cmd /k", "cmd /c start \"" + weg + "\"" }) gut(b, "cmd, nicht sicher bestimmbar");
+                gut("powershell -NoProfile -ExecutionPolicy Bypass -File \"" + tief + "\\skript.ps1\" -a", "PowerShell"); defekt("powershell.exe -WindowStyle Hidden -ExecutionPolicy Bypass -File " + tief + @"\weg.ps1", "PowerShell, Skript fehlt"); gut("powershell -Command \"& '" + weg + "' -File C:\\weg.ps1\"", "PowerShell mit Befehl"); gut("powershell -File skript.ps1", "PowerShell, relativer Pfad"); gut("wscript.exe //B \"" + tief + "\\skript.vbs\"", "wscript"); defekt("wscript //B //Nologo \"" + tief + "\\weg.vbs\"", "wscript, Skript fehlt"); offen("wscript \"" + frei + ":\\x.vbs\"", "wscript auf fehlendem Laufwerk");
+                // 32 und 64 Bit: Was nur im anderen Ordner liegt, gilt nie als defekt.
+                var s64 = Environment.SystemDirectory; var s32 = Environment.GetFolderPath(Environment.SpecialFolder.SystemX86); Func<string, string, string> nur = (a, b) => System.IO.Path.GetFileName(Directory.GetFiles(a, "*.exe").First(x => !File.Exists(b + "\\" + System.IO.Path.GetFileName(x))));
+                gut("\"" + s64 + "\\" + nur(s64, s32) + "\"", "System32 nicht umgeleitet"); gut(s32 + "\\" + nur(s32, s64), "SysWOW64"); offen("\"" + s64 + "\\" + nur(s32, s64) + "\"", "nur in SysWOW64"); offen(s32 + "\\" + nur(s64, s32), "nur in System32"); offen(@"%windir%\Sysnative\notepad.exe", "Sysnative"); defekt(s64 + @"\wut-gibt-es-nicht.exe", "in keinem Systemordner");
+                var p32 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86); var p64 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles); var datei = Directory.GetDirectories(p32).SelectMany(x => { try { return Directory.GetFiles(x, "*.exe", SearchOption.AllDirectories); } catch (UnauthorizedAccessException) { return new string[0]; } }).FirstOrDefault(x => !File.Exists(p64 + x.Substring(p32.Length)));
+                if (datei != null) offen("\"%ProgramFiles%" + datei.Substring(p32.Length) + "\"", "%ProgramFiles% aus einem 32-Bit-Programm");
+                // Store und Adressen
+                foreach (var b in new[] { "shell:AppsFolder\\Probe_1!App", "ms-settings:about", "probe://start?a=b", "https://example.org/a b" }) offen(b, "Adresse"); var alias = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData) + @"\Microsoft\WindowsApps"; foreach (var x in Directory.Exists(alias) ? Directory.GetFiles(alias, "*.exe").Take(2) : new string[0]) gut("\"" + x + "\" -x", "Ausführungsalias");
+                // Netzwerk, fehlendes Laufwerk, unvollständig, kein Zugriff, Umleitung
+                var uhr = System.Diagnostics.Stopwatch.StartNew(); offen(@"\\wut-probe.invalid\freigabe\x.exe -a", "Netzwerkpfad"); offen("\"\\\\wut-probe.invalid\\frei gabe\\x.exe\"", "Netzwerkpfad in Anführungszeichen"); offen(@"\\?\UNC\wut-probe.invalid\x\x.exe", "langer Netzwerkpfad"); Ist(uhr.ElapsedMilliseconds < 500, "Netzwerkpfade werden nicht angefasst: " + uhr.ElapsedMilliseconds + " ms");
+                offen(frei + @":\Programme\x.exe", "Laufwerk fehlt"); offen("\"" + frei + ":\\x y\\x.exe\" -a", "Laufwerk fehlt, mit Anführungszeichen"); offen(@"ordner\x.exe", "relativer Pfad"); offen(@"C:x.exe", "Pfad ohne Wurzel"); offen(@"\x\y.exe", "Pfad ohne Laufwerk");
+                Directory.CreateDirectory(o + @"\ziel"); Ist(Ausfuehrer.Starte(Ausfuehrer.System32("cmd.exe"), "/c mklink /J \"" + o + "\\link\" \"" + o + "\\ziel\"", null).Code == 0, "Verknüpfung angelegt"); Directory.Delete(o + @"\ziel"); offen("\"" + o + "\\link\\x.exe\"", "Ordner zeigt woandershin");
+                var zu = o + @"\zu"; Directory.CreateDirectory(zu + @"\innen"); var regel = new System.Security.AccessControl.FileSystemAccessRule(new System.Security.Principal.SecurityIdentifier("S-1-1-0"), System.Security.AccessControl.FileSystemRights.ReadAndExecute, System.Security.AccessControl.AccessControlType.Deny); var sperre = Directory.GetAccessControl(zu + @"\innen"); sperre.AddAccessRule(regel); Directory.SetAccessControl(zu + @"\innen", sperre);
+                try { var p = Autostart.Befehl("\"" + zu + "\\innen\\x.exe\""); Ist(p.Stand != Befund.Gut, "gesperrter Ordner nicht gut"); File.WriteAllText(o + @"\gesperrt.lnk", "x"); using (new FileStream(o + @"\gesperrt.lnk", FileMode.Open, FileAccess.Read, FileShare.None)) Ist(Autostart.Pruefe(new AutostartEintrag { Name = "gesperrt.lnk", Datei = o + @"\gesperrt.lnk" }).Stand == Befund.Offen, "gesperrte Datei nicht prüfbar"); } finally { sperre.RemoveAccessRule(regel); Directory.SetAccessControl(zu + @"\innen", sperre); }
+
+                // Verknüpfungen, einmal von Windows angelegt und einmal von Hand.
+                Func<string, Pruefung> link = x => Autostart.Pruefe(new AutostartEintrag { Name = x, Datei = o + "\\" + x }); Action<string, Befund, string> lnk = (x, soll, was) => { var p = link(x); Ist(p.Stand == soll, "Verknüpfung, " + was + ": " + p.Stand + (p.Grund == null ? "" : ", " + p.Grund())); };
+                var um = tief + @"\Größe ß.exe"; File.WriteAllText(um, "x"); File.WriteAllText(weg, "x"); Verknuepfe(o + @"\a.lnk", exe, "-x"); Verknuepfe(o + @"\b.lnk", um); Verknuepfe(o + @"\c.lnk", weg); Verknuepfe(o + @"\d.lnk", tief); Verknuepfe(o + @"\e.lnk", Ausfuehrer.System32("wscript.exe"), "\"" + tief + "\\weg.vbs\""); lnk("c.lnk", Befund.Gut, "Ziel da"); File.Delete(weg);
+                lnk("a.lnk", Befund.Gut, "Ziel mit Leerzeichen"); lnk("b.lnk", Befund.Gut, "Ziel mit Umlauten"); lnk("c.lnk", Befund.Defekt, "Ziel fehlt"); lnk("d.lnk", Befund.Gut, "Ordner"); lnk("e.lnk", Befund.Defekt, "Skript dahinter fehlt"); Ist(link("c.lnk").Grund() == T("The target of the shortcut is missing: ", "Das Ziel der Verknüpfung fehlt: ") + weg, "Grund nennt das Ziel: " + link("c.lnk").Grund());
+                File.WriteAllBytes(o + @"\f.lnk", new byte[0]); lnk("f.lnk", Befund.Defekt, "leer"); File.WriteAllText(o + @"\g.lnk", new string('x', 200)); lnk("g.lnk", Befund.Defekt, "keine Verknüpfung"); File.WriteAllBytes(o + @"\h.lnk", File.ReadAllBytes(o + @"\c.lnk").Take(90).ToArray()); lnk("h.lnk", Befund.Offen, "abgeschnitten");
+                Func<byte[], Befund> roh = b => Autostart.Verweis(b).Stand; Ist(roh(Link(0)) == Befund.Offen, "Verknüpfung ohne Dateiziel"); Ist(roh(Link(0x1000, null, @"C:\wut-weg\x.exe")) == Befund.Offen, "Verknüpfung von Windows Installer"); Ist(roh(Link(0, @"\\wut-probe.invalid\x")) == Befund.Offen, "Verknüpfung ins Netzwerk"); Ist(roh(Link(0, null, @"%WUTPROBE%\Probe App.exe")) == Befund.Gut && roh(Link(0, null, @"%WUTPROBE%\weg.exe")) == Befund.Defekt && roh(Link(0, null, @"%WUTNICHT%\x.exe")) == Befund.Offen && roh(Link(0, null, frei + @":\x.exe")) == Befund.Offen, "Verknüpfung mit Variable");
+            }
+            finally { Environment.SetEnvironmentVariable("WUTPROBE", null); if (Directory.Exists(o + @"\link")) Directory.Delete(o + @"\link"); Directory.Delete(o, true); }
+        }
+
+        static void Startloeschen()
+        {
+            var o = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "wut-" + Guid.NewGuid().ToString("N")); var ordner = o + @"\Startup"; Directory.CreateDirectory(ordner); var ablage = Autostart.Ablage; Autostart.Ablage = o + @"\Ablage"; var s = B + @"\Start"; var run = s + @"\Run"; var frei = s + @"\Frei\Run"; var freiO = s + @"\Frei\StartupFolder";
+            Func<List<AutostartEintrag>> lies = () => Autostart.Lies(ProbeOrte(s, ordner)); Func<string, AutostartEintrag> e = n => lies().FirstOrDefault(x => x.Name == n); Func<Action, string> fehler = a => { try { a(); return null; } catch (InvalidOperationException x) { return x.Message; } };
+            Func<string, string, string> roh = (p, n) => { var r = Registrierung.LiesRoh(p, n); return r == null ? null : r.Stempel; };
+            try
+            {
+                var prog = o + @"\Programm.exe"; File.WriteAllText(prog, "x"); Registrierung.Schreib(run, "Gut", "\"" + prog + "\" -x", RegistryValueKind.String); Registrierung.Schreib(run, "Weg", @"%TEMP%\wut-gibt-es-nicht\x.exe", RegistryValueKind.ExpandString); Registrierung.Schreib(run, "Leer", "", RegistryValueKind.String); Registrierung.Schreib(run, "Zahl", 7, RegistryValueKind.DWord); Registrierung.Schreib(run, "Netz", @"\\wut-probe.invalid\x\x.exe", RegistryValueKind.String); Registrierung.Schreib(run, "Mehrere", new[] { "a", "b" }, RegistryValueKind.MultiString);
+                // Krumme Bytes: ungerade Länge, kein Ende, Rest hinter dem Ende.
+                var krumm = new RohWert { Art = 2, Daten = System.Text.Encoding.Unicode.GetBytes(@"%TEMP%\wut-weg\y.exe" + "\0Rest").Concat(new byte[] { 65 }).ToArray() }; Registrierung.SchreibRoh(run, "Krumm", krumm); Registrierung.Schreib(frei, "Weg", Autostart.Wert(false), RegistryValueKind.Binary); Registrierung.Schreib(frei, "Fremd", new byte[] { 2 }, RegistryValueKind.Binary);
+                File.WriteAllText(ordner + @"\desktop.ini", "x"); File.WriteAllText(ordner + @"\Notiz.txt", "Inhalt"); File.WriteAllText(o + @"\Ziel.exe", "x"); Verknuepfe(ordner + @"\Kaputt.lnk", o + @"\Ziel.exe"); File.Delete(o + @"\Ziel.exe");
+                var l = lies(); Func<Befund, string> mit = b => string.Join(" ", l.Where(x => x.Stand == b).Select(x => x.Name)); Ist(mit(Befund.Gut) == "Gut Notiz.txt" && mit(Befund.Defekt) == "Kaputt.lnk Krumm Leer Weg Zahl" && mit(Befund.Offen) == "Mehrere Netz", "Einträge erkannt: " + mit(Befund.Gut) + " / " + mit(Befund.Defekt) + " / " + mit(Befund.Offen)); Ist(!e("Weg").An && e("Gut").An && e("Krumm").Befehl == @"%TEMP%\wut-weg\y.exe", "An, Aus und Befehl");
+                Ist(l.All(x => x.Name.Length > 0), "Standardwert ohne Inhalt fehlt"); Registrierung.Schreib(run, "", prog, RegistryValueKind.String); Ist(e("") == null, "intakter Standardwert wie bisher nicht gezeigt"); Registrierung.Schreib(run, "", @"C:\wut-weg\x.exe", RegistryValueKind.String); Ist(e("") != null && e("").Defekt && e("").Anzeige == T("(Default)", "(Standard)"), "defekter Standardwert gezeigt"); Autostart.Loesche(e(""), "s0"); Ist(e("") == null && roh(run, "") == null, "Standardwert gelöscht");
+
+                // Löschen und zurückholen: genau dieser Wert, Bytes und Schalter unverändert.
+                foreach (var n in new[] { "Weg", "Krumm", "Leer", "Zahl", "Gut", "Mehrere" })
+                {
+                    var vorher = Inhalt(run); var vorFrei = Inhalt(frei); var w = roh(run, n); Autostart.Loesche(e(n), "s1"); Ist(roh(run, n) == null && roh(frei, n) == null && File.Exists(prog), "gelöscht: " + n); Ist(Inhalt(run) != vorher && Inhalt(run).Split('\n').Length < vorher.Split('\n').Length && roh(frei, "Fremd") != null, "nur dieser Eintrag: " + n);
+                    Autostart.Hole("s1"); Ist(roh(run, n) == w && Inhalt(run) == vorher && Inhalt(frei) == vorFrei, "genau so zurück: " + n); Ist(Autostart.Gesichert("s1") == null && fehler(() => Autostart.Hole("s1")) != null, "Sicherung verbraucht: " + n);
+                }
+                // Nur den Schlüssel leeren, nie entfernen.
+                Registrierung.Schreib(s + @"\Allein", "Eins", "", RegistryValueKind.String); Autostart.Loesche(Autostart.Lies(new[] { new AutostartOrt { Pfad = s + @"\Allein", Freigabe = s + @"\AlleinFrei", Quelle = () => "" } }).Single(), "s2"); Ist(Registrierung.Gibt(s + @"\Allein") && !Registrierung.Gibt(s + @"\AlleinFrei"), "Schlüssel bleibt, nichts Neues angelegt"); Autostart.Hole("s2"); Ist((string)Registrierung.Lies(s + @"\Allein", "Eins") == "" && !Registrierung.Gibt(s + @"\AlleinFrei"), "letzter Eintrag zurück");
+
+                // Geändert, verschwunden, wieder in Ordnung: abbrechen.
+                var alt = e("Weg"); Registrierung.Schreib(run, "Weg", @"%TEMP%\wut-gibt-es-nicht\x.exe", RegistryValueKind.String); var m = fehler(() => Autostart.Loesche(alt, "s3")); Ist(m != null && m.Contains(T("has changed in the meantime", "hat sich inzwischen geändert")) && Registrierung.Lies(run, "Weg") != null && Autostart.Gesichert("s3") == null, "anderer Typ gilt als geändert: " + m); Registrierung.Schreib(run, "Weg", @"%TEMP%\wut-gibt-es-nicht\x.exe", RegistryValueKind.ExpandString);
+                alt = e("Leer"); Registrierung.Schreib(run, "Leer", prog, RegistryValueKind.String); Ist(fehler(() => Autostart.Loesche(alt, "s3")) != null && (string)Registrierung.Lies(run, "Leer") == prog, "geänderter Befehl bleibt"); alt = e("Leer"); Registrierung.LoescheWert(run, "Leer"); m = fehler(() => Autostart.Loesche(alt, "s3")); Ist(m != null && m.Contains(T("no longer exists", "gibt es nicht mehr")), "verschwundener Eintrag: " + m);
+                Registrierung.Schreib(run, "Spät", o + @"\spaet.exe", RegistryValueKind.String); alt = e("Spät"); File.WriteAllText(o + @"\spaet.exe", "x"); m = fehler(() => Autostart.Loesche(alt, "s3")); Ist(alt.Defekt && m != null && m.Contains(T("no longer broken", "nicht mehr defekt")) && Registrierung.Lies(run, "Spät") != null, "nicht mehr defekt: " + m);
+                // Gleicher Name beim Zurückholen: nichts überschreiben, Sicherung bleibt.
+                Autostart.Loesche(e("Gut"), "s4"); Registrierung.Schreib(run, "Gut", "neu", RegistryValueKind.String); Registrierung.Schreib(frei, "Gut", new byte[] { 3 }, RegistryValueKind.Binary); m = fehler(() => Autostart.Hole("s4")); Ist(m != null && (string)Registrierung.Lies(run, "Gut") == "neu" && ((byte[])Registrierung.Lies(frei, "Gut"))[0] == 3 && Autostart.Gesichert("s4") != null, "gleichnamiger Eintrag bleibt: " + m);
+
+                // Dateien
+                var datei = ordner + @"\Notiz.txt"; var zeit = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc); File.SetLastWriteTimeUtc(datei, zeit); File.SetAttributes(datei, FileAttributes.ReadOnly); Registrierung.Schreib(freiO, "Notiz.txt", Autostart.Wert(false), RegistryValueKind.Binary); var schalter = roh(freiO, "Notiz.txt");
+                Autostart.Loesche(e("Notiz.txt"), "s5"); Ist(!File.Exists(datei) && roh(freiO, "Notiz.txt") == null && File.Exists(ordner + @"\Kaputt.lnk") && File.Exists(ordner + @"\desktop.ini") && File.Exists(Autostart.Ablage + @"\s5"), "nur diese Datei gelöscht und abgelegt");
+                File.WriteAllText(datei, "neu"); m = fehler(() => Autostart.Hole("s5")); Ist(m != null && File.ReadAllText(datei) == "neu" && roh(freiO, "Notiz.txt") == null, "gleichnamige Datei bleibt: " + m); File.Delete(datei);
+                Autostart.Hole("s5"); Ist(File.ReadAllText(datei) == "Inhalt" && File.GetLastWriteTimeUtc(datei) == zeit && (File.GetAttributes(datei) & FileAttributes.ReadOnly) != 0 && roh(freiO, "Notiz.txt") == schalter && !File.Exists(Autostart.Ablage + @"\s5"), "Datei, Zeit, Schreibschutz und Schalter zurück"); File.SetAttributes(datei, FileAttributes.Normal);
+                Autostart.Loesche(e("Notiz.txt"), "s6"); File.SetAttributes(Autostart.Ablage + @"\s6", FileAttributes.Normal); File.WriteAllText(Autostart.Ablage + @"\s6", "fremd"); m = fehler(() => Autostart.Hole("s6")); Ist(m != null && !File.Exists(datei), "veränderte Sicherung nicht zurückgeholt: " + m); File.Delete(Autostart.Ablage + @"\s6"); Ist(fehler(() => Autostart.Hole("s6")) != null, "fehlende Sicherung gemeldet");
+                alt = e("Kaputt.lnk"); File.SetLastWriteTimeUtc(alt.Datei, zeit); Ist(fehler(() => Autostart.Loesche(alt, "s7")) != null && File.Exists(alt.Datei), "geänderte Datei bleibt"); alt = e("Kaputt.lnk"); using (new FileStream(alt.Datei, FileMode.Open, FileAccess.Read, FileShare.Read)) { bool zu = false; try { Autostart.Loesche(alt, "s7"); } catch (IOException) { zu = true; } Ist(zu && File.Exists(alt.Datei) && Autostart.Gesichert("s7") == null && !File.Exists(Autostart.Ablage + @"\s7"), "benutzte Datei bleibt, keine halbe Sicherung"); }
+
+                // Was hängt, hält die anderen nicht auf.
+                var uhr = System.Diagnostics.Stopwatch.StartNew(); l = Autostart.Lies(ProbeOrte(s, ordner), 400, x => { if (x.Name == "Weg") System.Threading.Thread.Sleep(4000); if (x.Name == "Zahl") throw new InvalidOperationException("Probe"); return Autostart.Pruefe(x); }); Ist(uhr.ElapsedMilliseconds < 3000 && l.First(x => x.Name == "Weg").Stand == Befund.Offen && l.First(x => x.Name == "Zahl").Stand == Befund.Offen && l.First(x => x.Name == "Kaputt.lnk").Defekt, "hängende Prüfung nicht prüfbar, nach " + uhr.ElapsedMilliseconds + " ms");
+                // Fällt der Eintrag aus dem Verlauf, geht auch die Sicherung.
+                var letzte = e("Kaputt.lnk"); Autostart.Loesche(letzte, "s8"); Speicher.Vermerke("a", "b", "l:s8"); for (int i = 0; i < 199; i++) Speicher.Vermerke("x", "y", null); Ist(Autostart.Gesichert("s8") != null, "Sicherung, solange sie im Verlauf steht"); Speicher.Vermerke("x", "y", null); Ist(Autostart.Gesichert("s8") == null && !File.Exists(Autostart.Ablage + @"\s8") && Speicher.Verlauf().Count == 200, "Sicherung geht mit dem Verlauf");
+            }
+            finally { Autostart.Ablage = ablage; foreach (var f in Directory.GetFiles(o, "*", SearchOption.AllDirectories)) File.SetAttributes(f, FileAttributes.Normal); Directory.Delete(o, true); }
+        }
+
         // ---------- Windows-ISO ----------
         // Erzeugt eine kleine ISO, aufgebaut wie die von Microsoft, aber ohne Windows darin. Namen mit „\“ am Ende sind leere Ordner.
         static void TestIso(string datei, Dictionary<string, byte[]> inhalt, bool startfaehig = true)
@@ -845,10 +960,12 @@ namespace WinUtilityTools
             Fenster.Einstellungen = @"HKCU\Software\" + wurzel + @"\Einstellungen"; Speicher.Basis = @"HKCU\Software\" + wurzel + @"\Speicher";
             // Einstellungen wie aus einer älteren Version: ohne Sprache. Nur der deutsche Lauf hat eine gespeicherte Wahl.
             Registrierung.Schreib(Fenster.Einstellungen, "Stil", stil, RegistryValueKind.String); Registrierung.Schreib(Fenster.Einstellungen, "UpdateSuche", "aus", RegistryValueKind.String); /* sonst ist das Limit von GitHub schnell erreicht */ if (de) Registrierung.Schreib(Fenster.Einstellungen, "Sprache", "de", RegistryValueKind.String); Sprache.Deutsch = !de; System.Threading.SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
-            var f = new Fenster { merkeGruppen = false, Left = -6000, Top = 0, WindowStartupLocation = WindowStartupLocation.Manual, ShowInTaskbar = false, ShowActivated = false }; Fenster.Bewegung = () => false; /* sonst zeigt ein Bild einen halb eingeblendeten Dialog */ f.machePunkt = n => { throw new InvalidOperationException("Tests legen keinen Punkt an."); }; f.oeffne = z => Ist(false, "Test wollte öffnen: " + z); f.Show();
+            var f = new Fenster { merkeGruppen = false, Left = -6000, Top = 0, WindowStartupLocation = WindowStartupLocation.Manual, ShowInTaskbar = false, ShowActivated = false }; Fenster.Bewegung = () => false; /* sonst zeigt ein Bild einen halb eingeblendeten Dialog */ f.machePunkt = n => { throw new InvalidOperationException("Tests legen keinen Punkt an."); }; f.oeffne = z => Ist(false, "Test wollte öffnen: " + z);
+            // Auch der Autostart ist erfunden oder eine Probe, nie der echte.
+            var start = @"HKCU\Software\" + wurzel + @"\Start"; var startOrdner = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "wut-" + Guid.NewGuid().ToString("N")); if (ablauf) { Startprobe(start, startOrdner + @"\Startup"); Autostart.Ablage = startOrdner + @"\Ablage"; f.holeAutostart = () => Autostart.Lies(ProbeOrte(start, startOrdner + @"\Startup")); } else f.holeAutostart = StartBeispiele; f.Show();
             var ende = DateTime.Now.AddSeconds(90); do Pumpe(300); while (!f.Bereit && DateTime.Now < ende);
             Ist(f.Bereit, "Daten geladen"); Ist(Sprache.Deutsch == de, "Sprache aus den Einstellungen, sonst Englisch"); Ist(f.Title == "WUT – Win Utility Tools" && Steht(f, "WUT"), "Kürzel in Titel und Menü");
-            if (ablauf) { Ablauf(f, ordner); f.Close(); Ist(echte.Select(Registrierung.Gibt).SequenceEqual(vorher), "Ablauf hat an den echten Schlüsseln nichts angelegt"); return; }
+            if (ablauf) { try { Ablauf(f, ordner); Startablauf(f, ordner, start); } finally { Directory.Delete(startOrdner, true); } f.Close(); Ist(echte.Select(Registrierung.Gibt).SequenceEqual(vorher), "Ablauf hat an den echten Schlüsseln nichts angelegt"); return; }
             foreach (var s in Fenster.Stile.Keys.Where(x => x == stil)) foreach (var h in s == "technik" ? new[] { "dark" } : new[] { "light", "dark" })
             {
                 foreach (var a in Fenster.Akzente.Keys) { f.Stelle(s, a, h, false); Kontrast(f, s + ", " + h + ", " + a); }
@@ -864,7 +981,7 @@ namespace WinUtilityTools
             // Jede Seite im kleinsten Fenster.
             f.Width = f.MinWidth; f.Height = f.MinHeight; foreach (var n in f.SeitenNamen) { f.Oeffne(n); Pumpe(120); Knips(f, System.IO.Path.Combine(ordner, "klein-" + n + ".png")); } f.Width = 1240; f.Height = 800;
             f.Oeffne("Einstellungen"); Pumpe(100); Ist(Steht(f, T("not affiliated with Microsoft", "gehört nicht zu Microsoft")), "Hinweis zu Microsoft"); f.Height = 1300; Pumpe(200); Knips(f, System.IO.Path.Combine(ordner, "einstellungen-" + stil + ".png")); f.Height = 800; Pumpe(100);
-            foreach (var h in stil == "technik" ? new[] { "dark" } : new[] { "light", "dark" }) { f.Stelle(stil, "Türkis", h, false); Boxen(f, System.IO.Path.Combine(ordner, "boxen-" + stil + "-" + h)); }
+            foreach (var h in stil == "technik" ? new[] { "dark" } : new[] { "light", "dark" }) { f.Stelle(stil, "Türkis", h, false); Boxen(f, System.IO.Path.Combine(ordner, "boxen-" + stil + "-" + h)); Startbilder(f, System.IO.Path.Combine(ordner, "start-" + stil + "-" + h)); }
             Bewegt(); Umschalten(f, de);
             Reihenfolge(f, System.IO.Path.Combine(ordner, "reihenfolge-" + stil));
             foreach (var h in stil == "technik" ? new[] { "dark" } : new[] { "light", "dark" }) { f.Stelle(stil, "Türkis", h, false); UntenLinks(f, System.IO.Path.Combine(ordner, "unten-" + stil + "-" + h)); }
@@ -879,7 +996,7 @@ namespace WinUtilityTools
             Func<string, double> hell = k => .2126 * l(c(k).R) + .7152 * l(c(k).G) + .0722 * l(c(k).B);
             Action<string, double, string> pruefe = (vorn, soll, hinten) => { foreach (var h in hinten.Split(' ')) { var a = hell(vorn); var b = hell(h); var w = (Math.Max(a, b) + .05) / (Math.Min(a, b) + .05); Ist(w >= soll, "Kontrast " + wo + ": " + vorn + " auf " + h + " " + w.ToString("0.00")); } };
             pruefe("Text", 4.5, "Bg Fl Fl2 Hoch Kn KnHover KnDruck Hover Zart NavHier NavHover ZeFl RotZ RotZart"); pruefe("Leise", 4.5, "Bg Fl Hoch Kn KnHover KnDruck Hover Zart ZeFl RotZart");
-            pruefe("Ak", 4.5, "Bg Fl Hoch Hover Zart NavHier ZeFl"); pruefe("AufAk", 4.5, "Ak AkHover Rot RotHover"); pruefe("Gelb", 4.5, "GelbZ"); pruefe("Rot", 4.5, "RotZ RotZart Hoch Bg Hover NavHover"); pruefe("Ak", 3, "Kn KnHover KnDruck RotZart");
+            pruefe("Ak", 4.5, "Bg Fl Hoch Hover Zart NavHier ZeFl"); pruefe("AufAk", 4.5, "Ak AkHover Rot RotHover"); pruefe("Gelb", 4.5, "GelbZ"); pruefe("Rot", 4.5, "RotZ RotZart Hoch Bg Hover NavHover ZeFl KnHover KnDruck"); pruefe("Ak", 3, "Kn KnHover KnDruck RotZart");
         }
         // Den Fokusrahmen legt Windows über das Fenster, auf den anderen Bildern fehlt er. Hier wird er über die Zeilen gezeichnet.
         static void Fokusbild(Fenster f, string[] zeilen, string datei)
@@ -960,6 +1077,78 @@ namespace WinUtilityTools
                 f.Width = b; f.Height = h; Pumpe(150);
             }
             f.aufDemPc = pc; f.installiert = inst; f.vorhandeneApps = da; f.updates = up; f.autostart = auto; f.Oeffne("Übersicht"); Pumpe(100);
+        }
+
+        // ---------- Autostart in der Oberfläche ----------
+        // Erfunden, damit kein Bild echte Einträge zeigt.
+        static List<AutostartEintrag> StartBeispiele()
+        {
+            Func<string, string, bool, Func<string>, AutostartEintrag> n = (name, befehl, an, wo) => new AutostartEintrag { Name = name, Befehl = befehl, Stempel = befehl, An = an, Freigabe = "Probe", Quelle = wo };
+            Func<string> du = () => T("Only for you", "Nur für dich"), alle = () => T("For all users", "Für alle Benutzer"), ordner = () => T("Startup folder", "Autostart-Ordner");
+            var l = new List<AutostartEintrag> { n("Backup Agent", @"""C:\Program Files\Backup Agent\agent.exe"" --tray", true, alle), n("Beispiel Chat", @"C:\Program Files\Beispiel Chat\chat.exe --hidden", true, du), n("Example Cloud", @"""C:\Program Files\Example Cloud\cloud.exe"" /background", true, alle), n("Music Player", @"""C:\Program Files\Music Player\player.exe""", false, du),
+                n("Network Tool", @"\\server\tools\tool.exe", true, du), n("OldSync", @"""C:\Program Files\OldSync\OldSync.exe"" -startup", true, du), n("Photo Import.lnk", @"C:\ProgramData\Startup\Photo Import.lnk", true, ordner), n("Updater", "", false, alle) };
+            Action<int, Befund, Func<string>> stand = (i, b, g) => { l[i].Stand = b; l[i].Grund = g; }; stand(4, Befund.Offen, () => T("It is on the network.", "Liegt im Netzwerk.")); stand(5, Befund.Defekt, () => T("File not found: ", "Datei nicht gefunden: ") + @"C:\Program Files\OldSync\OldSync.exe"); stand(6, Befund.Defekt, () => T("The target of the shortcut is missing: ", "Das Ziel der Verknüpfung fehlt: ") + @"C:\Tools\PhotoImport.exe"); stand(7, Befund.Defekt, () => T("The command is empty.", "Der Befehl ist leer."));
+            return l;
+        }
+        static string Loeschknopf(string name) { return T("Delete " + name, name + " löschen"); }
+        static string Behalteknopf(string name) { return T("Keep " + name, name + " behalten"); }
+        static string Aufraeumknopf(int n) { return T("Clean up broken entries (" + n + ")", "Defekte Einträge aufräumen (" + n + ")"); }
+        static System.Windows.Controls.Button Knopf(Fenster f, string name) { return Alle<System.Windows.Controls.Button>(f).FirstOrDefault(x => x.IsVisible && (System.Windows.Automation.AutomationProperties.GetName(x) == name || x.Content as string == name)); }
+        static System.Windows.Controls.Border Startbox(Fenster f, string schalter) { DependencyObject o = Haken(f, schalter); while (!(o is System.Windows.Controls.Border) || ((FrameworkElement)o).Style != f.FindResource("Zeile")) o = VisualTreeHelper.GetParent(o); return (System.Windows.Controls.Border)o; }
+        static List<string> Startreihe(Fenster f) { return Alle<System.Windows.Controls.CheckBox>(f).Where(x => x.IsVisible && x.Style == f.FindResource("Schalter")).Select(x => System.Windows.Automation.AutomationProperties.GetName(x)).ToList(); }
+        static void Leere(Fenster f) { Klick(f, Alle<System.Windows.Controls.Primitives.ToggleButton>(f).Select(x => System.Windows.Automation.AutomationProperties.GetName(x)).First(x => x.EndsWith(T(" queued", " vorgemerkt")))); Klick(f, T("Discard all", "Alle verwerfen")); }
+
+        // Marken, Reihenfolge, Farben und Knopftexte in jedem Stil, mit erfundenen Einträgen.
+        static void Startbilder(Fenster f, string bild)
+        {
+            var alt = f.autostart; f.autostart = StartBeispiele(); var kaputt = T(", broken", ", defekt"); Func<string, Color> farbe = k => Farbton((Brush)f.Resources[k]); f.Oeffne("Autostart"); Pumpe(150);
+            Ist(string.Join("|", Startreihe(f)) == "OldSync" + kaputt + "|Photo Import.lnk" + kaputt + "|Updater" + kaputt + "|Backup Agent|Beispiel Chat|Example Cloud|Music Player|Network Tool", "defekte oben: " + string.Join("|", Startreihe(f)));
+            Ist(Alle<System.Windows.Controls.TextBlock>(f).Count(x => x.IsVisible && x.Text == T("Broken", "Defekt")) == 3 && Steht(f, T("File not found: ", "Datei nicht gefunden: ") + @"C:\Program Files\OldSync\OldSync.exe") && Steht(f, T("The command is empty.", "Der Befehl ist leer.")) && Steht(f, T("Can't be checked: It is on the network.", "Nicht prüfbar: Liegt im Netzwerk.")), "Marke und Gründe"); Knips(f, bild + ".png");
+            Action<string, string> box = (name, art) =>
+            {
+                var b = Startbox(f, name); var c = Haken(f, name); var text = art == "weg" ? T("Will be deleted", "Wird gelöscht") : art == "an" ? T("Queued", "Vorgemerkt") : "";
+                Ist(Farbton(b.BorderBrush) == farbe(art == "weg" ? "Rot" : art == "an" ? "Ak" : "Rand") && Farbton(b.Background) == farbe(art == "weg" ? "RotZart" : art == "an" ? "Zart" : "ZeFl"), "Rahmen und Tönung, " + name + " " + art);
+                Ist(string.Join("", Alle<System.Windows.Controls.TextBlock>(b).Where(x => x.IsVisible && (x.Text == T("Will be deleted", "Wird gelöscht") || x.Text == T("Queued", "Vorgemerkt"))).Select(x => x.Text)) == text && System.Windows.Automation.AutomationProperties.GetItemStatus(c) == text, "Text dazu, " + name + " " + art); Ist(c.IsEnabled == (art != "weg"), "Schalter nur ohne Löschen frei, " + name + " " + art);
+            };
+            // Ein intakter Eintrag: Löschen, Behalten, Schalten. Nie beides zugleich.
+            box("Backup Agent", ""); var hoch = Startbox(f, "Backup Agent").ActualHeight; Klick(f, Loeschknopf("Backup Agent")); box("Backup Agent", "weg"); Ist(Haken(f, "Backup Agent").IsChecked == true && Math.Abs(Startbox(f, "Backup Agent").ActualHeight - hoch) < .1, "Schalter bleibt stehen, nichts springt"); var p = Knopf(f, T("Delete 1 entry", "1 Eintrag löschen")); Ist(p != null && Farbton(p.Background) == farbe("Rot"), "roter Knopf im Popup"); Ist(f.Ausfuhr().Count == 0, "Löschen kommt nicht in den Export");
+            Klick(f, Behalteknopf("Backup Agent")); box("Backup Agent", ""); Ist(Knopf(f, T("Delete 1 entry", "1 Eintrag löschen")) == null, "Behalten nimmt es zurück"); Klick(f, "Backup Agent"); box("Backup Agent", "an"); Ist(Da(f, T("Apply", "Anwenden")), "Schalten heißt Anwenden"); Klick(f, Loeschknopf("Backup Agent")); box("Backup Agent", "weg"); Ist(Steht(f, T("1 change", "1 Änderung")) && Haken(f, "Backup Agent").IsChecked == true, "Löschen ersetzt das Schalten"); Klick(f, Behalteknopf("Backup Agent"));
+            // Aufräumen merkt nur Defekte vor. Ein Klick in der Zeile gibt den Knopf wieder frei.
+            Klick(f, "OldSync" + kaputt); box("OldSync" + kaputt, "an"); Klick(f, Aufraeumknopf(3)); foreach (var x in new[] { "OldSync", "Photo Import.lnk", "Updater" }) box(x + kaputt, "weg"); foreach (var x in new[] { "Network Tool", "Backup Agent" }) box(x, ""); Ist(Da(f, T("Delete 3 entries", "3 Einträge löschen")) && !Knopf(f, Aufraeumknopf(3)).IsEnabled, "Aufräumen merkt die drei Defekten vor");
+            Klick(f, T("3 changes queued", "3 Änderungen vorgemerkt")); Pumpe(80); Ist(Alle<System.Windows.Controls.TextBlock>(f).Count(x => x.IsVisible && x.Text == T("Delete startup entry", "Autostart-Eintrag löschen") && Farbton(x.Foreground) == farbe("Rot")) == 3, "Liste im Popup rot"); Knips(f, bild + "-vorgemerkt.png"); Klick(f, T("3 changes queued", "3 Änderungen vorgemerkt"));
+            Klick(f, Behalteknopf("Updater")); Ist(Knopf(f, Aufraeumknopf(3)).IsEnabled && Da(f, T("Delete 2 entries", "2 Einträge löschen")), "nach Behalten wieder frei"); Klick(f, "Music Player"); box("Music Player", "an"); Ist(Da(f, T("Apply", "Anwenden")) && Knopf(f, T("Delete 2 entries", "2 Einträge löschen")) == null, "gemischt heißt der Knopf Anwenden"); Leere(f); box("OldSync" + kaputt, "");
+            // Im kleinsten Fenster.
+            var w = f.Width; var h = f.Height; f.Width = f.MinWidth; f.Height = f.MinHeight; Pumpe(150); Klick(f, Aufraeumknopf(3)); Klick(f, "Beispiel Chat"); Pumpe(100); Knips(f, bild + "-klein.png"); Leere(f); f.Width = w; f.Height = h; Pumpe(100);
+            f.Oeffne("Übersicht"); Pumpe(100); Ist(Steht(f, T("4 programs start with Windows, 3 broken", "4 Programme starten mit, 3 defekt")), "Übersicht zählt Defekte nicht mit");
+            f.autostart = f.autostart.Where(x => !x.Defekt).ToList(); f.Oeffne("Autostart"); Pumpe(100); Ist(!Alle<System.Windows.Controls.Button>(f).Any(x => (x.Content as string ?? "").StartsWith(T("Clean up broken", "Defekte Einträge"))), "ohne Defekte kein Knopf"); f.autostart = new List<AutostartEintrag>(); f.Oeffne("Autostart"); Pumpe(100); Ist(Steht(f, T("Nothing starts on its own.", "Es startet nichts von selbst.")), "leere Liste"); f.autostart = alt; f.Oeffne("Übersicht"); Pumpe(100);
+        }
+
+        // Wirklich löschen und über den Verlauf zurückholen, nur mit Probe-Schlüssel und Probe-Ordner.
+        static void Startprobe(string basis, string ordner)
+        {
+            Directory.CreateDirectory(ordner); File.WriteAllText(ordner + @"\Probe Datei.txt", "x"); Action<string, string> dazu = (n, b) => Registrierung.Schreib(basis + @"\Run", n, b, RegistryValueKind.ExpandString);
+            dazu("Probe Gut", @"%windir%\System32\notepad.exe -x"); dazu("Probe Weg", @"%windir%\wut-weg\a.exe"); dazu("Probe Leer", ""); dazu("Probe Netz", @"\\wut-probe.invalid\x\x.exe"); Registrierung.Schreib(basis + @"\Frei\Run", "Probe Weg", Autostart.Wert(false), RegistryValueKind.Binary);
+        }
+        static void Startablauf(Fenster f, string ordner, string basis)
+        {
+            Func<string, string> roh = n => { var r = Registrierung.LiesRoh(basis + @"\Run", n); return r == null ? null : r.Stempel; }; var kaputt = T(", broken", ", defekt"); Action<string> knips = n => Knips(f, System.IO.Path.Combine(ordner, "ablauf-start-" + n + ".png")); Action<Func<bool>, string> bis = (g, was) => { var ende = DateTime.Now.AddSeconds(30); while (!g() && DateTime.Now < ende) Pumpe(100); Ist(g(), was); };
+            f.Oeffne("Autostart"); bis(() => Startreihe(f).Count == 5, "Probe-Einträge geladen"); Ist(string.Join("|", Startreihe(f)) == "Probe Leer" + kaputt + "|Probe Weg" + kaputt + "|Probe Datei.txt|Probe Gut|Probe Netz", "Reihenfolge der Probe-Einträge: " + string.Join("|", Startreihe(f)));
+            // Import und Export übertragen keine Löschung.
+            Klick(f, Loeschknopf("Probe Gut")); Ist(f.Ausfuhr().Count == 0, "Löschung nicht im Export"); Leere(f); var inst = f.installiert; var pakete = f.vorhandeneApps; f.installiert = new HashSet<string>(); f.vorhandeneApps = new HashSet<string>(); f.Vormerken(Fenster.LiesAuswahl("{\"auswahl\":[\"s:" + (basis + @"\Frei\Run|Probe Gut").Replace("\\", "\\\\") + "\",\"l:start-1\",\"r:start-1\"]}"), "Import"); f.installiert = inst; f.vorhandeneApps = pakete; Pumpe(100); Ist(!Da(f, T("Apply", "Anwenden")) && !Da(f, T("Delete 1 entry", "1 Eintrag löschen")) && Steht(f, T("3 unknown entries skipped", "3 unbekannte Einträge übergangen")), "Löschung aus einer Datei wird übergangen");
+            // Nachfrage bei einem intakten Eintrag
+            Klick(f, Loeschknopf("Probe Gut")); Klick(f, T("Delete 1 entry", "1 Eintrag löschen")); Ist(Steht(f, T("Only the startup entry is deleted, not the program. Turning it off is often enough.", "Nur der Autostart-Eintrag wird gelöscht, nicht das Programm. Ausschalten reicht oft.")), "Nachfrage erklärt das Löschen"); knips("nachfrage"); Klick(f, T("Cancel", "Abbrechen")); Leere(f);
+            // Aufräumen, einer davon ändert sich vorher.
+            var leer = roh("Probe Leer"); var weg = roh("Probe Weg"); Klick(f, Aufraeumknopf(2)); Ist(Da(f, T("Delete 2 entries", "2 Einträge löschen")) && roh("Probe Leer") == leer && roh("Probe Weg") == weg, "nur vorgemerkt, noch nichts gelöscht"); Registrierung.Schreib(basis + @"\Run", "Probe Leer", "wut-anders.exe", RegistryValueKind.String); var anders = roh("Probe Leer");
+            Klick(f, T("Delete 2 entries", "2 Einträge löschen")); Ist(!Steht(f, T("Turning it off is often enough", "Ausschalten reicht oft")), "bei Defekten ohne diese Erklärung"); Klick(f, Punkthaken); Klick(f, T("Apply now", "Jetzt anwenden")); bis(() => Steht(f, T("Not everything worked", "Nicht alles hat geklappt")), "Ergebnis gemeldet");
+            Ist(Steht(f, T("This entry has changed in the meantime", "Dieser Eintrag hat sich inzwischen geändert")) && !Steht(f, T("stays queued", "bleibt vorgemerkt")) && roh("Probe Leer") == anders && roh("Probe Weg") == null && Registrierung.LiesRoh(basis + @"\Frei\Run", "Probe Weg") == null && roh("Probe Gut") != null && roh("Probe Netz") != null, "geänderter bleibt, defekter ist weg, sonst nichts"); knips("ergebnis"); Klick(f, T("Close", "Schließen"));
+            bis(() => Startreihe(f).Count == 4, "Liste nach dem Löschen neu"); Ist(!Alle<System.Windows.Controls.Button>(f).Any(x => x.IsVisible && (x.Content as string ?? "").StartsWith(T("Delete 1", "1 Eintrag"))), "Auftrag ist leer");
+            // Eine Datei
+            Klick(f, Loeschknopf("Probe Datei.txt")); Klick(f, T("Delete 1 entry", "1 Eintrag löschen")); Klick(f, Punkthaken); Klick(f, T("Apply now", "Jetzt anwenden")); bis(() => Steht(f, T("Probe Datei.txt: done.", "Probe Datei.txt: erledigt.")), "Datei gelöscht gemeldet"); var datei = f.autostart.Where(x => x.Datei != null).Select(x => x.Datei).FirstOrDefault(); Klick(f, T("Close", "Schließen")); bis(() => Startreihe(f).Count == 3, "Datei fehlt in der Liste");
+            // Rückgängig über den Verlauf
+            f.Oeffne("Verlauf"); Pumpe(200); var zurueck = T("Undo: Probe Weg", "Probe Weg rückgängig machen"); Ist(Da(f, zurueck) && Da(f, T("Undo: Probe Datei.txt", "Probe Datei.txt rückgängig machen")) && Steht(f, T("Startup entry deleted", "Autostart-Eintrag gelöscht")), "Verlauf bietet Rückgängig an"); knips("verlauf");
+            foreach (var n in new[] { "Probe Weg", "Probe Datei.txt" }) { Klick(f, T("Undo: " + n, n + " rückgängig machen")); Ist(Steht(f, T("Restore startup entry", "Autostart-Eintrag wiederherstellen")), "Nachfrage vor dem Zurückholen"); Klick(f, Punkthaken); Klick(f, T("Apply now", "Jetzt anwenden")); bis(() => Steht(f, n + T(": done.", ": erledigt.")), "zurückgeholt: " + n); Klick(f, T("Close", "Schließen")); Pumpe(200); Ist(!Da(f, T("Undo: " + n, n + " rückgängig machen")), "nur einmal rückgängig: " + n); }
+            Ist(roh("Probe Weg") == weg && !Autostart.IstAn(Registrierung.Lies(basis + @"\Frei\Run", "Probe Weg") as byte[]), "Eintrag samt Schalter zurück"); f.Oeffne("Autostart"); bis(() => Startreihe(f).Count == 5 && Startreihe(f)[0].StartsWith("Probe Weg") && Startreihe(f).Contains("Probe Datei.txt"), "wieder in der Liste");
+            var fertig = DateTime.Now.AddSeconds(90); while (!f.Bereit && DateTime.Now < fertig) Pumpe(200);
         }
 
         // Eingeblendet wird nur, wenn Windows Animationen zulässt, und danach ist alles voll sichtbar.

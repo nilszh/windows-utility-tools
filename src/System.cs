@@ -1,4 +1,4 @@
-// Zugriff auf Programme, Apps, Autostart, Speicherplatz und Hardware dieses PCs.
+// Zugriff auf Programme, Apps, Speicherplatz und Hardware dieses PCs.
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -464,75 +464,6 @@ namespace WinUtilityTools
             if (!Winget.Gueltig(name)) throw new ArgumentException(Sprache.T("Invalid app name: ", "Ungültiger App-Name: ") + name);
             Ausfuehrer.PowerShell("Get-AppxPackage -AllUsers -Name '" + name + "' | Remove-AppxPackage -AllUsers\nGet-AppxProvisionedPackage -Online | Where-Object DisplayName -eq '" + name + "' | Remove-AppxProvisionedPackage -Online -AllUsers | Out-Null\nif (Get-AppxPackage -Name '" + name + "') { throw '" + Sprache.T("Windows does not allow removing this app.", "Windows lässt diese App nicht entfernen.") + "' }", null);
         }
-    }
-
-    public class AutostartEintrag
-    {
-        public string Name, Befehl, Freigabe, Exe;
-        public Func<string> Quelle;
-        public bool An;
-        public string Schluessel { get { return Freigabe + "|" + Name; } }
-    }
-
-    public static class Autostart
-    {
-        const string Lauf = @"Software\Microsoft\Windows\CurrentVersion\Run";
-        const string Frei = @"\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\";
-
-        public static List<AutostartEintrag> Lies()
-        {
-            var l = new List<AutostartEintrag>();
-            Func<string> alle = () => Sprache.T("For all users", "Für alle Benutzer");
-            Run(l, @"HKCU\" + Lauf, "HKCU" + Frei + "Run", () => Sprache.T("Only for you", "Nur für dich"));
-            Run(l, @"HKLM\" + Lauf, "HKLM" + Frei + "Run", alle);
-            Run(l, @"HKLM\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run", "HKLM" + Frei + "Run32", alle);
-            Ordner(l, Environment.SpecialFolder.Startup, "HKCU" + Frei + "StartupFolder");
-            Ordner(l, Environment.SpecialFolder.CommonStartup, "HKLM" + Frei + "StartupFolder");
-            return l.OrderBy(x => x.Name, AbisZ.Regel).ToList();
-        }
-
-        static void Run(List<AutostartEintrag> l, string pfad, string frei, Func<string> quelle)
-        {
-            string rest;
-            using (var w = Registrierung.Wurzel(pfad, out rest))
-            using (var k = w.OpenSubKey(rest))
-            {
-                if (k == null) return;
-                foreach (var n in k.GetValueNames().Where(x => x.Length > 0))
-                {
-                    var b = Convert.ToString(k.GetValue(n));
-                    if (b.Length > 0) l.Add(new AutostartEintrag { Name = n, Befehl = b, Quelle = quelle, Freigabe = frei, Exe = ExeAus(b), An = IstAn(Registrierung.Lies(frei, n) as byte[]) });
-                }
-            }
-        }
-
-        static void Ordner(List<AutostartEintrag> l, Environment.SpecialFolder o, string frei)
-        {
-            var p = Environment.GetFolderPath(o);
-            if (!Directory.Exists(p)) return;
-            foreach (var f in Directory.GetFiles(p).Where(x => !x.EndsWith("desktop.ini", StringComparison.OrdinalIgnoreCase)))
-            {
-                var n = Path.GetFileName(f);
-                l.Add(new AutostartEintrag { Name = n, Befehl = f, Quelle = () => Sprache.T("Startup folder", "Autostart-Ordner"), Freigabe = frei, Exe = f, An = IstAn(Registrierung.Lies(frei, n) as byte[]) });
-            }
-        }
-
-        public static string ExeAus(string befehl)
-        {
-            var m = Regex.Match(befehl, "^\\s*\"([^\"]+)\"|^\\s*(.+?\\.exe)", RegexOptions.IgnoreCase);
-            return m.Success ? (m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value) : befehl;
-        }
-
-        // Gleiche Ablage wie im Task-Manager: gerades erstes Byte = an, ungerades = aus.
-        public static bool IstAn(byte[] b) { return b == null || b.Length == 0 || b[0] % 2 == 0; }
-        public static byte[] Wert(bool an)
-        {
-            var b = new byte[12];
-            b[0] = (byte)(an ? 2 : 3);
-            if (!an) BitConverter.GetBytes(DateTime.Now.ToFileTime()).CopyTo(b, 4);
-            return b;
-        }
-        public static void Setze(AutostartEintrag e, bool an) { Registrierung.Schreib(e.Freigabe, e.Name, Wert(an), RegistryValueKind.Binary); }
     }
 
     public class Muell { public string Id; public Func<string> Name, Text; public int Risiko; public long Groesse; public Func<long> Messe; public Action Loesche; }

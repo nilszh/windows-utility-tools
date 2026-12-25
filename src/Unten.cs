@@ -101,10 +101,11 @@ namespace WinUtilityTools
             }
         }
 
-        // Werden nur Apps oder Programme entfernt, sagt das der Knopf selbst.
+        // Wird nur entfernt oder gelöscht, sagt das der Knopf selbst.
         internal static string AnwendenText(ICollection<Posten> l)
         {
             if (l.Count == 0 || !l.All(p => p.Weg)) return Sprache.T("Apply", "Anwenden");
+            if (l.All(p => p.Loescht)) { var n = Sprache.Anzahl(l.Count, "entry", "entries", "Eintrag", "Einträge"); return Sprache.T("Delete " + n, n + " löschen"); }
             var was = l.All(p => p.K.StartsWith("a:")) ? Sprache.Anzahl(l.Count, "app", "apps", "App", "Apps") : l.All(p => p.K.StartsWith("d:")) ? Sprache.Anzahl(l.Count, "program", "programs", "Programm", "Programme") : Sprache.Anzahl(l.Count, "entry", "entries", "Eintrag", "Einträge");
             return Sprache.T("Remove " + was, was + " entfernen");
         }

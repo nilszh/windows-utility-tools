@@ -25,7 +25,9 @@ namespace WinUtilityTools
         public string K, Neustart, VerlaufSchluessel;
         public Func<string> Name, Art, Text, VerlaufArt; // folgen der Sprache, auch wenn schon vorgemerkt
         public int Risiko;
-        public bool Weg { get { return K.StartsWith("a:") || K.StartsWith("d:"); } } // entfernt eine App oder ein Programm
+        public bool Weg { get { return Loescht || K.StartsWith("a:") || K.StartsWith("d:"); } } // entfernt eine App, ein Programm oder einen Autostart-Eintrag
+        public bool Loescht; // löscht einen Autostart-Eintrag
+        public AutostartEintrag Start; // so sah der Eintrag beim Vormerken aus
         public bool Ausfuhr; // gehört in eine exportierte Auswahl
         public Func<string> Details, Seite; // Seite: offizielle Webseite des Programms, falls WUT es nicht laden kann
         public Action<Action<string>> Tun;
@@ -287,7 +289,7 @@ namespace WinUtilityTools
             var farbe = !hier || stil != "technik" ? "Text" : weg ? "Rot" : "Ak";
             if (!Kompakt) { var i = Bild(Info[s].Icon, 17); i.Margin = new Thickness(0, 0, 11, 0); Farbe(i, Shape.StrokeProperty, farbe); d.Children.Add(i); }
             var n = auftrag.Count(p => Info[s].Kenn != null && p.K.StartsWith(Info[s].Kenn));
-            if (n > 0) { var z = Text(n.ToString(), weg ? "Rot" : "Ak", true); DockPanel.SetDock(z, Dock.Right); d.Children.Add(z); }
+            if (n > 0) { var z = Text(n.ToString(), auftrag.Where(p => p.K.StartsWith(Info[s].Kenn)).All(p => p.Weg) ? "Rot" : "Ak", true); DockPanel.SetDock(z, Dock.Right); d.Children.Add(z); }
             d.Children.Add(Text(Seite(s), farbe, hier));
             var b = new Button { Content = d, Style = (Style)FindResource("Nav"), HorizontalContentAlignment = HorizontalAlignment.Stretch };
             if (hier) navHier = b;
@@ -460,7 +462,7 @@ namespace WinUtilityTools
                         geschafft.Add(q); auftrag.RemoveAll(x => x.K == q.K);
                         Protokoll.Schreib(Sprache.T("Done: ", "Fertig: ") + q.Name() + ", " + q.Art());
                     }
-                    catch (Exception x) { Protokoll.Schreib(Sprache.T("Error: ", "Fehler: ") + q.Name() + ": " + x); fehler.Add(new KeyValuePair<Posten, string>(q, q.Name() + "\n" + x.Message)); }
+                    catch (Exception x) { Protokoll.Schreib(Sprache.T("Error: ", "Fehler: ") + q.Name() + ": " + x); if (x is Veraltet) auftrag.RemoveAll(y => y.K == q.K); fehler.Add(new KeyValuePair<Posten, string>(q, q.Name() + "\n" + x.Message)); }
                     fertig++; balken.Value = fertig;
                 }
             }
@@ -469,7 +471,7 @@ namespace WinUtilityTools
             var e = new StackPanel();
             e.Children.Add(Text(l.Count == 1 && fehler.Count == 0 ? l[0].Name() + Sprache.T(": done.", ": erledigt.") : Sprache.T("Applied " + geschafft.Count + " of " + Zahl(l.Count) + ".", geschafft.Count + " von " + Zahl(l.Count) + " angewendet.")));
             foreach (var x in fehler) { e.Children.Add(Kasten(x.Value)); if (x.Key.Seite != null) e.Children.Add(SeitenKnopf(x.Key)); }
-            if (fehler.Count > 0) e.Children.Add(Hinweis(Sprache.T("What didn't work stays queued. See the log for more details.", "Was nicht geklappt hat, bleibt vorgemerkt. Mehr Details stehen im Protokoll.")));
+            if (fehler.Any(x => auftrag.Contains(x.Key))) e.Children.Add(Hinweis(Sprache.T("What didn't work stays queued. See the log for more details.", "Was nicht geklappt hat, bleibt vorgemerkt. Mehr Details stehen im Protokoll.")));
             if (geschafft.Any(p => p.Neustart == "pc")) e.Children.Add(Hinweis(Sprache.T("Some changes only take effect after you restart your PC.", "Einiges gilt erst nach einem Neustart des PCs.")));
             var explorer = geschafft.Any(p => p.Neustart == "explorer");
             if (explorer) e.Children.Add(Hinweis(Sprache.T("You will only see some tweaks after File Explorer restarts. Open folder windows will close.", "Einige Tweaks siehst du erst, wenn der Explorer neu gestartet ist. Offene Ordnerfenster schließen sich dabei.")));
