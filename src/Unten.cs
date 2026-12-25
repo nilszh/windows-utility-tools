@@ -1,4 +1,4 @@
-// Unten links: das Popup mit den vorgemerkten Änderungen und darunter die Version mit ihrem Menü.
+// Unten rechts schwebt das Popup mit den vorgemerkten Änderungen, unten links steht die Version mit ihrem Menü.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -15,8 +15,10 @@ namespace WindowsUtilityTools
 {
     public partial class Fenster
     {
-        const double Spalte = 232;
-        readonly Border popup = new Border { BorderThickness = new Thickness(1), Margin = new Thickness(8, 8, 8, 8), Padding = new Thickness(12, 8, 12, 12), Visibility = Visibility.Collapsed };
+        const double Spalte = 232, PopupBreite = 310;
+        readonly Border popup = new Border { BorderThickness = new Thickness(1), Padding = new Thickness(14, 10, 12, 10) };
+        // Der Schatten liegt auf einer eigenen Fläche dahinter, sonst würde die Schrift unscharf. Rechts bleibt die Bildlaufleiste frei.
+        readonly Grid schwebe = new Grid { Width = PopupBreite, Margin = new Thickness(0, 0, 26, 20), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Visibility = Visibility.Collapsed };
         readonly ScrollViewer popupRolle = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
         readonly StackPanel popupListe = new StackPanel { Margin = new Thickness(0, 0, 4, 0) }, popupMehr = new StackPanel { Visibility = Visibility.Collapsed };
         readonly Grid menue = new Grid { Background = Brushes.Transparent, Visibility = Visibility.Collapsed };
@@ -25,15 +27,19 @@ namespace WindowsUtilityTools
 
         void BaueUnten()
         {
+            var schatten = new Border { Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 22, ShadowDepth = 4, Direction = 270, Opacity = .45 } };
+            Farbe(schatten, Border.BackgroundProperty, "Fl"); schatten.SetResourceReference(Border.CornerRadiusProperty, "R"); schwebe.Children.Add(schatten); schwebe.Children.Add(popup);
             Farbe(popup, Border.BackgroundProperty, "Fl"); Farbe(popup, Border.BorderBrushProperty, "Ak"); popup.SetResourceReference(Border.CornerRadiusProperty, "R");
             popupZahl = Text("", "Text", true); AutomationProperties.SetLiveSetting(popupZahl, AutomationLiveSetting.Polite);
             popupKopf = new ToggleButton { Style = (Style)FindResource("Gruppe"), Content = popupZahl };
             popupKopf.Click += (o, e) => ZeichneUnten();
             popupRolle.Content = popupListe; popupMehr.Children.Add(popupRolle);
-            var leeren = Knopf("Alle verwerfen", () => { auftrag.Clear(); Zeichne(); FokusAuf(navHier); }, "Link"); leeren.HorizontalAlignment = HorizontalAlignment.Left; leeren.Margin = new Thickness(-6, 4, 0, 0);
+            var leeren = Knopf("Alle verwerfen", () => { auftrag.Clear(); Zeichne(); FokusAuf(navHier); }, "Link"); leeren.HorizontalAlignment = HorizontalAlignment.Left; leeren.Margin = new Thickness(-6, 4, 0, 8);
             popupMehr.Children.Add(leeren);
-            popupAn = Knopf("Anwenden", () => { var x = Anwenden(); }, "Haupt"); popupAn.Margin = new Thickness(0, 8, 0, 0);
-            var s = new StackPanel(); s.Children.Add(popupKopf); s.Children.Add(popupMehr); s.Children.Add(popupAn); popup.Child = s;
+            popupAn = Knopf("Anwenden", () => { var x = Anwenden(); }, "Haupt"); DockPanel.SetDock(popupAn, Dock.Right);
+            // Die Liste klappt nach oben auf, Anzahl und „Anwenden“ bleiben an ihrem Platz.
+            var zeile = new DockPanel(); zeile.Children.Add(popupAn); zeile.Children.Add(popupKopf);
+            var s = new StackPanel(); s.Children.Add(popupMehr); s.Children.Add(zeile); popup.Child = s;
 
             versionStand = Text("", "Leise", false, "FsKlein");
             var t = new StackPanel(); t.Children.Add(versionName = Text("", "Text", true)); t.Children.Add(versionStand);
@@ -55,9 +61,11 @@ namespace WindowsUtilityTools
 
             if (auftrag.Count == 0) popupKopf.IsChecked = false;
             var auf = popupKopf.IsChecked == true;
-            popup.Visibility = auftrag.Count > 0 ? Visibility.Visible : Visibility.Collapsed; popup.IsEnabled = !beschaeftigt;
+            schwebe.Visibility = auftrag.Count > 0 ? Visibility.Visible : Visibility.Collapsed; popup.IsEnabled = !beschaeftigt;
             popupMehr.Visibility = auf ? Visibility.Visible : Visibility.Collapsed;
             popupZahl.Text = Zahl(auftrag.Count); AutomationProperties.SetName(popupKopf, Zahl(auftrag.Count) + " vorgemerkt"); popupKopf.ToolTip = auf ? "Zuklappen" : "Alle Änderungen zeigen";
+            // Kurze Meldungen erscheinen neben dem Popup, nicht darauf.
+            meldung.Margin = new Thickness(Spalte + 16, 0, auftrag.Count > 0 ? PopupBreite + 42 : 16, 24);
             popupListe.Children.Clear(); if (!auf) return;
             foreach (var p in auftrag)
             {

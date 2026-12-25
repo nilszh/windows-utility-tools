@@ -79,14 +79,16 @@ namespace WindowsUtilityTools
 
             BaueUnten();
             var n = new DockPanel { Width = Spalte }; DockPanel.SetDock(n, Dock.Left);
-            DockPanel.SetDock(version, Dock.Bottom); DockPanel.SetDock(popup, Dock.Bottom);
-            n.Children.Add(version); n.Children.Add(popup);
+            DockPanel.SetDock(version, Dock.Bottom); n.Children.Add(version);
             n.Children.Add(new ScrollViewer { Content = nav, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false });
-            // Auch aufgeklappt behält das Menü darüber etwa ein Drittel der Höhe oder mehr.
-            n.SizeChanged += (o, e) => popupRolle.MaxHeight = Math.Max(70, e.NewSize.Height * .5 - 140);
             var rahmen = new Border { Padding = new Thickness(26, 18, 26, 36), Child = inhalt };
             rolle.Content = rahmen;
-            flaeche.Children.Add(n); flaeche.Children.Add(rolle);
+            // Das Popup schwebt über der Seite. Sie bekommt unten so viel Platz dazu, dass sich alles darunter hervorrollen lässt.
+            var rechts = new Grid(); rechts.Children.Add(rolle); rechts.Children.Add(schwebe);
+            rechts.SizeChanged += (o, e) => popupRolle.MaxHeight = e.NewSize.Height * .4;
+            Action platz = () => rahmen.Padding = new Thickness(26, 18, 26, 36 + (schwebe.IsVisible ? schwebe.ActualHeight : 0));
+            schwebe.SizeChanged += (o, e) => platz(); schwebe.IsVisibleChanged += (o, e) => platz();
+            flaeche.Children.Add(n); flaeche.Children.Add(rechts);
             meldung.Child = meldungText;
             AutomationProperties.SetLiveSetting(meldungText, AutomationLiveSetting.Polite);
             meldungUhr.Tick += (o, e) => { meldungUhr.Stop(); meldung.Visibility = Visibility.Collapsed; };

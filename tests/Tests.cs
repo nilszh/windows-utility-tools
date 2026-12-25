@@ -272,16 +272,26 @@ namespace WindowsUtilityTools
         static string Fokus(Fenster f) { var e = System.Windows.Input.FocusManager.GetFocusedElement(f) as DependencyObject; if (e == null) return ""; var n = System.Windows.Automation.AutomationProperties.GetName(e); var c = e as System.Windows.Controls.ContentControl; return n != "" ? n : c == null ? "" : c.Content as string ?? ""; }
         const string Punkthaken = "Wiederherstellungspunkt erstellen";
 
+        static Rect Ort(Fenster f, FrameworkElement e) { return e.TransformToAncestor((Visual)f.Content).TransformBounds(new Rect(0, 0, e.ActualWidth, e.ActualHeight)); }
+        // Das Popup liegt rechts unten ganz im Fenster, und die Seite lässt sich darunter hervorrollen.
+        static void Schwebt(Fenster f)
+        {
+            var c = (FrameworkElement)f.Content; DependencyObject o = Alle<System.Windows.Controls.Button>(f).First(x => x.IsVisible && x.Content as string == "Anwenden"); while (!(o is System.Windows.Controls.Border) || ((FrameworkElement)o).ActualWidth < 250) o = VisualTreeHelper.GetParent(o);
+            var p = Ort(f, (FrameworkElement)o); Ist(p.Left > 232 && p.Top > 0 && p.Right < c.ActualWidth - 12 && p.Right > c.ActualWidth - 40 && p.Bottom < c.ActualHeight && p.Bottom > c.ActualHeight - 40, "Popup unten rechts: " + p);
+            var seite = Alle<System.Windows.Controls.ScrollViewer>(f).Where(x => x.IsVisible).OrderByDescending(x => x.ActualWidth * x.ActualHeight).First(); var stand = seite.VerticalOffset; seite.ScrollToEnd(); Pumpe(100);
+            var letzte = Alle<System.Windows.Controls.CheckBox>(seite).Where(x => x.IsVisible).Max(x => Ort(f, x).Bottom); Ist(letzte <= p.Top, "letzte Zeile frei: " + letzte + " über " + p.Top); seite.ScrollToVerticalOffset(stand); Pumpe(100);
+        }
+
         // Popup, Versionsmenü, Bestätigung und ältere Versionen. Alles wird abgebrochen, Releases sind erfunden.
         static void UntenLinks(Fenster f, string bild)
         {
             var warte = DateTime.Now.AddSeconds(90); do Pumpe(300); while (!f.Bereit && DateTime.Now < warte);
             f.laufend = new Version(0, 11, 0); f.neueVersion = null; f.geprueft = false; f.holeReleases = Erfunden; f.Oeffne("Tweaks"); Pumpe(200); f.AllesAuf(); Pumpe(200);
-            Ist(!Da(f, "Anwenden"), "ohne Auswahl kein Popup"); Ist(Steht(f, "Nicht geprüft"), "Stand: nicht geprüft"); f.geprueft = true; f.ZeichneUnten(); Pumpe(50); Ist(Steht(f, "Aktuell"), "Stand: aktuell");
+            Ist(!Da(f, "Anwenden"), "ohne Auswahl kein Popup"); Func<double> hoehe = () => Alle<System.Windows.Controls.ScrollViewer>(f).Where(x => x.IsVisible).OrderByDescending(x => x.ActualWidth * x.ActualHeight).First().ExtentHeight; var vorher = hoehe(); Ist(Steht(f, "Nicht geprüft"), "Stand: nicht geprüft"); f.geprueft = true; f.ZeichneUnten(); Pumpe(50); Ist(Steht(f, "Aktuell"), "Stand: aktuell");
             Klick(f, "WUT 0.11.0, Aktuell, Menü öffnen"); Ist(Da(f, "Nach Updates suchen") && Da(f, "Ältere Version …") && !Alle<System.Windows.Controls.Button>(f).Any(x => System.Windows.Automation.AutomationProperties.GetName(x).StartsWith("Update auf")), "Menü ohne Update"); Ist(Fokus(f) == "Nach Updates suchen", "Fokus im Menü: " + Fokus(f));
             Ist(f.Taste(System.Windows.Input.Key.Escape, false), "Esc im Menü"); Pumpe(100); Ist(!Da(f, "Ältere Version …") && Fokus(f).StartsWith("WUT 0.11.0"), "Esc schließt das Menü, Fokus zurück: " + Fokus(f));
 
-            Klick(f, "Aktivitätsverlauf ausschalten"); Klick(f, "Standort sperren"); Ist(Da(f, "Anwenden") && Steht(f, "2 Änderungen") && !Da(f, "Alle verwerfen"), "Popup erscheint zugeklappt"); Knips(f, bild + "-zu.png");
+            Klick(f, "Aktivitätsverlauf ausschalten"); Klick(f, "Standort sperren"); Ist(Da(f, "Anwenden") && Steht(f, "2 Änderungen") && !Da(f, "Alle verwerfen"), "Popup erscheint zugeklappt"); Schwebt(f); Knips(f, bild + "-zu.png");
             Klick(f, "2 Änderungen vorgemerkt"); Ist(Da(f, "Alle verwerfen") && Da(f, "Standort sperren entfernen"), "Popup aufgeklappt"); Knips(f, bild + "-auf.png");
             Klick(f, "Aktivitätsverlauf ausschalten entfernen"); Ist(Steht(f, "1 Änderung") && !Da(f, "Aktivitätsverlauf ausschalten entfernen") && Da(f, "Standort sperren entfernen"), "einzelnen Eintrag entfernt"); Ist(Fokus(f) == "Standort sperren entfernen", "Fokus auf dem nächsten: " + Fokus(f));
             Klick(f, "Aktivitätsverlauf ausschalten"); Ist(Steht(f, "2 Änderungen"), "Schalter und Popup stimmen überein");
@@ -289,11 +299,11 @@ namespace WindowsUtilityTools
             Klick(f, "Anwenden"); var h = Haken(f, Punkthaken); Ist(Steht(f, "Das wird geändert") && Steht(f, "EnableActivityFeed") && Steht(f, " → ") && h != null && h.IsChecked == true, "Bestätigung mit Werten und gesetztem Haken"); Ist(Fokus(f) == "Jetzt anwenden", "Fokus in der Bestätigung: " + Fokus(f)); Ist(f.Taste(System.Windows.Input.Key.Enter, true) && !f.Taste(System.Windows.Input.Key.Enter, false), "gehaltene Eingabetaste bestätigt nicht"); Knips(f, bild + "-bestaetigung.png");
             Klick(f, Punkthaken); Ist(h.IsChecked == false, "Haken abwählbar"); Klick(f, "Abbrechen"); Ist(!Steht(f, "Das wird geändert") && Steht(f, "2 Änderungen") && Da(f, "Standort sperren entfernen"), "Abbrechen behält die Auswahl"); Ist(Fokus(f) == "Anwenden", "Fokus zurück im Popup: " + Fokus(f));
             Klick(f, "Anwenden"); Ist(Haken(f, Punkthaken).IsChecked == true, "Haken ist wieder gesetzt"); f.Taste(System.Windows.Input.Key.Escape, false); Pumpe(100); Ist(!Steht(f, "Das wird geändert") && Steht(f, "2 Änderungen"), "Esc bricht ab und behält die Auswahl");
-            f.Taste(System.Windows.Input.Key.Escape, false); Pumpe(100); Ist(!Da(f, "Alle verwerfen") && Da(f, "Anwenden"), "Esc klappt das Popup zu"); Klick(f, "2 Änderungen vorgemerkt"); Klick(f, "Alle verwerfen"); Ist(!Da(f, "Anwenden") && !Da(f, "Alle verwerfen"), "Popup verschwindet");
+            f.Taste(System.Windows.Input.Key.Escape, false); Pumpe(100); Ist(!Da(f, "Alle verwerfen") && Da(f, "Anwenden"), "Esc klappt das Popup zu"); Klick(f, "2 Änderungen vorgemerkt"); Klick(f, "Alle verwerfen"); Ist(!Da(f, "Anwenden") && !Da(f, "Alle verwerfen"), "Popup verschwindet"); Ist(Math.Abs(hoehe() - vorher) < 1, "zusätzlicher Platz wieder weg: " + vorher + " und " + hoehe());
 
             // Viele Einträge im kleinsten Fenster.
             f.neueVersion = Rel("v0.12.0"); var b = f.Width; var g = f.Height; f.Width = f.MinWidth; f.Height = f.MinHeight; Pumpe(200); foreach (var t in Alle<System.Windows.Controls.CheckBox>(f).Where(x => x.IsVisible && x.IsEnabled).Take(12).ToList()) t.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Pumpe(200);
-            Klick(f, "12 Änderungen vorgemerkt"); Pumpe(200); Knips(f, bild + "-klein-auf.png"); var nav = Alle<System.Windows.Controls.ScrollViewer>(f).Where(x => x.IsVisible && x.ScrollableHeight > 0).ToList(); Ist(nav.Count(x => x.ActualWidth <= 232) == 2 && nav.All(x => x.ActualHeight >= 69), "Menü und Liste scrollen bei kleinem Fenster: " + string.Join("|", nav.Select(x => Math.Round(x.ActualHeight))));
+            Klick(f, "12 Änderungen vorgemerkt"); Pumpe(200); Knips(f, bild + "-klein-auf.png"); Schwebt(f);
             Klick(f, "Anwenden"); Knips(f, bild + "-klein-bestaetigung.png"); Ist(Haken(f, Punkthaken) != null && Da(f, "Jetzt anwenden"), "Haken und Knöpfe bleiben sichtbar"); Klick(f, "Abbrechen");
             Ist(Steht(f, "Update verfügbar"), "Stand: Update verfügbar"); Klick(f, "WUT 0.11.0, Update verfügbar, Menü öffnen"); Ist(Da(f, "Update auf 0.12.0 installieren"), "Menü mit Update"); Knips(f, bild + "-klein-menue.png");
             Klick(f, "Ältere Version …"); Pumpe(400); var v = string.Join("|", Alle<System.Windows.Controls.Button>(f).Where(x => x.IsVisible).Select(x => System.Windows.Automation.AutomationProperties.GetName(x)).Where(x => x.StartsWith("Version ")));

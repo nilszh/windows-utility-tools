@@ -25,7 +25,7 @@ Das Programm braucht Administratorrechte. Die .exe ist nicht signiert, deshalb k
 - **Updates:** Das Programm sucht beim Start auf GitHub nach einer neuen Version und installiert sie auf Wunsch. Die Suche lässt sich ausschalten. Ein Klick auf die Version unten links sucht von Hand, installiert das Update oder wechselt zu einer älteren Version (ab 0.2.0).
 - **Verlauf:** vor jedem Tweak werden die bisherigen Werte gesichert und lassen sich zurückholen
 
-Nichts wird sofort geändert. Alles sammelt sich unten links als Auftrag und wird vor dem Anwenden mit altem und neuem Wert angezeigt. Ausnahme sind die Werkzeuge, sie starten einzeln nach einer Rückfrage.
+Nichts wird sofort geändert. Alles sammelt sich unten rechts als Auftrag und wird vor dem Anwenden mit altem und neuem Wert angezeigt. Ausnahme sind die Werkzeuge, sie starten einzeln nach einer Rückfrage.
 
 ## Icons
 
