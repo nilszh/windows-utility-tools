@@ -7,7 +7,11 @@
   ["Opera.OperaGX","Opera GX","Browser for gamers","Browser für Spieler"],
   ["Opera.Opera","Opera","Browser with sidebar and ad blocker","Browser mit Seitenleiste und Werbeblocker"],
   ["TorProject.TorBrowser","Tor Browser","Browse more anonymously over the Tor network","Anonymer surfen über das Tor-Netzwerk"],
-  ["LibreWolf.LibreWolf","LibreWolf","Firefox fork with strict privacy","Firefox-Ableger mit strengem Datenschutz"]
+  ["LibreWolf.LibreWolf","LibreWolf","Firefox fork with strict privacy","Firefox-Ableger mit strengem Datenschutz"],
+  ["Zen-Team.Zen-Browser","Zen Browser","Firefox fork with vertical tabs","Firefox-Ableger mit senkrechten Tabs"],
+  ["Waterfox.Waterfox","Waterfox","Firefox fork without telemetry","Firefox-Ableger ohne Telemetrie"],
+  ["Ablaze.Floorp","Floorp","Customizable Firefox fork","Anpassbarer Firefox-Ableger"],
+  ["eloston.ungoogled-chromium","Ungoogled Chromium","Chromium without Google services","Chromium ohne Google-Dienste"]
 ],
 "Kommunikation":[
   ["Discord.Discord","Discord","Voice and text chat","Sprach- und Textchat"],
@@ -17,7 +21,11 @@
   ["TeamSpeakSystems.TeamSpeakClient","TeamSpeak 3","Voice chat on your own servers","Sprachchat über eigene Server"],
   ["https://teamspeak.com/«en|de»/downloads/","TeamSpeak 6","Successor to TeamSpeak 3, still in beta","Nachfolger von TeamSpeak 3, noch Beta"],
   ["Zoom.Zoom","Zoom","Video meetings","Videokonferenzen"],
-  ["Element.Element","Element","Chat over the Matrix network","Chat über das Matrix-Netzwerk"]
+  ["Element.Element","Element","Chat over the Matrix network","Chat über das Matrix-Netzwerk"],
+  ["9NKSQGP7F2NH","WhatsApp","Messenger, linked to your phone","Messenger, verknüpft mit dem Handy","5319275A.WhatsAppDesktop"],
+  ["SlackTechnologies.Slack","Slack","Team chat with channels","Team-Chat mit Kanälen"],
+  ["Microsoft.Teams","Microsoft Teams","Meetings and team chat","Besprechungen und Team-Chat"],
+  ["Proton.ProtonMail","Proton Mail","Encrypted email","Verschlüsselte E-Mails"]
 ],
 "Launcher & Spiele":[
   ["Valve.Steam","Steam","Game library from Valve","Spiele-Bibliothek von Valve"],
@@ -33,7 +41,13 @@
   ["Modrinth.ModrinthApp","Modrinth","Minecraft mods and modpacks","Minecraft-Mods und Modpacks"],
   ["Overwolf.CurseForge","CurseForge","Mods for Minecraft and other games","Mods für Minecraft und andere Spiele"],
   ["RiotGames.Valorant.EU","Valorant","Tactical shooter from Riot","Taktik-Shooter von Riot",null,null,"Spiele"],
-  ["RiotGames.LeagueOfLegends.EUW","League of Legends","MOBA from Riot","MOBA von Riot",null,null,"Spiele"]
+  ["RiotGames.LeagueOfLegends.EUW","League of Legends","MOBA from Riot","MOBA von Riot",null,null,"Spiele"],
+  ["HeroicGamesLauncher.HeroicGamesLauncher","Heroic Games Launcher","Epic, GOG, and Amazon games in one","Spiele von Epic, GOG und Amazon in einem"],
+  ["Nvidia.GeForceNow","GeForce NOW","Stream games from the cloud","Spiele aus der Cloud streamen"],
+  ["https://www.roblox.com/download","Roblox","Platform with games from its players","Plattform mit Spielen von Spielern",null,null,"Spiele"],
+  ["ItchIo.Itch","itch.io","Indie games","Indie-Spiele"],
+  ["MoonlightGameStreamingProject.Moonlight","Moonlight","Play games from another PC over the network","Spiele von einem anderen PC übers Netzwerk spielen"],
+  ["LizardByte.Sunshine","Sunshine","Streams games from this PC to Moonlight","Streamt Spiele von diesem PC an Moonlight"]
 ],
 "Medien":[
   ["VideoLAN.VLC","VLC","Plays almost any video","Spielt fast jedes Video ab"],
@@ -47,7 +61,14 @@
   ["KDE.Kdenlive","Kdenlive","Video editing","Videoschnitt"],
   ["BlenderFoundation.Blender","Blender","3D models and animation","3D-Modelle und Animation"],
   ["dotPDN.PaintDotNet","Paint.NET","Simple image editing","Einfache Bildbearbeitung"],
-  ["IrfanSkiljan.IrfanView","IrfanView","Fast image viewer","Schneller Bildbetrachter"]
+  ["IrfanSkiljan.IrfanView","IrfanView","Fast image viewer","Schneller Bildbetrachter"],
+  ["PeterPawlowski.foobar2000","foobar2000","Lightweight music player","Schlanker Musikplayer"],
+  ["https://mpv.io/installation/","mpv","Minimalist video player","Minimalistischer Videoplayer"],
+  ["clsid2.mpc-hc","MPC-HC","Lightweight video player","Schlanker Videoplayer"],
+  ["Apple.iTunes","iTunes","Music, plus sync for iPhone and iPad","Musik, dazu Abgleich mit iPhone und iPad"],
+  ["Jellyfin.Server","Jellyfin Server","Your own media server, open source","Eigener Medienserver, quelloffen"],
+  ["Plex.Plex","Plex","Plays media from your Plex server","Spielt Medien von deinem Plex-Server ab"],
+  ["XBMCFoundation.Kodi","Kodi","Media center for the TV","Mediencenter für den Fernseher"]
 ],
 "Werkzeuge":[
   ["7zip.7zip","7-Zip","Create and extract archives","Archive packen und entpacken"],
@@ -89,7 +110,32 @@
   ["Gibbed.SteamAchievementManager","Steam Achievement Manager","Manage Steam achievements yourself, at your own risk","Steam-Erfolge selbst verwalten, auf eigenes Risiko"],
   ["github:krisgfx9/Wireless-Device-Battery-Monitor#^BatteryHub-Setup.*\\.exe$","BatteryHub","Battery level of wireless devices in the taskbar","Akkustand kabelloser Geräte in der Taskleiste"],
   ["github:LewisOrton/tailremote#^TailRemote-windows-x64-setup\\.exe$","TailRemote","Remote control in the browser, together with Tailscale","Fernsteuerung im Browser, zusammen mit Tailscale",null,"Tailscale.Tailscale"],
-  ["github:PilzNagel/Sidekick-Monitor#Setup.*\\.exe$","Sidekick Monitor","Dashboard for your second screen","Dashboard für den zweiten Bildschirm"]
+  ["github:PilzNagel/Sidekick-Monitor#Setup.*\\.exe$","Sidekick Monitor","Dashboard for your second screen","Dashboard für den zweiten Bildschirm"],
+  ["AgileBits.1Password","1Password","Password manager, needs a subscription","Passwort-Manager, braucht ein Abo"],
+  ["Proton.ProtonPass","Proton Pass","Password manager from Proton","Passwort-Manager von Proton"],
+  ["Dropbox.Dropbox","Dropbox","Cloud storage","Cloud-Speicher"],
+  ["Google.GoogleDrive","Google Drive","Cloud storage from Google","Cloud-Speicher von Google"],
+  ["qBittorrent.qBittorrent","qBittorrent","Torrent client without ads","Torrent-Programm ohne Werbung"],
+  ["WinDirStat.WinDirStat","WinDirStat","Shows disk usage as a map","Zeigt belegten Speicherplatz als Karte"],
+  ["AntibodySoftware.WizTree","WizTree","Finds large files very quickly","Findet große Dateien sehr schnell"],
+  ["Devolutions.UniGetUI","UniGetUI","User interface for WinGet and other package managers","Oberfläche für WinGet und andere Paketmanager"],
+  ["M2Team.NanaZip","NanaZip","7-Zip fork for the Windows 11 context menu","7-Zip-Ableger fürs Kontextmenü von Windows 11"],
+  ["Giorgiotani.Peazip","PeaZip","Create and extract many archive formats","Viele Archivformate packen und entpacken"],
+  ["File-New-Project.EarTrumpet","EarTrumpet","Volume control for each program","Lautstärke für jedes Programm einzeln"],
+  ["geeksoftwareGmbH.PDF24Creator","PDF24 Creator","Create and edit PDFs","PDFs erstellen und bearbeiten"],
+  ["Joplin.Joplin","Joplin","Notes with encrypted sync","Notizen mit verschlüsseltem Abgleich"],
+  ["DigitalScholar.Zotero","Zotero","Collect and cite sources","Quellen sammeln und zitieren"],
+  ["LocalSend.LocalSend","LocalSend","Send files to nearby devices","Dateien an Geräte in der Nähe senden"],
+  ["BillStewart.SyncthingWindowsSetup","Syncthing","Sync folders between devices, no cloud","Ordner zwischen Geräten abgleichen, ohne Cloud"],
+  ["OpenRGB.OpenRGB","OpenRGB","RGB lighting for many brands","RGB-Beleuchtung vieler Hersteller"],
+  ["CPUID.HWMonitor","HWMonitor","Temperatures, voltages, and fans","Temperaturen, Spannungen und Lüfter"],
+  ["9PGZKJC81Q7J","Cinebench","Measures processor and graphics speed","Misst das Tempo von Prozessor und Grafikkarte","MAXONComputerGmbH.Cinebench"],
+  ["Proton.ProtonVPN","Proton VPN","VPN service with a free plan","VPN-Dienst mit kostenlosem Tarif"],
+  ["MullvadVPN.MullvadVPN","Mullvad VPN","VPN service without an email address","VPN-Dienst ohne E-Mail-Adresse"],
+  ["OpenVPNTechnologies.OpenVPN","OpenVPN","Connects to OpenVPN servers","Verbindet mit OpenVPN-Servern"],
+  ["Microsoft.Sysinternals.ProcessExplorer","Process Explorer","Shows processes and open files","Zeigt Prozesse und geöffnete Dateien"],
+  ["Microsoft.Sysinternals.Autoruns","Autoruns","Shows everything that starts with Windows","Zeigt alles, was mit Windows startet"],
+  ["Microsoft.Sysinternals.ProcessMonitor","Process Monitor","Logs file and registry access","Protokolliert Datei- und Registry-Zugriffe"]
 ],
 "Entwicklung":[
   ["Git.Git","Git","Version control","Versionsverwaltung"],
@@ -114,7 +160,12 @@
   ["Microsoft.DotNet.SDK.10",".NET SDK 10","Build programs with C#","Programme mit C# bauen"],
   ["EclipseAdoptium.Temurin.21.JDK","Java 21 (Temurin)","Java development and runtime","Java-Entwicklung und Laufzeit"],
   ["GoLang.Go","Go","Programming language from Google","Programmiersprache von Google"],
-  ["Rustlang.Rustup","Rust","Programming language, set up with Rustup","Programmiersprache, eingerichtet über Rustup"]
+  ["Rustlang.Rustup","Rust","Programming language, set up with Rustup","Programmiersprache, eingerichtet über Rustup"],
+  ["Postman.Postman","Postman","Test APIs","APIs testen"],
+  ["SublimeHQ.SublimeText.4","Sublime Text","Fast text editor for code","Schneller Texteditor für Code"],
+  ["VSCodium.VSCodium","VSCodium","VS Code without Microsoft telemetry","VS Code ohne Telemetrie von Microsoft"],
+  ["Neovim.Neovim","Neovim","Text editor for the terminal","Texteditor für die Konsole"],
+  ["WiresharkFoundation.Wireshark","Wireshark","Analyze network traffic","Netzwerkverkehr untersuchen"]
 ],
 "Runtimes & Treiber":[
   ["https://www.nvidia.com/«en-us|de-de»/software/nvidia-app/","NVIDIA App","Drivers and settings for GeForce cards","Treiber und Einstellungen für GeForce-Karten"],
@@ -130,6 +181,9 @@
   ["Microsoft.VCRedist.2008.x64","Visual C++ 2008 (x64)","Runtime for 64-bit programs","Laufzeit für 64-Bit-Programme"],
   ["Microsoft.VCRedist.2008.x86","Visual C++ 2008 (x86)","Runtime for 32-bit programs","Laufzeit für 32-Bit-Programme"],
   ["Microsoft.VCRedist.2005.x64","Visual C++ 2005 (x64)","Runtime for 64-bit programs","Laufzeit für 64-Bit-Programme"],
-  ["Microsoft.VCRedist.2005.x86","Visual C++ 2005 (x86)","Runtime for 32-bit programs","Laufzeit für 32-Bit-Programme"]
+  ["Microsoft.VCRedist.2005.x86","Visual C++ 2005 (x86)","Runtime for 32-bit programs","Laufzeit für 32-Bit-Programme"],
+  ["Microsoft.DotNet.DesktopRuntime.8",".NET Desktop Runtime 8","Runtime for .NET 8 programs","Laufzeit für Programme mit .NET 8"],
+  ["Microsoft.DotNet.DesktopRuntime.9",".NET Desktop Runtime 9","Runtime for .NET 9 programs","Laufzeit für Programme mit .NET 9"],
+  ["Microsoft.DotNet.DesktopRuntime.10",".NET Desktop Runtime 10","Runtime for .NET 10 programs","Laufzeit für Programme mit .NET 10"]
 ]
 }

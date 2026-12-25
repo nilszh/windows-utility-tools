@@ -128,7 +128,7 @@ namespace WinUtilityTools
         {
             var pr = Json.Lade<Dictionary<string, string[][]>>("programme.json"); var alle = pr.Values.SelectMany(x => x).ToList();
             Ist(string.Join("|", pr.Keys) == "Browser|Kommunikation|Launcher & Spiele|Medien|Werkzeuge|Entwicklung|Runtimes & Treiber", "Kategorien");
-            Ist(string.Join("|", pr["Launcher & Spiele"].Where(p => Eintrag.Abschnitt(p) == "Spiele").Select(p => p[1])) == "Valorant|League of Legends", "Spiele abgetrennt");
+            Ist(string.Join("|", pr["Launcher & Spiele"].Where(p => Eintrag.Abschnitt(p) == "Spiele").Select(p => p[1])) == "Valorant|League of Legends|Roblox", "Spiele abgetrennt");
             Ist(alle.Select(p => p[0]).Distinct().Count() == alle.Count, "Programm-Kennungen eindeutig");
             foreach (var p in alle) Ist(p.Length >= 4 && (p[0].StartsWith("https://") || GitHub.Ist(p[0]) || Winget.Gueltig(p[0])), "Programm " + p[0]);
             var ic = Json.Lade<Dictionary<string, string>>("icons.json"); Ist(alle.All(p => ic.ContainsKey(p[0])) && ic.Count == alle.Count, "Icon-Quelle für jedes Programm");
@@ -336,6 +336,9 @@ namespace WinUtilityTools
             foreach (var g in new[] { "Firma.ProbeHub", "Git.Git", "9MV0B5HZVK9Z", "github:A/B#x" }) { bool nein = false; try { Winget.EntferneBefehl(g); } catch (ArgumentException) { nein = true; } Ist(nein, "Paket-Kennung zum Entfernen abgelehnt: " + g); }
             var da = new[] { "Probe Hub", "Firma.App", "Claude", "Fest.Paket" };
             Ist(Fenster.AppPaket(new[] { "Firma.ProbeHub", "Probe Hub", "" }, da) == null, "App-Paket nie nur nach dem Anzeigenamen"); Ist(Fenster.AppPaket(new[] { "Firma.App", "x", "" }, da) == "Firma.App" && Fenster.AppPaket(new[] { "Anthropic.Claude", "Claude", "" }, da) == "Claude" && Fenster.AppPaket(new[] { "x", "x", "", "", "Fest.Paket" }, da) == "Fest.Paket", "App-Paket über feste Zuordnung");
+            Ist(Fenster.AppPaket(new[] { "Microsoft.Teams", "Microsoft Teams", "" }, new[] { "MSTeams" }) == "MSTeams" && Fenster.AppPaket(new[] { "SlackTechnologies.Slack", "Slack", "" }, new[] { "Slack" }) == null, "neue App-Pakete zugeordnet");
+            var netz = Path.Combine(Path.GetTempPath(), "wut-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(Path.Combine(netz, "8.0.34")); Directory.CreateDirectory(Path.Combine(netz, "10.0.1"));
+            const string lz = "Microsoft.DotNet.DesktopRuntime."; try { Ist(Laufzeit.Da(lz + "8", netz) && Laufzeit.Da(lz + "10", netz) && !Laufzeit.Da(lz + "9", netz) && !Laufzeit.Da(lz + "1", netz) && !Laufzeit.Da("Git.Git", netz) && !Laufzeit.Da(lz + "8", netz + "x"), ".NET-Laufzeit am Ordner erkannt"); } finally { Directory.Delete(netz, true); }
             var echt = Installierte.Liste(Installierte.Alle()); Ist(AufSteigend(echt.Select(p => p.Name)) && echt.SelectMany(p => p.Arp).All(Installierte.Gibt), "Einträge dieses PCs lesbar"); Ist(echt.Select(p => p.K).Distinct().Count() == echt.Count, "Kennungen eindeutig");
             Ist(!Installierte.Gibt(@"ARP\User\X64\WUT-gibt-es-nicht"), "fehlender Eintrag erkannt");
             foreach (var p in echt.Where(p => p.Fest)) Console.WriteLine("nicht entfernbar: " + p.Name);
@@ -594,7 +597,7 @@ namespace WinUtilityTools
             var inst = f.installiert; var apps = f.vorhandeneApps; f.OhneLadefehler();
             var da = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Brave.Brave", "Mozilla.Firefox", "Discord.Discord", "Valve.Steam", "ElectronicArts.EADesktop", "RiotGames.LeagueOfLegends.EUW" };
             var xbox = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Microsoft.GamingApp" }; var pr = AbisZ.Programme(Json.Lade<Dictionary<string, string[][]>>("programme.json"));
-            const string spiele = "Launcher & Spiele", launcher = "Battle.net|CurseForge|Epic Games Launcher|GOG Galaxy|Modrinth|Playnite|Prism Launcher|Rockstar Games Launcher|Ubisoft Connect";
+            const string spiele = "Launcher & Spiele", launcher = "Battle.net|CurseForge|Epic Games Launcher|GeForce NOW|GOG Galaxy|Heroic Games Launcher|itch.io|Modrinth|Moonlight|Playnite|Prism Launcher|Rockstar Games Launcher|Sunshine|Ubisoft Connect";
             Func<string, string> zeige = k => { List<string> l; return Angezeigt(f).TryGetValue(k, out l) ? string.Join("|", l) : ""; }; Action<string, string, string> gleich = (k, soll, was) => { var s = zeige(k); Ist(s == soll, was + ": " + s); };
             Func<bool> nurAbisZ = () => { var a = Angezeigt(f); return a.Count == pr.Count && a.All(g => g.Value.Select(x => x.TrimEnd('*')).SequenceEqual(pr[g.Key].Select(p => p[1]))); };
             var rolle = Alle<System.Windows.Controls.ScrollViewer>(f).Where(x => x.IsVisible).OrderByDescending(x => x.ActualWidth * x.ActualHeight).First();
@@ -602,21 +605,21 @@ namespace WinUtilityTools
 
             f.installiert = null; f.vorhandeneApps = null; f.Oeffne("Programme"); f.AllesAuf(); Pumpe(200); Ist(nurAbisZ(), "vor dem Laden A bis Z");
             Klick(f, Sprache.Name("Medien")); var web = Alle<System.Windows.Controls.Button>(f).First(x => System.Windows.Automation.AutomationProperties.GetName(x) == T("NVIDIA App: open website", "NVIDIA App: Website öffnen")); web.Focus(); Pumpe(100); rolle.ScrollToVerticalOffset(300); Pumpe(100); var stand = rolle.VerticalOffset; Ist(stand == 300, "Bildlauf gesetzt: " + stand);
-            f.installiert = da; f.Erneuere(); Pumpe(200); gleich("Browser", "Brave*|Firefox*|Google Chrome|LibreWolf|Opera|Opera GX|Tor Browser|Vivaldi", "solange die Apps fehlen, wird nicht umsortiert");
+            f.installiert = da; f.Erneuere(); Pumpe(200); gleich("Browser", "Brave*|Firefox*|Floorp|Google Chrome|LibreWolf|Opera|Opera GX|Tor Browser|Ungoogled Chromium|Vivaldi|Waterfox|Zen Browser", "solange die Apps fehlen, wird nicht umsortiert");
             f.vorhandeneApps = xbox; f.Erneuere(); Pumpe(200);
-            gleich("Browser", "Google Chrome|LibreWolf|Opera|Opera GX|Tor Browser|Vivaldi|Brave*|Firefox*", "Installiertes hinten");
-            gleich("Kommunikation", "Element|Signal|TeamSpeak 3|TeamSpeak 6|Telegram|Thunderbird|Zoom|Discord*", "Website-Knopf zählt als nicht installiert");
-            gleich(spiele, launcher + "|EA app*|Steam*|Xbox*|Valorant|League of Legends*", "Launcher und Spiele getrennt");
+            gleich("Browser", "Floorp|Google Chrome|LibreWolf|Opera|Opera GX|Tor Browser|Ungoogled Chromium|Vivaldi|Waterfox|Zen Browser|Brave*|Firefox*", "Installiertes hinten");
+            gleich("Kommunikation", "Element|Microsoft Teams|Proton Mail|Signal|Slack|TeamSpeak 3|TeamSpeak 6|Telegram|Thunderbird|WhatsApp|Zoom|Discord*", "Website-Knopf zählt als nicht installiert");
+            gleich(spiele, launcher + "|EA app*|Steam*|Xbox*|Roblox|Valorant|League of Legends*", "Launcher und Spiele getrennt");
             Ist(Angezeigt(f).Keys.SequenceEqual(pr.Keys), "Kategorien in gleicher Reihenfolge"); gleich("Medien", "", "Medien bleibt eingeklappt");
             Ist(rolle.VerticalOffset == stand, "Bildlauf bleibt: " + rolle.VerticalOffset); Ist(Fokus(f) == T("NVIDIA App: open website", "NVIDIA App: Website öffnen"), "Fokus bleibt: " + Fokus(f));
             rolle.ScrollToTop(); Pumpe(100); Knips(f, bild + ".png"); Klick(f, Sprache.Name("Medien"));
 
             // Alle Launcher installiert: Die Spiele bleiben trotzdem darunter.
-            f.installiert = new HashSet<string>(pr[spiele].Where(p => Eintrag.Abschnitt(p) == null).Select(p => p[0])); f.Erneuere(); Pumpe(100); Ist(zeige(spiele).EndsWith("|Xbox*|League of Legends|Valorant"), "Spiele bleiben unten: " + zeige(spiele)); f.installiert = da; f.Erneuere(); Pumpe(100);
+            f.installiert = new HashSet<string>(pr[spiele].Where(p => Eintrag.Abschnitt(p) == null).Select(p => p[0])); f.Erneuere(); Pumpe(100); Ist(zeige(spiele).EndsWith("|Xbox*|League of Legends|Roblox|Valorant"), "Spiele bleiben unten: " + zeige(spiele)); f.installiert = da; f.Erneuere(); Pumpe(100);
 
             // Suche: vor und nach dem Laden, mit Auswahl und Fokus im Suchfeld.
-            Klick(f, "Google Chrome"); f.installiert = null; f.vorhandeneApps = null; feld().Text = "browser"; feld().Focus(); Pumpe(200); gleich("Browser", "Brave|Firefox|Google Chrome|Opera|Opera GX|Tor Browser|Vivaldi", "Suche vor dem Laden");
-            f.installiert = da; f.vorhandeneApps = xbox; f.Erneuere(); Pumpe(200); gleich("Browser", "Google Chrome|Opera|Opera GX|Tor Browser|Vivaldi|Brave*|Firefox*", "Suche nach dem Laden");
+            Klick(f, "Google Chrome"); f.installiert = null; f.vorhandeneApps = null; feld().Text = "browser"; feld().Focus(); Pumpe(200); gleich("Browser", "Brave|Firefox|Google Chrome|Opera|Opera GX|Tor Browser|Vivaldi|Zen Browser", "Suche vor dem Laden");
+            f.installiert = da; f.vorhandeneApps = xbox; f.Erneuere(); Pumpe(200); gleich("Browser", "Google Chrome|Opera|Opera GX|Tor Browser|Vivaldi|Zen Browser|Brave*|Firefox*", "Suche nach dem Laden");
             Ist(feld().Text == "browser" && Fokus(f) == T("Search", "Suchen"), "Suchtext und Fokus bleiben: " + Fokus(f)); Ist(Haken(f, "Google Chrome").IsChecked == true && Steht(f, T("1 change", "1 Änderung")), "Auswahl bleibt");
             Klick(f, "Tor Browser"); f.Erneuere(); Pumpe(100); Ist(Fokus(f) == "Tor Browser" && Haken(f, "Tor Browser").IsChecked == true, "Fokus auf der Zeile bleibt: " + Fokus(f)); Klick(f, "Tor Browser"); Klick(f, "Google Chrome"); Ist(!Da(f, T("Apply", "Anwenden")), "Auswahl wieder leer");
             f.installiert = inst; f.vorhandeneApps = apps; f.Oeffne("Übersicht"); Pumpe(100);

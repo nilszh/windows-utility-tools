@@ -107,7 +107,7 @@ namespace WinUtilityTools
             autostart = Autostart.Lies();
             muell = Aufraeumen.Liste(); muellFertig = false; installiert = null; aufDemPc = null; updates = null; punkte = null; vorhandeneApps = null;
             Zeichne();
-            Lade("Programme", () => { var i = Winget.Installiert(); foreach (var p in AlleProgramme) if (Symbole.Installiert(p[1], !GitHub.Ist(p[0]))) i.Add(p[0]); return i; }, x => { installiert = x; Bereinige(); }, "Übersicht", "Deinstallieren");
+            Lade("Programme", () => { var i = Winget.Installiert(); foreach (var p in AlleProgramme) if (Symbole.Installiert(p[1], !GitHub.Ist(p[0])) || Laufzeit.Da(p[0])) i.Add(p[0]); return i; }, x => { installiert = x; Bereinige(); }, "Übersicht", "Deinstallieren");
             Lade("Deinstallieren", () => { var l = Installierte.Liste(Installierte.Alle()); return Tuple.Create(l, l.ToDictionary(p => p.K, p => Symbole.Lade(p.Icon))); },
                 x => { aufDemPc = x.Item1; foreach (var b in x.Item2) if (b.Value != null) bilder[b.Key] = b.Value; Bereinige(); });
             Lade("Programm-Updates", () => { var offen = new List<string>(); var l = GitHubUpdates.Alle(AlleProgramme, offen); return Tuple.Create(l, l.ToDictionary(u => u, u => Symbole.Lade(Symbole.PfadFuer(u.Name.TrimEnd('…', ' ')))), offen); },
@@ -155,11 +155,16 @@ namespace WinUtilityTools
         IEnumerable<Tweak> AlleTweaks { get { return tweaks.Values.SelectMany(x => x); } }
         IEnumerable<string[]> AlleProgramme { get { return programme.Values.SelectMany(x => x).Where(p => !IstSeite(p)); } }
         static bool IstSeite(string[] p) { return p[0].StartsWith("https://"); }
-        bool IstInstalliert(string[] p) { var a = Eintrag.Paket(p); return a != null ? vorhandeneApps != null && vorhandeneApps.Contains(a) : installiert != null && installiert.Contains(p[0]); }
+        bool IstInstalliert(string[] p) { var a = Eintrag.Paket(p); return a != null ? vorhandeneApps != null && vorhandeneApps.Contains(a) : installiert != null && (installiert.Contains(p[0]) || (AppPakete.TryGetValue(p[0], out a) && vorhandeneApps != null && vorhandeneApps.Contains(a))); }
 
         // Programme aus den Uninstall-Schlüsseln, dazu die aus der eigenen Liste, die als Appx-Paket installiert sind (Xbox zum Beispiel).
         // Das Paket steht fest in der Liste, heißt wie die Kennung oder steht hier. Der Anzeigename allein könnte ein fremdes Paket treffen.
-        static readonly Dictionary<string, string> AppPakete = new Dictionary<string, string> { { "Anthropic.Claude", "Claude" } };
+        // iTunes und EarTrumpet gibt es auch im Store, WinGet ordnet diese Fassungen nicht zu.
+        static readonly Dictionary<string, string> AppPakete = new Dictionary<string, string>
+        {
+            { "Anthropic.Claude", "Claude" }, { "Microsoft.Teams", "MSTeams" }, { "SlackTechnologies.Slack", "com.tinyspeck.slackdesktop" }, { "AgileBits.1Password", "Agilebits.1Password" }, { "Proton.ProtonPass", "ProtonPass" },
+            { "M2Team.NanaZip", "40174MouriNaruto.NanaZip" }, { "File-New-Project.EarTrumpet", "40459File-New-Project.EarTrumpet" }, { "LocalSend.LocalSend", "11157TienDoNam.LocalSend" }, { "Apple.iTunes", "AppleInc.iTunes" }
+        };
         internal static string AppPaket(string[] p, ICollection<string> da)
         {
             var a = Eintrag.Paket(p); if (a == null && !AppPakete.TryGetValue(p[0], out a)) a = p[0];

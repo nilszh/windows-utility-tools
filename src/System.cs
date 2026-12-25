@@ -343,6 +343,18 @@ namespace WinUtilityTools
         }
     }
 
+    // Das .NET SDK bringt die Desktop-Laufzeit mit, trägt sie aber nicht unter den Programmen ein. Dann zählt der Ordner.
+    public static class Laufzeit
+    {
+        const string Kennung = "Microsoft.DotNet.DesktopRuntime.";
+        public static readonly string Ordner = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"dotnet\shared\Microsoft.WindowsDesktop.App");
+        public static bool Da(string id, string ordner = null)
+        {
+            ordner = ordner ?? Ordner;
+            return id.StartsWith(Kennung) && Directory.Exists(ordner) && Directory.GetDirectories(ordner, id.Substring(Kennung.Length) + ".*").Length > 0;
+        }
+    }
+
     public static class WindowsApps
     {
         public static HashSet<string> Vorhanden(bool alleNutzer)
