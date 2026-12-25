@@ -87,6 +87,7 @@
   ["NZXT.CAM","NZXT CAM","Steuert Kühlung und Licht von NZXT"],
   ["Wagnardsoft.DisplayDriverUninstaller","Display Driver Uninstaller (DDU)","Entfernt Grafiktreiber vollständig"],
   ["Gibbed.SteamAchievementManager","Steam Achievement Manager","Steam-Erfolge selbst verwalten, auf eigenes Risiko"],
+  ["valinet.ExplorerPatcher","ExplorerPatcher","Alte Taskleiste und Startmenü. Achtung: Windows-Updates können Taskleiste oder Explorer stören"],
   ["github:krisgfx9/Wireless-Device-Battery-Monitor#^BatteryHub-Setup.*\\.exe$","BatteryHub","Akkustand kabelloser Geräte in der Taskleiste"],
   ["github:LewisOrton/tailremote#^TailRemote-windows-x64-setup\\.exe$","TailRemote","Fernsteuerung im Browser, zusammen mit Tailscale",null,"Tailscale.Tailscale"],
   ["github:PilzNagel/Sidekick-Monitor#Setup.*\\.exe$","Sidekick Monitor","Dashboard für den zweiten Bildschirm"]

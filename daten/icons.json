@@ -77,6 +77,7 @@
   "Tailscale.Tailscale": "tailscale.com",
   "Microsoft.Office": "https://res-1.cdn.office.net/files/fabric-cdn-prod_20230815.002/assets/brand-icons/product/png/office_48x1.png",
   "NZXT.CAM": "nzxt.com",
+  "valinet.ExplorerPatcher": "valinet.ro",
   "github:krisgfx9/Wireless-Device-Battery-Monitor#^BatteryHub-Setup.*\\.exe$": "https://raw.githubusercontent.com/krisgfx9/Wireless-Device-Battery-Monitor/HEAD/msix/Assets/Square150x150Logo.png",
   "github:LewisOrton/tailremote#^TailRemote-windows-x64-setup\\.exe$": "https://raw.githubusercontent.com/LewisOrton/tailremote/HEAD/web/icon-180.png",
   "github:PilzNagel/Sidekick-Monitor#Setup.*\\.exe$": "https://raw.githubusercontent.com/PilzNagel/Sidekick-Monitor/HEAD/assets/logo.png",
