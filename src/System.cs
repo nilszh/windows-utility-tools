@@ -21,7 +21,7 @@ namespace WindowsUtilityTools
     public static class Winget
     {
         static readonly string Exe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Microsoft\WindowsApps\winget.exe");
-        const string Still = " --accept-source-agreements --disable-interactivity --source ";
+        const string Still = " --accept-source-agreements --disable-interactivity";
         // Kennungen wie 9MV0B5HZVK9Z stehen im Microsoft Store.
         static string Quelle(string id) { return Regex.IsMatch(id, "^[9X][A-Z0-9]{11}$") ? "msstore" : "winget"; }
         public static bool Da { get { return File.Exists(Exe); } }
@@ -31,7 +31,7 @@ namespace WindowsUtilityTools
         static Lauf Rufe(string a, string quelle, Action<string> zeile)
         {
             if (!Da) throw new InvalidOperationException("WinGet fehlt. Unter „Werkzeuge“ kannst du es reparieren.");
-            return Ausfuehrer.Starte(Exe, a + Still + quelle, zeile);
+            return Ausfuehrer.Starte(Exe, a + Still + (quelle == null ? "" : " --source " + quelle), zeile);
         }
 
         public static HashSet<string> Installiert()
@@ -51,7 +51,7 @@ namespace WindowsUtilityTools
             return new HashSet<string>(Regex.Matches(json, "\"PackageIdentifier\"\\s*:\\s*\"([^\"]+)\"").Cast<Match>().Select(m => m.Groups[1].Value), StringComparer.OrdinalIgnoreCase);
         }
 
-        public static List<ProgrammUpdate> Updates() { return LiesTabelle(Rufe("upgrade", "winget", null).Text); }
+        public static List<ProgrammUpdate> Updates() { return LiesTabelle(Rufe("upgrade", "winget", null).Text).OrderBy(u => u.Name, AbisZ.Regel).ToList(); }
 
         // WinGet gibt nur eine Texttabelle aus. Die Spalten stehen unter den Wörtern der Kopfzeile.
         public static List<ProgrammUpdate> LiesTabelle(string text)
@@ -79,13 +79,102 @@ namespace WindowsUtilityTools
             var r = Rufe(a + " --id " + id + " --exact --silent", Quelle(id), zeile);
             // Schon installiert oder schon aktuell ist kein Fehler.
             if (r.Code == 0 || r.Code == unchecked((int)0x8A15002B) || r.Code == unchecked((int)0x8A150061)) return;
+            throw Fehler(r);
+        }
+        static Exception Fehler(Lauf r)
+        {
             Protokoll.Schreib(r.Text);
             var letzte = r.Text.Split('\n').Select(s => s.Trim()).LastOrDefault(s => s.Any(char.IsLetter));
-            throw new InvalidOperationException((letzte ?? "WinGet meldet einen Fehler.") + " (Code 0x" + r.Code.ToString("X8") + ")");
+            return new InvalidOperationException((letzte ?? "WinGet meldet einen Fehler.") + " (Code 0x" + r.Code.ToString("X8") + ")");
         }
         public static void Installiere(string id, Action<string> z) { Fuehre("install --accept-package-agreements", id, z); }
         public static void Aktualisiere(string id, Action<string> z) { Fuehre("upgrade --accept-package-agreements", id, z); }
-        public static void Entferne(string id, Action<string> z) { Fuehre("uninstall", id, z); }
+
+        // WinGet findet jeden Eintrag über seine ARP-Kennung, auch Programme, die es sonst nicht kennt. Eine Quelle darf dabei nicht stehen.
+        // Der Name des Schlüssels kommt aus der Registry. Anführungszeichen, Schrägstriche und Steuerzeichen sind deshalb verboten.
+        static readonly Regex ArpMuster = new Regex(@"^ARP\\(Machine\\X64|Machine\\X86|User\\X64)\\[\p{L}\p{N}{(][\p{L}\p{N} ._+(){}\[\],:;&'!@#~=-]{0,254}\z");
+        public static bool ArpGueltig(string arp) { return ArpMuster.IsMatch(arp); }
+        public static string EntferneBefehl(string arp)
+        {
+            if (!ArpGueltig(arp)) throw new ArgumentException("Ungültige Kennung: " + arp);
+            return "uninstall --id \"" + arp + "\" --exact --silent";
+        }
+        public static void Entferne(string arp, Action<string> z)
+        {
+            var r = Rufe(EntferneBefehl(arp), null, z);
+            // Manche Programme melden sich zurück, bevor sie weg sind. Es zählt, ob der Eintrag verschwindet.
+            for (int i = 0; r.Code == 0 && i < 60 && Installierte.Gibt(arp); i++)
+            {
+                if (i == 3) z("Ist ein Fenster des Programms offen? Dann schließe das Entfernen dort ab.");
+                System.Threading.Thread.Sleep(1000);
+            }
+            if (!Installierte.Gibt(arp)) return;
+            if (r.Code != 0) throw Fehler(r);
+            throw new InvalidOperationException("Das Programm ist noch da. Vielleicht wartet ein Fenster auf dich, oder das Entfernen wurde abgebrochen.");
+        }
+    }
+
+    // Ein Eintrag aus den Uninstall-Schlüsseln, so wie er in der Registry steht.
+    public class ArpEintrag { public string Arp, Name, Version, Icon; public bool Versteckt, Fest, Msi; }
+    // Ein Programm auf der Seite „Deinstallieren“. App ist gesetzt, wenn es ein Appx-Paket ist.
+    public class Installiertes { public string Name, Version, Icon, App, Symbol; public string[] Arp = new string[0]; public bool Fest; public string K { get { return "d:" + (App ?? Arp[0]); } } }
+
+    public static class Installierte
+    {
+        static readonly Dictionary<string, string> Zweige = new Dictionary<string, string>
+        {
+            { @"ARP\Machine\X64\", @"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall" },
+            { @"ARP\Machine\X86\", @"HKLM\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall" },
+            { @"ARP\User\X64\", @"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall" }
+        };
+        public static bool Gibt(string arp) { var z = Zweige.First(x => arp.StartsWith(x.Key)); return Registrierung.Gibt(z.Value + "\\" + arp.Substring(z.Key.Length)); }
+
+        public static List<ArpEintrag> Alle()
+        {
+            var l = new List<ArpEintrag>();
+            foreach (var z in Zweige)
+            {
+                string rest;
+                using (var w = Registrierung.Wurzel(z.Value, out rest))
+                using (var k = w.OpenSubKey(rest))
+                    if (k != null) foreach (var n in k.GetSubKeyNames()) using (var u = k.OpenSubKey(n)) if (u != null) l.Add(Lies(u, z.Key + n));
+            }
+            return l;
+        }
+        public static ArpEintrag Lies(RegistryKey u, string arp)
+        {
+            Func<string, string> t = n => Convert.ToString(u.GetValue(n)).Trim();
+            var msi = t("WindowsInstaller") == "1"; var i = Regex.Replace(t("DisplayIcon"), @",\s*-?\d+\s*$", "").Trim('"', ' ');
+            if (i.Length == 0) i = AusOrdner(t("InstallLocation").Trim('"', ' '));
+            if (i.Length == 0 && msi) i = MsiIcon(arp.Substring(arp.LastIndexOf('\\') + 1));
+            return new ArpEintrag { Arp = arp, Name = t("DisplayName"), Version = t("DisplayVersion"), Icon = Regex.IsMatch(i, @"\.(exe|ico)$", RegexOptions.IgnoreCase) ? i : null, Msi = msi,
+                Versteckt = t("SystemComponent") == "1" || t("ParentKeyName") != "", Fest = t("NoRemove") == "1" || (!msi && t("UninstallString") == "" && t("QuietUninstallString") == "") };
+        }
+        static string AusOrdner(string o) { try { var p = o.Length == 0 ? "" : Path.Combine(o, "app.ico"); return p.Length > 0 && File.Exists(p) ? p : ""; } catch (ArgumentException) { return ""; } }
+
+        // Der Windows Installer merkt sich Icons unter der Produktnummer mit vertauschten Ziffern.
+        public static string Gepackt(string guid)
+        {
+            Guid g; if (!Guid.TryParseExact(guid, "B", out g)) return null;
+            var s = g.ToString("N").ToUpperInvariant(); int i = 0;
+            return string.Concat(new[] { 8, 4, 4, 2, 2, 2, 2, 2, 2, 2, 2 }.Select(n => { var x = new string(s.Substring(i, n).Reverse().ToArray()); i += n; return x; }));
+        }
+        static string MsiIcon(string guid) { var p = Gepackt(guid); return p == null ? "" : Registrierung.Lies(@"HKLM\SOFTWARE\Classes\Installer\Products\" + p, "ProductIcon") as string ?? ""; }
+
+        // Was sich entfernen lässt. Gleicher Name und gleiche Version gelten als ein Programm, das Paket vor seinen MSI-Teilen.
+        public static List<Installiertes> Liste(IEnumerable<ArpEintrag> alle)
+        {
+            return alle.Where(e => e.Name != "" && !e.Versteckt && !e.Name.StartsWith("Windows Utility Tools", StringComparison.OrdinalIgnoreCase))
+                .GroupBy(e => e.Name.ToUpperInvariant() + "\n" + e.Version)
+                .Select(g => { var t = g.OrderBy(e => e.Msi).ToList(); return new Installiertes { Name = t[0].Name, Version = t[0].Version, Icon = t.Select(e => e.Icon).FirstOrDefault(x => x != null), Arp = t.Select(e => e.Arp).ToArray(), Fest = t.Any(e => e.Fest || !Winget.ArpGueltig(e.Arp)) }; })
+                .OrderBy(p => p.Name, AbisZ.Regel).ThenBy(p => p.Version, AbisZ.Regel).ToList();
+        }
+
+        public static void Entferne(Installiertes p, Action<string> z)
+        {
+            if (p.App != null) { WindowsApps.Entferne(p.App); return; }
+            foreach (var a in p.Arp) if (Gibt(a)) Winget.Entferne(a, z);
+        }
     }
 
     // Programme, die es nur als Installer in einem GitHub-Release gibt: "github:Besitzer/Projekt#Muster der Datei".
@@ -191,7 +280,7 @@ namespace WindowsUtilityTools
             Run(l, @"HKLM\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run", "HKLM" + Frei + "Run32", "Für alle Benutzer");
             Ordner(l, Environment.SpecialFolder.Startup, "HKCU" + Frei + "StartupFolder");
             Ordner(l, Environment.SpecialFolder.CommonStartup, "HKLM" + Frei + "StartupFolder");
-            return l.OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+            return l.OrderBy(x => x.Name, AbisZ.Regel).ToList();
         }
 
         static void Run(List<AutostartEintrag> l, string pfad, string frei, string quelle)
@@ -419,24 +508,13 @@ namespace WindowsUtilityTools
             if (fertig == null)
             {
                 var neu = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                foreach (var p in new[] { @"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall", @"HKLM\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall", @"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall" })
-                {
-                    string rest;
-                    using (var w = Registrierung.Wurzel(p, out rest))
-                    using (var k = w.OpenSubKey(rest))
-                        if (k != null) foreach (var n in k.GetSubKeyNames()) using (var u = k.OpenSubKey(n))
-                        {
-                            var a = Convert.ToString(u.GetValue("DisplayName")); var i = Regex.Replace(Convert.ToString(u.GetValue("DisplayIcon")), @",\s*-?\d+\s*$", "").Trim('"', ' ');
-                            if (i.Length == 0 && a.Length > 0) i = AusOrdner(Convert.ToString(u.GetValue("InstallLocation")).Trim('"', ' '));
-                            if (a.Length > 0 && (!neu.ContainsKey(a) || neu[a] == null)) neu[a] = Regex.IsMatch(i, @"\.(exe|ico)$", RegexOptions.IgnoreCase) ? i : null;
-                        }
-                }
+                foreach (var e in Installierte.Alle()) if (e.Name != "" && (!neu.ContainsKey(e.Name) || neu[e.Name] == null)) neu[e.Name] = e.Icon;
                 anzeige = fertig = neu;
             }
             return fertig;
         }
-        static string AusOrdner(string o) { try { var p = o.Length == 0 ? "" : Path.Combine(o, "app.ico"); return p.Length > 0 && File.Exists(p) ? p : ""; } catch (ArgumentException) { return ""; } }
-        public static bool Installiert(string name) { return Anzeige().Keys.Any(x => x.StartsWith(name, StringComparison.OrdinalIgnoreCase)); }
+        // Manches ordnet WinGet nicht zu, zum Beispiel Spiele. Dann zählt der genaue Name.
+        public static bool Installiert(string name, bool genau = false) { return genau ? Anzeige().ContainsKey(name) : Anzeige().Keys.Any(x => x.StartsWith(name, StringComparison.OrdinalIgnoreCase)); }
         public static string PfadFuer(string name) { return Anzeige().Where(x => x.Value != null && x.Key.StartsWith(name, StringComparison.OrdinalIgnoreCase)).OrderBy(x => x.Key.Length).Select(x => x.Value).FirstOrDefault(); }
         public static void Vergiss() { anzeige = null; }
 

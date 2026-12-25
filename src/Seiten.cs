@@ -21,7 +21,7 @@ namespace WindowsUtilityTools
     {
         static readonly Dictionary<string, string[]> Gruppen = new Dictionary<string, string[]>
         {
-            { "Programme", new[] { "Programme", "Programm-Updates", "Windows-Apps", "Autostart" } },
+            { "Programme", new[] { "Programme", "Deinstallieren", "Programm-Updates", "Windows-Apps", "Autostart" } },
             { "Windows", new[] { "Tweaks", "Windows Update", "Werkzeuge", "Aufräumen" } },
             { "Dein PC", new[] { "Hardware", "Verlauf", "Wiederherstellung", "Einstellungen" } }
         };
@@ -34,6 +34,7 @@ namespace WindowsUtilityTools
                 {
                     { "Übersicht", new SeitenInfo { Icon = "M4 11 L12 4 20 11 V20 H4 Z" } },
                     { "Programme", new SeitenInfo { Kenn = "p:", Icon = "M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M17 14v6 M14 17h6" } },
+                    { "Deinstallieren", new SeitenInfo { Kenn = "d:", Icon = "M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14.5 14.5l5 5 M19.5 14.5l-5 5" } },
                     { "Programm-Updates", new SeitenInfo { Kenn = "v:", Icon = "M20 11 A8 8 0 1 0 18 17 M20 5v6h-6", Kurz = () => updates == null ? "Wird gesucht …" : updates.Count == 0 ? "Alles aktuell" : updates.Count + " Updates verfügbar" } },
                     { "Windows-Apps", new SeitenInfo { Kenn = "a:", Icon = "M4 5h16v14H4z M4 9h16" } },
                     { "Autostart", new SeitenInfo { Kenn = "s:", Icon = "M12 3v9 M6.5 7 A8 8 0 1 0 17.5 7", Kurz = () => autostart.Count(x => x.An) + " Programme starten mit" } },
@@ -55,7 +56,7 @@ namespace WindowsUtilityTools
             {
                 return seiten ?? (seiten = new Dictionary<string, Action>
                 {
-                    { "Übersicht", SeiteUebersicht }, { "Programme", SeiteProgramme }, { "Programm-Updates", SeiteUpdates }, { "Windows-Apps", SeiteApps }, { "Autostart", SeiteAutostart },
+                    { "Übersicht", SeiteUebersicht }, { "Programme", SeiteProgramme }, { "Deinstallieren", SeiteDeinstallieren }, { "Programm-Updates", SeiteUpdates }, { "Windows-Apps", SeiteApps }, { "Autostart", SeiteAutostart },
                     { "Tweaks", SeiteTweaks }, { "Windows Update", SeiteWindowsUpdate }, { "Werkzeuge", SeiteWerkzeuge }, { "Aufräumen", SeiteAufraeumen },
                     { "Hardware", SeiteHardware }, { "Verlauf", SeiteVerlauf }, { "Wiederherstellung", SeiteWiederherstellung }, { "Einstellungen", SeiteEinstellungen }
                 });
@@ -68,15 +69,16 @@ namespace WindowsUtilityTools
         internal void OhneLadefehler() { ladefehler.Clear(); }
 
         // ---------- Daten ----------
-        readonly Dictionary<string, string[][]> programme = Json.Lade<Dictionary<string, string[][]>>("programme.json");
-        readonly Dictionary<string, Tweak[]> tweaks = Json.Lade<Dictionary<string, Tweak[]>>("tweaks.json");
-        readonly Dictionary<string, Werkzeug[]> werkzeuge = Json.Lade<Dictionary<string, Werkzeug[]>>("werkzeuge.json");
-        readonly string[][] apps = Json.Lade<string[][]>("windows-apps.json");
+        readonly Dictionary<string, string[][]> programme = AbisZ.Programme(Json.Lade<Dictionary<string, string[][]>>("programme.json"));
+        readonly Dictionary<string, Tweak[]> tweaks = AbisZ.Gruppen(Json.Lade<Dictionary<string, Tweak[]>>("tweaks.json"), t => t.name, "Windows Update");
+        readonly Dictionary<string, Werkzeug[]> werkzeuge = AbisZ.Gruppen(Json.Lade<Dictionary<string, Werkzeug[]>>("werkzeuge.json"), w => w.name);
+        readonly string[][] apps = Json.Lade<string[][]>("windows-apps.json").OrderBy(a => a[1], AbisZ.Regel).ToArray();
         readonly Dictionary<string, string[]> profile = Json.Lade<Dictionary<string, string[]>>("profile.json");
         readonly Dictionary<string, string> iconQuellen = Json.Lade<Dictionary<string, string>>("icons.json");
         readonly HashSet<string> zugeklappt = new HashSet<string>((Registrierung.Lies(Einstellungen, "Eingeklappt") as string ?? "").Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries));
         readonly HashSet<string> offen = new HashSet<string>();
-        HashSet<string> installiert, vorhandeneApps;
+        internal HashSet<string> installiert; HashSet<string> vorhandeneApps;
+        internal List<Installiertes> aufDemPc;
         List<ProgrammUpdate> updates;
         List<AutostartEintrag> autostart = new List<AutostartEintrag>();
         List<Muell> muell = Aufraeumen.Liste();
@@ -95,12 +97,14 @@ namespace WindowsUtilityTools
         {
             runde++; ladefehler.Clear(); Symbole.Vergiss();
             autostart = Autostart.Lies();
-            muell = Aufraeumen.Liste(); muellFertig = false; installiert = null; updates = null; punkte = null; vorhandeneApps = null;
+            muell = Aufraeumen.Liste(); muellFertig = false; installiert = null; aufDemPc = null; updates = null; punkte = null; vorhandeneApps = null;
             Zeichne();
-            Lade("Programme", () => { var i = Winget.Installiert(); foreach (var p in AlleProgramme) if (GitHub.Ist(p[0]) && Symbole.Installiert(p[1])) i.Add(p[0]); return i; }, x => installiert = x, "Übersicht");
+            Lade("Programme", () => { var i = Winget.Installiert(); foreach (var p in AlleProgramme) if (Symbole.Installiert(p[1], !GitHub.Ist(p[0]))) i.Add(p[0]); return i; }, x => { installiert = x; Bereinige(); }, "Übersicht", "Deinstallieren");
+            Lade("Deinstallieren", () => { var l = Installierte.Liste(Installierte.Alle()); return Tuple.Create(l, l.ToDictionary(p => p.K, p => Symbole.Lade(p.Icon))); },
+                x => { aufDemPc = x.Item1; foreach (var b in x.Item2) if (b.Value != null) bilder[b.Key] = b.Value; Bereinige(); });
             Lade("Programm-Updates", () => { var l = Winget.Updates(); return Tuple.Create(l, l.ToDictionary(u => u, u => Symbole.Lade(Symbole.PfadFuer(u.Name.TrimEnd('…', ' '))))); },
                 x => { updates = x.Item1; ImageSource b; foreach (var u in x.Item2) if (u.Value != null && !(bilder.TryGetValue("p:" + u.Key.Id, out b) && b != null)) bilder["p:" + u.Key.Id] = u.Value; }, "Übersicht");
-            Lade("Windows-Apps", () => WindowsApps.Vorhanden(Admin()), x => vorhandeneApps = x, "Programme");
+            Lade("Windows-Apps", () => WindowsApps.Vorhanden(Admin()), x => { vorhandeneApps = x; Bereinige(); }, "Programme", "Deinstallieren");
             Lade("Aufräumen", () => { foreach (var m in muell) m.Groesse = m.Messe(); return true; }, x => muellFertig = true, "Übersicht");
             Lade("Wiederherstellung", Wiederherstellung.Liste, x => punkte = x);
             if (!updateGesucht && SucheBeimStart) { updateGesucht = true; var y = SucheUpdate(false); }
@@ -113,6 +117,13 @@ namespace WindowsUtilityTools
                 foreach (var a in apps) d["a:" + a[0]] = Symbole.App(a[0]);
                 return d;
             }, x => { foreach (var k in x) if (k.Value != null) bilder[k.Key] = k.Value; LadeNetzIcons(); }, "Programme", "Autostart", "Windows-Apps");
+        }
+        // Vorgemerktes, das sich inzwischen erledigt hat, fällt aus dem Auftrag.
+        void Bereinige()
+        {
+            var da = new HashSet<string>(AlleProgramme.Where(IstInstalliert).Select(p => "p:" + p[0]));
+            var weg = aufDemPc == null || vorhandeneApps == null ? null : new HashSet<string>(Entfernbar().Select(p => p.K));
+            if (auftrag.RemoveAll(p => da.Contains(p.K) || (weg != null && p.K.StartsWith("d:") && !weg.Contains(p.K))) > 0) { ZeichneNav(); ZeichneFuss(); }
         }
         // Was auf diesem PC kein Icon hat, bekommt eins aus dem Internet.
         void LadeNetzIcons()
@@ -138,11 +149,28 @@ namespace WindowsUtilityTools
         static bool IstSeite(string[] p) { return p[0].StartsWith("https://"); }
         bool IstInstalliert(string[] p) { return p.Length > 3 && p[3] != null ? vorhandeneApps != null && vorhandeneApps.Contains(p[3]) : installiert != null && installiert.Contains(p[0]); }
 
+        // Programme aus den Uninstall-Schlüsseln, dazu die aus der eigenen Liste, die als Appx-Paket installiert sind (Xbox zum Beispiel).
+        List<Installiertes> Entfernbar()
+        {
+            var l = new List<Installiertes>(aufDemPc);
+            if (vorhandeneApps != null) foreach (var p in AlleProgramme.Where(IstInstalliert))
+            {
+                var app = p.Length > 3 && p[3] != null ? p[3] : new[] { p[0], p[1] }.FirstOrDefault(vorhandeneApps.Contains);
+                if (app != null) l.Add(new Installiertes { Name = p[1], App = app, Symbol = "p:" + p[0] });
+            }
+            return l.OrderBy(p => p.Name, AbisZ.Regel).ToList();
+        }
+
         // ---------- Posten ----------
+        Posten PostenEntfernen(Installiertes p)
+        {
+            return new Posten { K = p.K, Name = p.Name, Art = "Programm deinstallieren", VerlaufArt = "Programm deinstalliert", Tun = z => Installierte.Entferne(p, z),
+                Details = () => p.App != null ? "App-Paket " + p.App + "\nWird für alle Benutzer entfernt." : (string.IsNullOrEmpty(p.Version) ? "" : "Version " + p.Version + "\n") + string.Join("\n", p.Arp) + "\nManche Programme öffnen dafür ein eigenes Fenster." };
+        }
         Posten PostenProgramm(string[] p)
         {
-            var weg = IstInstalliert(p); var id = p[0];
-            return new Posten { K = "p:" + id, Name = p[1], Art = weg ? "Programm deinstallieren" : "Programm installieren", VerlaufArt = weg ? "Programm deinstalliert" : "Programm installiert", Tun = z => { if (weg) { if (p.Length > 3 && p[3] != null) WindowsApps.Entferne(p[3]); else Winget.Entferne(id, z); } else if (GitHub.Ist(id)) GitHub.Installiere(id, z); else Winget.Installiere(id, z); }, Details = !GitHub.Ist(id) ? (Func<string>)null : () => "Installer von github.com/" + GitHub.Projekt(id) + "\nWird mit der Prüfsumme von GitHub verglichen und öffnet ein eigenes Fenster." };
+            var id = p[0];
+            return new Posten { K = "p:" + id, Name = p[1], Art = "Programm installieren", VerlaufArt = "Programm installiert", Tun = z => { if (GitHub.Ist(id)) GitHub.Installiere(id, z); else Winget.Installiere(id, z); }, Details = !GitHub.Ist(id) ? (Func<string>)null : () => "Installer von github.com/" + GitHub.Projekt(id) + "\nWird mit der Prüfsumme von GitHub verglichen und öffnet ein eigenes Fenster." };
         }
         // Manche Programme brauchen ein zweites. Das kommt zuerst in den Auftrag.
         void MerkeProgramm(string[] p)
@@ -288,6 +316,9 @@ namespace WindowsUtilityTools
             return c;
         }
 
+        // Graut den Inhalt einer Zeile aus. Was rechts steht, bleibt gut lesbar.
+        static void Graue(FrameworkElement zeile) { foreach (UIElement e in ((DockPanel)zeile).Children) if (DockPanel.GetDock(e) != Dock.Right) e.Opacity = .45; }
+
         UIElement Schaltzeile(string k, bool an, FrameworkElement symbol, string name, string text, int risiko, Func<Posten> p, UIElement extra = null)
         {
             var v = Text("Vorgemerkt", "Ak", true, "FsKlein"); v.Margin = new Thickness(12, 0, 0, 0); v.Visibility = Vorgemerkt(k) ? Visibility.Visible : Visibility.Hidden;
@@ -376,7 +407,7 @@ namespace WindowsUtilityTools
 
         void SeiteProgramme()
         {
-            Kopf("Programme", "Hake an, was du installieren möchtest. Bei installierten Programmen bedeutet ein Haken: deinstallieren.");
+            Kopf("Programme", "Hake an, was du installieren möchtest. Installierte Programme sind ausgegraut. Entfernen kannst du sie unter „Deinstallieren“.");
             Suche(p =>
             {
                 string f; if (ladefehler.TryGetValue("Programme", out f)) p.Children.Add(Kasten("WinGet antwortet nicht: " + f));
@@ -390,9 +421,11 @@ namespace WindowsUtilityTools
                     {
                         var k = "p:" + x[0];
                         if (IstSeite(x)) { var b = Knopf("Website", () => Ausfuehrer.Oeffne(x[0])); AutomationProperties.SetName(b, x[1] + ": Website öffnen"); return Karte(Zeile(Symbol(k, x[1]), x[1], x[2], 0, false, b)); }
-                        UIElement da = null; if (IstInstalliert(x)) { var t = Text("Installiert", "Ak", true, "FsKlein"); t.Margin = new Thickness(8, 0, 0, 0); da = t; }
-                        var c = Haken(k, x[1], Zeile(Symbol(k, x[1]), x[1], x[2], 0, false, da), () => PostenProgramm(x), () => { if (x.Length > 4 && x[4] != null && Vorgemerkt(k)) { Entmerke(k); MerkeProgramm(x); FuelleErgebnisse(); } });
-                        c.IsEnabled = installiert != null && !(GitHub.Ist(x[0]) && IstInstalliert(x)); return (UIElement)c;
+                        var fertig = IstInstalliert(x); UIElement da = null; if (fertig) { var t = Text("Installiert", "Ak", true, "FsKlein"); t.Margin = new Thickness(8, 0, 0, 0); da = t; }
+                        var z = Zeile(Symbol(k, x[1]), x[1], x[2], 0, false, da);
+                        var c = Haken(k, x[1] + (fertig ? ", installiert" : ""), z, () => PostenProgramm(x), () => { if (x.Length > 4 && x[4] != null && Vorgemerkt(k)) { Entmerke(k); MerkeProgramm(x); FuelleErgebnisse(); } });
+                        var geprueft = installiert != null && (x.Length < 4 || x[3] == null || vorhandeneApps != null || ladefehler.ContainsKey("Windows-Apps"));
+                        c.IsEnabled = geprueft && !fertig; if (!c.IsEnabled) Graue(z); return (UIElement)c;
                     }))); } });
                 }
             }, ProfilKnoepfe(programme.Keys));
@@ -457,6 +490,23 @@ namespace WindowsUtilityTools
             if (d.ShowDialog(this) != true) return;
             try { File.WriteAllText(d.FileName, Json.Schreib(new Auswahl { programm = "Windows Utility Tools", version = 1, auswahl = l }), Encoding.UTF8); Melde(l.Count + " Einträge gespeichert."); }
             catch (Exception x) { Protokoll.Schreib("Export: " + x); Melde("Speichern fehlgeschlagen: " + x.Message); }
+        }
+
+        void SeiteDeinstallieren()
+        {
+            Kopf("Deinstallieren", "Alle Programme auf diesem PC. Hake an, was weg soll. Vorinstallierte Apps findest du unter „Windows-Apps“.");
+            Suche(p =>
+            {
+                if (!Zustand(p, "Deinstallieren", aufDemPc != null, "Installierte Programme werden gelesen …")) return;
+                var i = new StackPanel { Margin = new Thickness(0, Kompakt ? 8 : 14, 0, 0) };
+                foreach (var y in Entfernbar().Where(y => Passt(y.Name, y.Version)))
+                {
+                    var x = y; var v = Text(x.Fest ? "Nicht entfernbar" : x.Version ?? "", stil == "technik" && !x.Fest ? "Ak" : "Leise", false, "FsKlein"); v.Margin = new Thickness(12, 0, 0, 0);
+                    var z = Zeile(Symbol(x.Symbol ?? x.K, x.Name), x.Name, null, 0, false, v); var c = Haken(x.K, (x.Name + " " + x.Version).Trim(), z, () => PostenEntfernen(x));
+                    if (x.Fest) { c.IsEnabled = false; Graue(z); } i.Children.Add(c);
+                }
+                if (i.Children.Count > 0) p.Children.Add(i);
+            });
         }
 
         void SeiteUpdates()

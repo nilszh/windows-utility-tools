@@ -26,7 +26,7 @@ namespace WindowsUtilityTools
             if (a.Length > 1) { Bilder(a[0], a[1]); Console.WriteLine(a[1] + ": " + fehler + " fehlgeschlagen"); return fehler; }
             Speicher.Basis = B + @"\Speicher";
             Weg();
-            try { Listen(); Rueckgaengig(); Kleines(); Ordner(); } finally { Weg(); }
+            try { Listen(); Rueckgaengig(); Kleines(); Sortierung(); Deinstallieren(); Ordner(); } finally { Weg(); }
             Console.WriteLine(gut + " bestanden, " + fehler + " fehlgeschlagen");
             return fehler == 0 ? 0 : 1;
         }
@@ -114,6 +114,47 @@ namespace WindowsUtilityTools
             var s = Ausfuehrer.PowerShell("Write-Output 'äöü→'", null); Ist(s.Trim() == "äöü→", "Umlaute aus PowerShell: " + s);
         }
 
+        static void Sortierung()
+        {
+            Func<string, string> s = x => string.Join("|", x.Split('|').OrderBy(y => y, AbisZ.Regel));
+            Ist(s("Zoom|ähnlich|Birne|apfel|Öl|Orange|Ofen|zebra") == "ähnlich|apfel|Birne|Ofen|Öl|Orange|zebra|Zoom", "A bis Z mit Umlauten: " + s("Zoom|ähnlich|Birne|apfel|Öl|Orange|Ofen|zebra"));
+            Ist(s("Teil 10|teil 9|Teil 2|7-Zip") == "7-Zip|Teil 2|teil 9|Teil 10", "Zahlen zählen als Zahl"); Ist(AbisZ.Regel.Compare("STEAM", "steam") == 0 && AbisZ.Regel.Compare(null, "a") < 0, "Groß und klein gleich");
+            var roh = Json.Lade<Dictionary<string, string[][]>>("programme.json"); var pr = AbisZ.Programme(roh);
+            Ist(pr.Keys.SequenceEqual(roh.Keys) && pr.All(g => g.Value.Length == roh[g.Key].Length), "Kategorien bleiben in ihrer Reihenfolge");
+            foreach (var g in pr)
+            {
+                foreach (var t in g.Value.GroupBy(p => p.Length > 5 ? p[5] : null)) Ist(AufSteigend(t.Select(p => p[1])), "Programme sortiert: " + g.Key + " " + t.Key);
+                Ist(g.Value.SkipWhile(p => p.Length <= 5 || p[5] == null).All(p => p.Length > 5 && p[5] != null), "Abschnitte bleiben hinten: " + g.Key);
+            }
+            var tr = Json.Lade<Dictionary<string, Tweak[]>>("tweaks.json"); var tw = AbisZ.Gruppen(tr, t => t.name, "Windows Update");
+            Ist(tw.Keys.SequenceEqual(tr.Keys) && tw.Where(g => g.Key != "Windows Update").All(g => AufSteigend(g.Value.Select(t => t.name))), "Tweaks sortiert"); Ist(tw["Windows Update"].SequenceEqual(tr["Windows Update"]), "Windows-Update-Modi unverändert");
+            Ist(AufSteigend(Autostart.Lies().Select(a => a.Name)), "Autostart sortiert");
+        }
+        static bool AufSteigend(IEnumerable<string> l) { var a = l.ToList(); return Enumerable.Range(1, Math.Max(0, a.Count - 1)).All(i => AbisZ.Regel.Compare(a[i - 1], a[i]) <= 0); }
+
+        static void Deinstallieren()
+        {
+            Ist(Winget.EntferneBefehl(@"ARP\Machine\X64\Probe App 10") == "uninstall --id \"ARP\\Machine\\X64\\Probe App 10\" --exact --silent", "Befehl zum Entfernen");
+            foreach (var g in new[] { @"ARP\Machine\X86\{0E3BB569-69D6-4C34-BFF9-C2F81DB5E5F0}", @"ARP\User\X64\Probe: Teil 1 (x64)_is1", @"ARP\Machine\X64\Notepad++", @"ARP\Machine\X64\Büro - de-de" }) Ist(Winget.ArpGueltig(g), "gültig: " + g);
+            foreach (var g in new[] { "", "Probe", @"ARP\Machine\X64\", @"ARP\Machine\X64\a\b", @"ARP\Machine\X64\a"" --all ""b", "ARP\\Machine\\X64\\a\n", "ARP\\Machine\\X64\\a\0b", @"ARP\Machine\X64\-a", @"ARP\Machine\X64\%PATH%", @"ARP\Machine\X64\a|b", @"ARP\Andere\X64\a", "x" + @"ARP\Machine\X64\a", @"ARP\Machine\X64\" + new string('a', 300) })
+            {
+                bool nein = false; try { Winget.EntferneBefehl(g); } catch (ArgumentException) { nein = true; } Ist(nein && !Winget.ArpGueltig(g), "abgelehnt: " + g);
+            }
+            Ist(Installierte.Gepackt("{12345678-9ABC-DEF0-1234-56789ABCDEF0}") == "87654321CBA90FED21436587A9CBED0F" && Installierte.Gepackt("Probe") == null, "Produktnummer gepackt");
+
+            // Liest Einträge aus dem Testzweig, nicht aus den echten Uninstall-Schlüsseln.
+            Action<string, string, object> setz = (k, n, w) => Registrierung.Schreib(B + @"\Arp\" + k, n, w, w is int ? RegistryValueKind.DWord : RegistryValueKind.String);
+            foreach (var k in new[] { "a", "b", "c", "d", "e", "f", "g", "h", "i" }) { setz(k, "DisplayName", "Probe " + k); setz(k, "UninstallString", "x.exe"); }
+            setz("a", "DisplayIcon", "\"C:\\P\\a.exe\",0"); setz("a", "DisplayVersion", "1.0"); setz("b", "SystemComponent", 1); setz("c", "ParentKeyName", "a"); setz("d", "DisplayName", " ");
+            setz("e", "DisplayName", "Doppelt"); setz("e", "WindowsInstaller", 1); setz("f", "DisplayName", "DOPPELT"); setz("g", "DisplayName", "Windows Utility Tools"); setz("h", "NoRemove", 1); setz("i", "UninstallString", "");
+            var l = new List<ArpEintrag>(); foreach (var k in "abcdefghi") using (var u = Registry.CurrentUser.OpenSubKey(@"Software\WUT-Test\Arp\" + k)) l.Add(Installierte.Lies(u, @"ARP\User\X64\" + k));
+            var r = Installierte.Liste(l); Ist(string.Join("|", r.Select(p => p.Name)) == "DOPPELT|Probe a|Probe h|Probe i", "Auswahl der Einträge: " + string.Join("|", r.Select(p => p.Name)));
+            Ist(string.Join("|", r[0].Arp) == @"ARP\User\X64\f|ARP\User\X64\e" && !r[0].Fest, "doppelte zusammengefasst, Paket zuerst"); Ist(r[1].Version == "1.0" && r[1].Icon == @"C:\P\a.exe" && !r[1].Fest, "Version und Icon"); Ist(r[2].Fest && r[3].Fest, "nicht entfernbare erkannt");
+            var echt = Installierte.Liste(Installierte.Alle()); Ist(AufSteigend(echt.Select(p => p.Name)) && echt.SelectMany(p => p.Arp).All(Installierte.Gibt), "Einträge dieses PCs lesbar"); Ist(echt.Select(p => p.K).Distinct().Count() == echt.Count, "Kennungen eindeutig");
+            Ist(!Installierte.Gibt(@"ARP\User\X64\WUT-gibt-es-nicht"), "fehlender Eintrag erkannt");
+            foreach (var p in echt.Where(p => p.Fest)) Console.WriteLine("nicht entfernbar: " + p.Name);
+        }
+
         static void Ordner()
         {
             var o = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "wut-" + Guid.NewGuid().ToString("N")); var ziel = o + "-ziel";
@@ -146,7 +187,7 @@ namespace WindowsUtilityTools
             foreach (var s in Fenster.Stile.Keys.Where(x => x == stil)) foreach (var h in s == "technik" ? new[] { "dark" } : new[] { "light", "dark" })
             {
                 f.Stelle(s, "Türkis", h, false);
-                foreach (var n in f.SeitenNamen) { if (h == "dark" && s != "technik" && n != "Tweaks") continue; f.Oeffne(n); Pumpe(120); Knips(f, System.IO.Path.Combine(ordner, s + "-" + h + "-" + n + ".png")); }
+                foreach (var n in f.SeitenNamen) { if (h == "dark" && s != "technik" && !new[] { "Tweaks", "Programme", "Deinstallieren" }.Contains(n)) continue; f.Oeffne(n); Pumpe(120); Knips(f, System.IO.Path.Combine(ordner, s + "-" + h + "-" + n + ".png")); }
             }
             if (stil == "technik") Ablauf(f, ordner);
             f.Close();
@@ -163,6 +204,7 @@ namespace WindowsUtilityTools
             var c = b as System.Windows.Controls.Primitives.ToggleButton; if (c != null && !(c is System.Windows.Controls.RadioButton)) c.IsChecked = c.IsChecked != true;
             b.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Pumpe(200);
         }
+        static System.Windows.Controls.CheckBox Haken(Fenster f, string name) { return Alle<System.Windows.Controls.CheckBox>(f).FirstOrDefault(x => System.Windows.Automation.AutomationProperties.GetName(x) == name); }
         static bool Steht(Fenster f, string text) { return Alle<System.Windows.Controls.TextBlock>(f).Any(x => x.IsVisible && x.Text.Contains(text)); }
 
         // Klickt durch die Oberfläche. Bestätigt nie „Jetzt anwenden“, ausgeführt werden nur harmlose Probe-Posten.
@@ -172,7 +214,8 @@ namespace WindowsUtilityTools
             Console.WriteLine("ohne Icon: " + string.Join(", ", f.OhneIcon()));
             Klick(f, "Browser"); Ist(!Steht(f, "LibreWolf") && Steht(f, "Discord"), "Browser eingeklappt"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-zu.png")); Klick(f, "Browser"); Ist(Steht(f, "LibreWolf"), "Browser ausgeklappt");
             Klick(f, "Alle einklappen"); Ist(!Steht(f, "Discord") && !Steht(f, "Blender"), "alle eingeklappt"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-allezu.png")); Klick(f, "Alle ausklappen"); Ist(Steht(f, "Discord"), "alle ausgeklappt");
-            var gross = f.Height; f.Height = 3400; Pumpe(400); Knips(f, System.IO.Path.Combine(ordner, "ablauf-lang.png")); f.Oeffne("Windows-Apps"); Pumpe(300); Knips(f, System.IO.Path.Combine(ordner, "ablauf-apps.png")); f.Height = gross;
+            var gross = f.Height; f.Height = 3400; Pumpe(400); Knips(f, System.IO.Path.Combine(ordner, "ablauf-lang.png")); f.Oeffne("Deinstallieren"); Pumpe(300); Knips(f, System.IO.Path.Combine(ordner, "ablauf-deinstallieren.png")); f.Oeffne("Windows-Apps"); Pumpe(300); Knips(f, System.IO.Path.Combine(ordner, "ablauf-apps.png")); f.Height = gross;
+            Entfernen(f, ordner);
             f.Oeffne("Tweaks"); Pumpe(200); Klick(f, "Aktivitätsverlauf ausschalten"); Klick(f, "Standort sperren"); Ist(Steht(f, "2 Änderungen vorgemerkt"), "zwei vorgemerkt");
             f.Oeffne("Programme"); Pumpe(200); if (!Symbole.Installiert("TailRemote")) { Klick(f, "TailRemote"); Ist(Steht(f, "3 Änderungen vorgemerkt") || Steht(f, "4 Änderungen vorgemerkt"), "TailRemote bringt Tailscale mit"); } Knips(f, System.IO.Path.Combine(ordner, "ablauf-tailremote.png"));
             Klick(f, "Anwenden"); Ist(Steht(f, "Das wird geändert") && Steht(f, "EnableActivityFeed"), "Vorschau"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-vorschau.png")); Klick(f, "Abbrechen");
@@ -192,6 +235,19 @@ namespace WindowsUtilityTools
             Klick(f, "Eigener Punkt vom 24-12-2026 18:00:00 laden"); Ist(Steht(f, "startet dafür neu"), "Warnung vor dem Laden"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-laden.png")); Klick(f, "Abbrechen");
             Klick(f, "Eigener Punkt vom 24-12-2026 18:00:00 löschen"); Ist(Steht(f, "nicht rückgängig"), "Warnung vor dem Löschen"); Klick(f, "Abbrechen");
             f.Oeffne("Übersicht"); Pumpe(200); Klick(f, "Jetzt aktualisieren"); Ist(Steht(f, "Auf Version 9.0.0 aktualisieren?"), "Update-Rückfrage"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-update.png")); Klick(f, "Abbrechen");
+        }
+        // Benutzt erfundene Programme. Die Vorschau wird immer abgebrochen.
+        static void Entfernen(Fenster f, string ordner)
+        {
+            var pc = f.aufDemPc; var inst = f.installiert;
+            f.aufDemPc = new List<Installiertes> { new Installiertes { Name = "Probe Zwei", Version = "2.0", Arp = new[] { @"ARP\User\X64\WUT-Probe-2" } }, new Installiertes { Name = "Probe Fest", Version = "1.0", Arp = new[] { @"ARP\User\X64\WUT-Probe-1" }, Fest = true } };
+            f.installiert = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Discord.Discord" };
+            f.Oeffne("Programme"); Pumpe(200); var da = Haken(f, "Discord, installiert"); var frei = Haken(f, "Signal"); Ist(da != null && !da.IsEnabled && frei != null && frei.IsEnabled && Steht(f, "Installiert"), "Installiertes ausgegraut und gesperrt");
+            f.Oeffne("Deinstallieren"); Pumpe(200); var fest = Haken(f, "Probe Fest 1.0"); Ist(fest != null && !fest.IsEnabled && Steht(f, "Nicht entfernbar"), "nicht Entfernbares gesperrt");
+            Klick(f, "Probe Zwei 2.0"); Ist(Steht(f, "1 Änderung vorgemerkt"), "Entfernen vorgemerkt"); Klick(f, "Anwenden");
+            Ist(Steht(f, "Das wird geändert") && Steht(f, "Programm deinstallieren") && Steht(f, "WUT-Probe-2") && !Steht(f, "Lizenzbedingungen"), "Vorschau zum Entfernen"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-entfernen.png")); Klick(f, "Abbrechen");
+            Ist(Steht(f, "1 Änderung vorgemerkt") && Haken(f, "Probe Zwei 2.0").IsChecked == true, "Abbrechen lässt es vorgemerkt"); Klick(f, "Probe Zwei 2.0"); Ist(Steht(f, "Noch nichts vorgemerkt"), "wieder abgewählt");
+            f.aufDemPc = pc; f.installiert = inst;
         }
         static void Pumpe(int ms) { var r = new DispatcherFrame(); var u = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(ms) }; u.Tick += (o, e) => { u.Stop(); r.Continue = false; }; u.Start(); Dispatcher.PushFrame(r); }
         static void Knips(Fenster f, string datei)

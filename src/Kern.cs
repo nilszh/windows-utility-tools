@@ -62,6 +62,25 @@ namespace WindowsUtilityTools
         public static string Datum(DateTime d) { return d.ToString("dd-MM-yyyy"); }
     }
 
+    // Sortiert von A bis Z nach deutschen Regeln, ohne Groß und Klein zu unterscheiden. Zahlen zählen als Zahl: 9 kommt vor 10.
+    public class AbisZ : IComparer<string>
+    {
+        [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+        static extern int CompareStringEx(string sprache, uint art, string a, int la, string b, int lb, IntPtr v, IntPtr r, IntPtr p);
+        public static readonly AbisZ Regel = new AbisZ();
+        public int Compare(string a, string b) { return CompareStringEx("de-DE", 0x10 | 0x8, a ?? "", -1, b ?? "", -1, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero) - 2; }
+
+        // Programme je Kategorie. Abgetrennte Abschnitte wie „Spiele“ bleiben hinten.
+        public static Dictionary<string, string[][]> Programme(Dictionary<string, string[][]> d)
+        {
+            return d.ToDictionary(g => g.Key, g => g.Value.GroupBy(p => p.Length > 5 ? p[5] : null).OrderBy(t => t.Key != null).SelectMany(t => t.OrderBy(p => p[1], Regel)).ToArray());
+        }
+        public static Dictionary<string, T[]> Gruppen<T>(Dictionary<string, T[]> d, Func<T, string> name, string ausser = null)
+        {
+            return d.ToDictionary(g => g.Key, g => g.Key == ausser ? g.Value : g.Value.OrderBy(name, Regel).ToArray());
+        }
+    }
+
     public static class Protokoll
     {
         static readonly object Sperre = new object();

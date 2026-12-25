@@ -17,7 +17,8 @@ Das Programm braucht Administratorrechte. Die .exe ist nicht signiert, deshalb k
 ## Funktionen
 
 - **Übersicht und Hardware:** Mainboard, Grafikkarte, Prozessor, RAM und mehr, mit Knopf zur Treiberseite des Herstellers
-- **Programme:** installieren, aktualisieren und entfernen über WinGet, Auswahl als Datei speichern und laden
+- **Programme:** installieren und aktualisieren über WinGet, Auswahl als Datei speichern und laden. Was schon installiert ist, ist ausgegraut.
+- **Deinstallieren:** alle Programme auf dem PC, auch solche, die nicht in der Liste stehen
 - **Tweaks:** Datenschutz, Werbung, Explorer, Taskleiste, Spiele und System
 - **Windows-Apps, Autostart, Windows Update, Werkzeuge und Aufräumen**
 - **Wiederherstellung:** Wiederherstellungspunkte erstellen, laden und löschen. Vor jeder Änderung am System fragt das Programm, ob es einen Punkt anlegen soll.
@@ -32,7 +33,7 @@ Icons installierter Programme liest das Programm vom PC. Die übrigen lädt es b
 
 ## Listen ergänzen
 
-Die Listen liegen als JSON unter `daten/`. Ein Programm ist eine Zeile: `["WinGet-Kennung", "Name", "Beschreibung"]`. Dazu gehört ein Eintrag in `icons.json` mit der Website des Programms oder der Adresse eines Bildes. Ein Registry-Eintrag bei Tweaks hat die Form `Pfad|Name|neuer Wert|Windows-Standard|Typ`. Ein leerer Standard heißt, dass es den Wert normalerweise nicht gibt, Typ `s` steht für Text.
+Die Listen liegen als JSON unter `daten/`. Ein Programm ist eine Zeile: `["WinGet-Kennung", "Name", "Beschreibung"]`. Dazu gehört ein Eintrag in `icons.json` mit der Website des Programms oder der Adresse eines Bildes. Die Reihenfolge ist egal, das Programm sortiert von A bis Z. Ein Registry-Eintrag bei Tweaks hat die Form `Pfad|Name|neuer Wert|Windows-Standard|Typ`. Ein leerer Standard heißt, dass es den Wert normalerweise nicht gibt, Typ `s` steht für Text.
 
 ## Bauen
 
