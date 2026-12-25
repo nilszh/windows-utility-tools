@@ -22,7 +22,7 @@ namespace WinUtilityTools
         readonly ScrollViewer popupRolle = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
         readonly StackPanel popupListe = new StackPanel { Margin = new Thickness(0, 0, 4, 0) }, popupMehr = new StackPanel { Visibility = Visibility.Collapsed };
         readonly Grid menue = new Grid { Background = Brushes.Transparent, Visibility = Visibility.Collapsed };
-        TextBlock popupZahl, versionName, versionStand; ToggleButton popupKopf; Button popupAn, version, navHier;
+        TextBlock popupZahl, versionName, versionStand; ToggleButton popupKopf; Button popupAn, popupLeeren, version, navHier;
         readonly StackPanel fuss = new StackPanel(); // Version und Verweise, immer sichtbar unter dem Menü links
         internal Action<string> oeffne = Ausfuehrer.Oeffne; // In den Tests ausgetauscht, damit kein Browser aufgeht.
         IInputElement vorher; // Hatte den Fokus, bevor Menü oder Dialog aufging.
@@ -36,9 +36,9 @@ namespace WinUtilityTools
             popupKopf = new ToggleButton { Style = (Style)FindResource("Gruppe"), Content = popupZahl };
             popupKopf.Click += (o, e) => ZeichneUnten();
             popupRolle.Content = popupListe; popupMehr.Children.Add(popupRolle);
-            var leeren = Knopf("Alle verwerfen", () => { auftrag.Clear(); Zeichne(); FokusAuf(navHier); }, "Link"); leeren.HorizontalAlignment = HorizontalAlignment.Left; leeren.Margin = new Thickness(-6, 4, 0, 8);
-            popupMehr.Children.Add(leeren);
-            popupAn = Knopf("Anwenden", () => { var x = Anwenden(); }, "Haupt"); DockPanel.SetDock(popupAn, Dock.Right);
+            popupLeeren = Knopf("", () => { auftrag.Clear(); Zeichne(); FokusAuf(navHier); }, "Link"); popupLeeren.HorizontalAlignment = HorizontalAlignment.Left; popupLeeren.Margin = new Thickness(-6, 4, 0, 8);
+            popupMehr.Children.Add(popupLeeren);
+            popupAn = Knopf("", () => { var x = Anwenden(); }, "Haupt"); DockPanel.SetDock(popupAn, Dock.Right);
             // Die Liste klappt nach oben auf, Anzahl und „Anwenden“ bleiben an ihrem Platz.
             var zeile = new DockPanel(); zeile.Children.Add(popupAn); zeile.Children.Add(popupKopf);
             var s = new StackPanel(); s.Children.Add(popupMehr); s.Children.Add(zeile); popup.Child = s;
@@ -69,34 +69,35 @@ namespace WinUtilityTools
                 var b = new Button { Content = i, Style = (Style)FindResource("Nav"), Width = 34, Height = 30, Padding = new Thickness(0), Margin = new Thickness(0, 0, 6, 0), ToolTip = name };
                 AutomationProperties.SetName(b, name); b.Click += (o, e) => oeffne(ziel); s.Children.Add(b);
             };
-            dazu("GitHub-Projekt öffnen", Aktualisierung.Seite, GitHubZeichen, true);
-            dazu("Webseite öffnen", "https://wut.nilszh.de", Weltkugel, false);
-            dazu("Auf Ko-Fi spenden", "https://ko-fi.com/nilszh", TasseMitHerz, false);
+            dazu(Sprache.T("Open GitHub project", "GitHub-Projekt öffnen"), Aktualisierung.Seite, GitHubZeichen, true);
+            dazu(Sprache.T("Open website", "Webseite öffnen"), "https://wut.nilszh.de", Weltkugel, false);
+            dazu(Sprache.T("Donate on Ko-fi", "Auf Ko-Fi spenden"), "https://ko-fi.com/nilszh", TasseMitHerz, false);
             return s;
         }
 
-        string VersionStand { get { return sucht ? "Wird gesucht …" : neueVersion != null ? "Update verfügbar" : geprueft ? "Aktuell" : "Nicht geprüft"; } }
+        string VersionStand { get { return sucht ? Sprache.T("Checking …", "Wird gesucht …") : neueVersion != null ? Sprache.T("Update available", "Update verfügbar") : geprueft ? Sprache.T("Up to date", "Aktuell") : Sprache.T("Not checked", "Nicht geprüft"); } }
 
         internal void ZeichneUnten()
         {
             versionName.Text = "WUT " + laufend; versionStand.Text = VersionStand; Farbe(versionStand, TextBlock.ForegroundProperty, neueVersion != null && !sucht ? "Ak" : "Leise");
             versionStand.FontWeight = neueVersion != null && !sucht ? FontWeights.SemiBold : FontWeights.Normal;
-            version.ToolTip = updateStand; version.IsEnabled = !beschaeftigt; AutomationProperties.SetName(version, "WUT " + laufend + ", " + VersionStand + ", Menü öffnen");
+            version.ToolTip = updateStand == null ? null : updateStand(); version.IsEnabled = !beschaeftigt; AutomationProperties.SetName(version, "WUT " + laufend + ", " + VersionStand + Sprache.T(", open menu", ", Menü öffnen"));
 
+            popupAn.Content = Sprache.T("Apply", "Anwenden"); popupLeeren.Content = Sprache.T("Discard all", "Alle verwerfen");
             if (auftrag.Count == 0) popupKopf.IsChecked = false;
             var auf = popupKopf.IsChecked == true;
             schwebe.Visibility = auftrag.Count > 0 ? Visibility.Visible : Visibility.Collapsed; popup.IsEnabled = !beschaeftigt;
             popupMehr.Visibility = auf ? Visibility.Visible : Visibility.Collapsed;
-            popupZahl.Text = Zahl(auftrag.Count); AutomationProperties.SetName(popupKopf, Zahl(auftrag.Count) + " vorgemerkt"); popupKopf.ToolTip = auf ? "Zuklappen" : "Alle Änderungen zeigen";
+            popupZahl.Text = Zahl(auftrag.Count); AutomationProperties.SetName(popupKopf, Zahl(auftrag.Count) + Sprache.T(" queued", " vorgemerkt")); popupKopf.ToolTip = auf ? Sprache.T("Collapse", "Zuklappen") : Sprache.T("Show all changes", "Alle Änderungen zeigen");
             // Kurze Meldungen erscheinen neben dem Popup, nicht darauf.
             meldung.Margin = new Thickness(Spalte + 16, 0, auftrag.Count > 0 ? PopupBreite + 42 : 16, 24);
             popupListe.Children.Clear(); if (!auf) return;
             foreach (var p in auftrag)
             {
                 var k = p.K; var kreuz = Bild("M6 6 L18 18 M18 6 L6 18", 11); Farbe(kreuz, Shape.StrokeProperty, "Text");
-                var x = Knopf("", () => Verwirf(k), "Link"); x.Content = kreuz; x.Padding = new Thickness(7); x.Margin = new Thickness(4, 0, 0, 0); x.ToolTip = "Entfernen"; x.VerticalAlignment = VerticalAlignment.Top; DockPanel.SetDock(x, Dock.Right);
-                AutomationProperties.SetName(x, p.Name + " entfernen");
-                var t = new StackPanel(); t.Children.Add(Text(p.Name, "Text", true, "FsKlein")); var a = Text(p.Art, "Leise"); a.FontSize = 12; t.Children.Add(a);
+                var x = Knopf("", () => Verwirf(k), "Link"); x.Content = kreuz; x.Padding = new Thickness(7); x.Margin = new Thickness(4, 0, 0, 0); x.ToolTip = Sprache.T("Remove", "Entfernen"); x.VerticalAlignment = VerticalAlignment.Top; DockPanel.SetDock(x, Dock.Right);
+                AutomationProperties.SetName(x, Sprache.T("Remove: " + p.Name(), p.Name() + " entfernen"));
+                var t = new StackPanel(); t.Children.Add(Text(p.Name(), "Text", true, "FsKlein")); var a = Text(p.Art(), "Leise"); a.FontSize = 12; t.Children.Add(a);
                 var d = new DockPanel { Margin = new Thickness(0, 6, 0, 2) }; d.Children.Add(x); d.Children.Add(t); popupListe.Children.Add(d);
             }
         }
@@ -119,9 +120,9 @@ namespace WinUtilityTools
                 var b = new Button { Content = Text(name, wichtig ? "Ak" : "Text", wichtig), Style = (Style)FindResource("Nav"), IsEnabled = an }; AutomationProperties.SetName(b, name);
                 b.Click += (o, e) => { MenueZu(); tu(); }; s.Children.Add(b);
             };
-            if (neueVersion != null) dazu("Update auf " + Aktualisierung.LiesVersion(neueVersion.tag_name) + " installieren", () => { var x = Wechsle(neueVersion); }, !sucht, true);
-            dazu("Nach Updates suchen", () => { var x = SucheUpdate(true); }, !sucht, false);
-            dazu("Ältere Version …", () => { var x = AeltereVersion(); }, true, false);
+            if (neueVersion != null) dazu(Sprache.T("Install update to " + Aktualisierung.LiesVersion(neueVersion.tag_name), "Update auf " + Aktualisierung.LiesVersion(neueVersion.tag_name) + " installieren"), () => { var x = Wechsle(neueVersion); }, !sucht, true);
+            dazu(Sprache.T("Check for updates", "Nach Updates suchen"), () => { var x = SucheUpdate(true); }, !sucht, false);
+            dazu(Sprache.T("Older version …", "Ältere Version …"), () => { var x = AeltereVersion(); }, true, false);
             var r = new Border { Child = s, BorderThickness = new Thickness(1), Padding = new Thickness(4), MinWidth = Spalte - 16, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(8, 8, 8, fuss.ActualHeight + 4) };
             Farbe(r, Border.BackgroundProperty, "Fl"); Farbe(r, Border.BorderBrushProperty, "Leise"); r.SetResourceReference(Border.CornerRadiusProperty, "R");
             r.MouseLeftButtonDown += (o, e) => e.Handled = true;

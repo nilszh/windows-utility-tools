@@ -1,4 +1,5 @@
-// Prüft Listen und Kern. Schreibt nur unter HKCU\Software\WUT-Test und in einen eigenen Temp-Ordner.
+// Prüft Listen, Kern und Texte. Schreibt nur unter HKCU\Software\WUT-Test… und in einen eigenen Temp-Ordner.
+// Ohne Angaben laufen die schnellen Prüfungen. Bilder: Tests.exe <Ordner> <Lauf>, Lauf = technik, win, kompakt oder ablauf (Klicks durch die Oberfläche), auf Deutsch mit -de dahinter. Alle acht dürfen gleichzeitig laufen.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -15,29 +16,121 @@ namespace WinUtilityTools
     public static class Tests
     {
         const string B = @"HKCU\Software\WUT-Test";
-        static int fehler, gut;
+        static int fehler, gut; static string wurzel = "WUT-Test";
+        static string T(string en, string de) { return Sprache.T(en, de); }
         static void Ist(bool w, string was) { if (w) gut++; else { fehler++; Console.WriteLine("FEHLER  " + was); } }
-        static void Weg() { using (var k = Registry.CurrentUser.OpenSubKey("Software", true)) k.DeleteSubKeyTree("WUT-Test", false); }
+        static void Weg() { using (var k = Registry.CurrentUser.OpenSubKey("Software", true)) k.DeleteSubKeyTree(wurzel, false); }
 
         [STAThread]
         public static int Main(string[] a)
         {
             Console.OutputEncoding = System.Text.Encoding.UTF8;
-            if (a.Length > 1) { Bilder(a[0], a[1]); Console.WriteLine(a[1] + ": " + fehler + " fehlgeschlagen"); return fehler; }
+            if (a.Length > 1) { wurzel = "WUT-Test-" + a[1]; Weg(); try { Bilder(a[0], a[1]); } finally { Weg(); } Console.WriteLine(a[1] + ": " + fehler + " fehlgeschlagen"); return fehler; }
             Speicher.Basis = B + @"\Speicher";
             Weg();
-            try { Listen(); Rueckgaengig(); Kleines(); Umzug(); Sortierung(); Deinstallieren(); Updates(); Versionen(); Ordner(); } finally { Weg(); }
+            try
+            {
+                Sprachwahl(); Texte(); Quelltext();
+                // Alles in beiden Sprachen: Die Logik darf nicht davon abhängen.
+                foreach (var de in new[] { false, true }) { Sprache.Deutsch = de; Listen(); Rueckgaengig(); Kleines(); Umzug(); Sortierung(); Deinstallieren(); Updates(); Versionen(); Ordner(); Weg(); }
+            }
+            finally { Weg(); }
             Console.WriteLine(gut + " bestanden, " + fehler + " fehlgeschlagen");
             return fehler == 0 ? 0 : 1;
+        }
+
+        static string[] Paar(string s) { return new[] { s, s }; }
+        // Wörter, an denen ein Text in der falschen Sprache auffällt.
+        static readonly Regex NurDeutsch = new Regex(@"[äöüÄÖÜß„]|\b(der|die|das|den|dem|des|ein|eine|einen|einem|einer|und|oder|nicht|nichts|kein|keine|wird|werden|wurde|ist|sind|mit|von|vom|auf|aus|bei|beim|zu|zum|zur|nach|vor|alle|alles|noch|sich|ohne|wenn|mehr|nur|dein|deine|deinem|du|es|gibt|programme|suchen|abbrechen|einstellungen|treiber|werkzeuge|deinstallieren|installiert|installieren|laden|verlauf|wiederherstellung|autostart|vorgemerkt|anwenden|entfernen|datenschutz|kern|kerne|speicher|sockel|spiele|dunkel|hell|protokolle)\b", RegexOptions.IgnoreCase);
+        static readonly Regex NurEnglisch = new Regex(@"[“][^“”„]*[”]|\b(the|and|your|you|is|are|not|with|from|of|for|turn|this|that|will|when|after|before|been|can|programs|settings|overview|search|cancel|close|cleanup|restore|delete|queued|installed|apply|discard|checking|loading|available|drivers|dark|privacy|utilities|cores|socket|logs)\b", RegexOptions.IgnoreCase);
+        static bool Falsch(string s, bool de) { return (de ? NurEnglisch : NurDeutsch).IsMatch(Eigennamen.Replace(s, " ")); }
+        // Eigennamen und feste englische Begriffe, die in beiden Sprachen vorkommen.
+        static readonly Regex Eigennamen = new Regex(@"Display Driver Uninstaller|League of Legends|Battle\.net|Fast Startup|Startup Boost|Win Utility Tools|Windows Utility Tools|Language / Sprache|HKLM\\\S+|HKCU\\\S+|C:\\.*?\\Logs|C:\\\S+|Cleanup-Image", RegexOptions.IgnoreCase);
+
+        // Die Texte aller Listen: jeweils beide Sprachen, keine leer, jede in ihrer Sprache.
+        static void Texte()
+        {
+            var l = new List<KeyValuePair<string, string[]>>(); Action<string, string[]> dazu = (wo, p) => l.Add(new KeyValuePair<string, string[]>(wo, p));
+            foreach (var t in Json.Lade<Dictionary<string, Tweak[]>>("tweaks.json").Values.SelectMany(x => x)) { dazu("Tweak " + t.id, t.name); dazu("Tweak " + t.id, t.text); }
+            foreach (var w in Json.Lade<Dictionary<string, Werkzeug[]>>("werkzeuge.json").Values.SelectMany(x => x)) { dazu("Werkzeug " + w.id, w.name); dazu("Werkzeug " + w.id, w.text); dazu("Werkzeug " + w.id, w.knopf); }
+            foreach (var p in Json.Lade<Dictionary<string, string[][]>>("programme.json").Values.SelectMany(x => x)) { dazu("Programm " + p[0], new[] { p[1], p[1] }); dazu("Programm " + p[0], p.Skip(2).Take(2).ToArray()); }
+            foreach (var a in Json.Lade<string[][]>("windows-apps.json")) { Ist(a.Length == 5, "Windows-App vollständig: " + a[0]); dazu("App " + a[0], new[] { a[1], a[2] }); dazu("App " + a[0], new[] { a[3], a[4] }); }
+            var gr = Json.Lade<Dictionary<string, string[]>>("gruppen.json"); foreach (var g in gr) dazu("Gruppe " + g.Key, g.Value);
+            foreach (var x in l)
+            {
+                Ist(x.Value != null && x.Value.Length == 2 && x.Value.All(s => !string.IsNullOrWhiteSpace(s)), "beide Sprachen: " + x.Key); if (x.Value == null || x.Value.Length != 2) continue;
+                Ist(!Falsch(x.Value[0], false), "englischer Text ohne Deutsch: " + x.Key + ": " + x.Value[0]); Ist(!Falsch(x.Value[1], true), "deutscher Text ohne Englisch: " + x.Key + ": " + x.Value[1]);
+            }
+            var namen = new[] { "programme.json", "tweaks.json", "werkzeuge.json", "profile.json" }.SelectMany(d => Json.Lade<Dictionary<string, object>>(d).Keys).Distinct().ToList();
+            Ist(namen.All(gr.ContainsKey) && gr.Count == namen.Count, "jede Gruppe hat einen Namen: " + string.Join(", ", namen.Except(gr.Keys).Concat(gr.Keys.Except(namen))));
+            // Mitten in Befehlen und Adressen: «englisch|deutsch»
+            foreach (var d in new[] { "programme.json", "icons.json", "tweaks.json", "werkzeuge.json", "hersteller.json" })
+            {
+                var r = Json.Ressource(d); var m = Regex.Matches(r, "«([^«»|]+)\\|([^«»|]+)»").Cast<Match>().ToList();
+                Ist(m.Count == r.Count(c => c == '«') && m.Count == r.Count(c => c == '»'), "«englisch|deutsch» vollständig in " + d);
+                foreach (var x in m) Ist(!Falsch(x.Groups[1].Value, false) && !Falsch(x.Groups[2].Value, true), "Sprache in " + d + ": " + x.Value);
+                foreach (Match x in Regex.Matches(r, "throw (\\\\\"|')(.)")) Ist(x.Groups[2].Value == "«", "Meldung in einem Befehl in beiden Sprachen: " + d);
+            }
+        }
+
+        // Jeder Aufruf von Sprache.T, Anzahl und Meldung im Quelltext. Außerhalb davon darf kein deutscher Text stehen, nur Schlüssel.
+        static void Quelltext()
+        {
+            var o = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, @"..\src"); Ist(Directory.Exists(o), "Quelltext gefunden"); if (!Directory.Exists(o)) return;
+            var schluessel = new HashSet<string>(new[] { "Türkis", "Grün", "Dunkel", "Übersicht", "Aufräumen", "Programme", "Deinstallieren", "Programm-Updates", "Windows-Apps", "Autostart", "Werkzeuge", "Verlauf", "Wiederherstellung", "Einstellungen", "Sicherung", "Deutsch", "aus", "an", "Rot", "Leise", "Laden", "hell", "--nach-update", "programme.json", "werkzeuge.json", "Windows installiert alle Updates wie vorgesehen." }); int aufrufe = 0;
+            foreach (var datei in Directory.GetFiles(o, "*.cs"))
+            {
+                var q = File.ReadAllText(datei); var n = System.IO.Path.GetFileName(datei); var texte = new List<KeyValuePair<int, string>>(); var leer = new System.Text.StringBuilder(q);
+                // Literale merken und im Gerüst durch Leerzeichen ersetzen, Kommentare auch.
+                foreach (Match m in Regex.Matches(q, "//[^\\n]*|@\"(?:[^\"]|\"\")*\"|\"(?:[^\"\\\\\\n]|\\\\.)*\"|'(?:[^'\\\\\\n]|\\\\.)+'", RegexOptions.Singleline))
+                {
+                    if (m.Value.Contains("\"") && m.Value[0] != '/' && m.Value[0] != '\'') texte.Add(new KeyValuePair<int, string>(m.Index, m.Value.TrimStart('@').Trim('"')));
+                    for (int i = m.Index; i < m.Index + m.Length; i++) leer[i] = ' ';
+                }
+                var g = leer.ToString(); var inAufruf = new HashSet<int>();
+                foreach (Match m in Regex.Matches(g, @"(Sprache\.T|Sprache\.Anzahl|new Meldung)\("))
+                {
+                    int tiefe = 1, i = m.Index + m.Length, von = i; var teile = new List<int[]>();
+                    for (; tiefe > 0; i++) { var c = g[i]; if (c == '(' || c == '[' || c == '{') tiefe++; else if (c == ')' || c == ']' || c == '}') { if (--tiefe == 0) teile.Add(new[] { von, i }); } else if (c == ',' && tiefe == 1) { teile.Add(new[] { von, i }); von = i + 1; } }
+                    if (!texte.Any(x => x.Key > m.Index && x.Key < i)) continue; // Sprache.T(paar), beide Texte stehen woanders
+                    var zahl = m.Value.Contains("Anzahl"); if (zahl) teile.RemoveAt(0); aufrufe++; Ist(teile.Count == (zahl ? 4 : 2), "zwei Texte je Aufruf: " + n + " " + q.Substring(m.Index, Math.Min(80, q.Length - m.Index)));
+                    for (int k = 0; k < teile.Count; k++)
+                    {
+                        var de = k >= teile.Count / 2; var t = texte.Where(x => x.Key >= teile[k][0] && x.Key < teile[k][1]).ToList(); foreach (var x in t) inAufruf.Add(x.Key);
+                        Ist(t.Count > 0 && t.Any(x => x.Value.Trim().Length > 0), "Text nicht leer: " + n + " " + q.Substring(m.Index, Math.Min(80, q.Length - m.Index)));
+                        foreach (var x in t) Ist(!Falsch(x.Value, de), (de ? "deutscher" : "englischer") + " Text in seiner Sprache: " + n + ": " + x.Value);
+                    }
+                }
+                if (n != "Sprache.cs") foreach (var x in texte.Where(x => !inAufruf.Contains(x.Key) && NurDeutsch.IsMatch(x.Value) && !schluessel.Contains(x.Value))) Ist(Regex.IsMatch(x.Value, @"^(HK|\\)"), "Text ohne Übersetzung: " + n + ": " + x.Value);
+            }
+            Ist(aufrufe > 250, "Aufrufe gefunden: " + aufrufe);
+        }
+
+        static void Sprachwahl()
+        {
+            var echt = Fenster.Einstellungen; Fenster.Einstellungen = B + @"\Sprache";
+            try
+            {
+                Sprache.Deutsch = true; Sprache.Lies(); Ist(!Sprache.Deutsch, "Standard ist Englisch"); Ist(!Registrierung.Gibt(Fenster.Einstellungen), "Lesen legt nichts an");
+                Registrierung.Schreib(Fenster.Einstellungen, "Stil", "win", RegistryValueKind.String); Sprache.Deutsch = true; Sprache.Lies(); Ist(!Sprache.Deutsch, "Einstellungen einer älteren Version: Englisch");
+                Sprache.Deutsch = true; Sprache.Merke(); Sprache.Deutsch = false; Sprache.Lies(); Ist(Sprache.Deutsch, "gespeicherte Wahl Deutsch"); Sprache.Deutsch = false; Sprache.Merke(); Sprache.Lies(); Ist(!Sprache.Deutsch, "gespeicherte Wahl Englisch");
+                Registrierung.Schreib(Fenster.Einstellungen, "Sprache", "xx", RegistryValueKind.String); Sprache.Deutsch = true; Sprache.Lies(); Ist(!Sprache.Deutsch, "unbekannte Wahl: Englisch");
+            }
+            finally { Fenster.Einstellungen = echt; }
+            var fehlt = new Meldung("English", "Deutsch"); Sprache.Deutsch = false; Ist(fehlt.Message == "English" && Sprache.Anzahl(1, "a", "b", "c", "d") == "1 a" && Sprache.Anzahl(0, "a", "b", "c", "d") == "0 b", "englische Meldung und Mehrzahl"); Ist(Sprache.Setze("x «a b|c» y «d|e»") == "x a b y d", "Teile englisch");
+            Ist(Fenster.Groesse(1610612736) == "1.5 GB" && Fenster.Groesse(5242880) == "5 MB", "englische Größe"); var tw = Json.Lade<Dictionary<string, Tweak[]>>("tweaks.json"); Func<string> reihe = () => string.Join("|", AbisZ.Gruppen(tw, t => t.Name)["Explorer"].Select(t => t.id)); var en = reihe(); Ist(en == "auswahlkaesten|dieserpc|dateiendungen|versteckte", "englische Reihenfolge: " + en);
+            Sprache.Deutsch = true; Ist(fehlt.Message == "Deutsch" && Sprache.Anzahl(1, "a", "b", "c", "d") == "1 c" && Sprache.Anzahl(2, "a", "b", "c", "d") == "2 d", "deutsche Meldung und Mehrzahl"); Ist(Sprache.Setze("x «a b|c» y «d|e»") == "x c y e" && Sprache.Setze(null) == null, "Teile deutsch");
+            Ist(Fenster.Groesse(1610612736) == "1,5 GB", "deutsche Größe"); Ist(reihe() == "auswahlkaesten|dateiendungen|dieserpc|versteckte", "deutsche Reihenfolge: " + reihe());
+            foreach (var de in new[] { true, false }) { Sprache.Deutsch = de; Ist(Zeit.Voll(new DateTime(2026, 12, 5, 7, 8, 9)) == "05-12-2026 07:08:09" && Zeit.Datum(new DateTime(2026, 12, 5)) == "05-12-2026", "Datum in beiden Sprachen gleich"); }
         }
 
         static void Listen()
         {
             var pr = Json.Lade<Dictionary<string, string[][]>>("programme.json"); var alle = pr.Values.SelectMany(x => x).ToList();
             Ist(string.Join("|", pr.Keys) == "Browser|Kommunikation|Launcher & Spiele|Medien|Werkzeuge|Entwicklung|Runtimes & Treiber", "Kategorien");
-            Ist(string.Join("|", pr["Launcher & Spiele"].Where(p => p.Length > 5 && p[5] == "Spiele").Select(p => p[1])) == "Valorant|League of Legends", "Spiele abgetrennt");
+            Ist(string.Join("|", pr["Launcher & Spiele"].Where(p => Eintrag.Abschnitt(p) == "Spiele").Select(p => p[1])) == "Valorant|League of Legends", "Spiele abgetrennt");
             Ist(alle.Select(p => p[0]).Distinct().Count() == alle.Count, "Programm-Kennungen eindeutig");
-            foreach (var p in alle) Ist(p.Length >= 3 && (p[0].StartsWith("https://") || GitHub.Ist(p[0]) || Winget.Gueltig(p[0])), "Programm " + p[0]);
+            foreach (var p in alle) Ist(p.Length >= 4 && (p[0].StartsWith("https://") || GitHub.Ist(p[0]) || Winget.Gueltig(p[0])), "Programm " + p[0]);
             var ic = Json.Lade<Dictionary<string, string>>("icons.json"); Ist(alle.All(p => ic.ContainsKey(p[0])) && ic.Count == alle.Count, "Icon-Quelle für jedes Programm");
             Ist(ic.Values.SelectMany(Symbole.Adressen).All(a => { Uri u; return Uri.TryCreate(a, UriKind.Absolute, out u) && u.Scheme == "https"; }), "Icon-Adressen");
             Ist(Symbole.Dekodiere(new byte[] { 1, 2, 3 }) == null && Symbole.Dekodiere(new byte[0]) == null, "kaputtes Icon wird übergangen");
@@ -45,7 +138,6 @@ namespace WinUtilityTools
             Ist(tw.ContainsKey("Windows Update"), "Windows-Update-Modi"); Ist(t.Select(x => x.id).Distinct().Count() == t.Count, "Tweak-Kennungen eindeutig");
             foreach (var x in t)
             {
-                Ist(!string.IsNullOrEmpty(x.name) && !string.IsNullOrEmpty(x.text), "Text " + x.id);
                 Ist(x.neustart == null || x.neustart == "pc" || x.neustart == "explorer", "Neustart " + x.id);
                 Ist((x.befehl == null) == (x.rueck == null) && (x.befehl == null || x.pruefen != null), "Befehl umkehrbar " + x.id);
                 Ist((x.reg ?? new string[0]).Length + (x.dienste ?? new string[0]).Length + (x.befehl == null ? 0 : 1) > 0, "Tut etwas " + x.id);
@@ -61,18 +153,18 @@ namespace WinUtilityTools
                 Ist((x.befehl == null) != (x.starten == null), "Werkzeug " + x.id);
                 if (x.starten != null && !(server && x.starten == "rstrui.exe")) Ist(File.Exists(Ausfuehrer.System32(x.starten)), "Datei " + x.starten);
             }
-            var sk = string.Join(",", w.Select(x => x.befehl).Concat(t.Select(x => x.befehl)).Concat(t.Select(x => x.rueck)).Where(x => x != null).Select(s => "'" + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(s)) + "'"));
+            var sk = string.Join(",", w.Select(x => x.befehl).Concat(t.Select(x => x.befehl)).Concat(t.Select(x => x.rueck)).Where(x => x != null).Select(Sprache.Setze).Select(s => "'" + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(s)) + "'"));
             Ausfuehrer.PowerShell("foreach($s in " + sk + "){$f=$null;[void][Management.Automation.Language.Parser]::ParseInput([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($s)),[ref]$null,[ref]$f);if($f){throw $f[0].Message}}", null);
-            foreach (var p in alle.Where(x => x.Length > 4 && x[4] != null)) Ist(alle.Any(x => x[0] == p[4]), "Zusatzprogramm zu " + p[1]);
+            foreach (var p in alle.Where(x => Eintrag.Zusatz(x) != null)) Ist(alle.Any(x => x[0] == Eintrag.Zusatz(p)), "Zusatzprogramm zu " + p[1]);
             var ap = Json.Lade<string[][]>("windows-apps.json");
             foreach (var p in Json.Lade<Dictionary<string, string[]>>("profile.json").SelectMany(x => x.Value))
                 Ist(t.Any(x => "t:" + x.id == p) || alle.Any(x => "p:" + x[0] == p) || ap.Any(x => "a:" + x[0] == p), "Profil-Eintrag " + p);
-            Ist(Json.Lade<Hersteller[]>("hersteller.json").All(h => h.url.StartsWith("https://")), "Hersteller-Adressen");
+            Ist(Json.Lade<Hersteller[]>("hersteller.json").All(h => { Uri u; return Uri.TryCreate(Sprache.Setze(h.url), UriKind.Absolute, out u) && u.Scheme == "https"; }), "Hersteller-Adressen");
         }
 
         static void Rueckgaengig()
         {
-            var t = new Tweak { id = "probe", name = "Probe", reg = new[] { B + @"\Da|Zahl|1|0", B + @"\Da|Fehlt|1|", B + @"\Neu\Tief|Text|abc||s", B + @"\Neu\Tief||||s" } };
+            var t = new Tweak { id = "probe", name = Paar("Probe"), reg = new[] { B + @"\Da|Zahl|1|0", B + @"\Da|Fehlt|1|", B + @"\Neu\Tief|Text|abc||s", B + @"\Neu\Tief||||s" } };
             Registrierung.Schreib(B + @"\Da", "Zahl", 7, RegistryValueKind.DWord);
             Ist(!TweakKern.Aktiv(t), "vorher aus"); TweakKern.Einschalten(t);
             Ist(TweakKern.Aktiv(t) && Speicher.Hole("probe") != null, "danach an"); Ist(TweakKern.Vorschau(t, false).Contains("1 → 7"), "Vorschau nennt gesicherten Wert");
@@ -86,11 +178,11 @@ namespace WinUtilityTools
 
             foreach (var x in new Dictionary<RegistryValueKind, object> { { RegistryValueKind.DWord, -1 }, { RegistryValueKind.QWord, -5L }, { RegistryValueKind.Binary, new byte[] { 0, 255 } }, { RegistryValueKind.MultiString, new[] { "a", "b" } }, { RegistryValueKind.ExpandString, "%TEMP%\\x" }, { RegistryValueKind.String, "" } })
             {
-                Registrierung.Schreib(B + @"\Art", "W", x.Value, x.Key); var e = new Tweak { id = "art", name = "Art", reg = new[] { B + @"\Art|W|1|" } };
+                Registrierung.Schreib(B + @"\Art", "W", x.Value, x.Key); var e = new Tweak { id = "art", name = Paar("Art"), reg = new[] { B + @"\Art|W|1|" } };
                 TweakKern.Einschalten(e); TweakKern.Ausschalten(e);
                 using (var k = Registry.CurrentUser.OpenSubKey(@"Software\WUT-Test\Art")) Ist(k.GetValueKind("W") == x.Key && Registrierung.AlsText(k.GetValue("W", null, RegistryValueOptions.DoNotExpandEnvironmentNames)) == Registrierung.AlsText(x.Value), "Typ bleibt " + x.Key);
             }
-            var kaputt = new Tweak { id = "kaputt", name = "Kaputt", reg = new[] { B + @"\Da|Zahl|1|0" }, befehl = "throw 'Absicht'", rueck = "1" };
+            var kaputt = new Tweak { id = "kaputt", name = Paar("Kaputt"), reg = new[] { B + @"\Da|Zahl|1|0" }, befehl = "throw 'Absicht'", rueck = "1" };
             Registrierung.Schreib(B + @"\Da", "Zahl", 7, RegistryValueKind.DWord); string m = null;
             try { TweakKern.Einschalten(kaputt); } catch (InvalidOperationException x) { m = x.Message; }
             Ist(m == "Absicht" && (int)Registrierung.Lies(B + @"\Da", "Zahl") == 7, "Fehler setzt zurück: " + m);
@@ -100,6 +192,8 @@ namespace WinUtilityTools
         static void Kleines()
         {
             var l = Winget.LiesTabelle("Name            ID              Version  Verfügbar\n------------------------------------------------\nMein Programm   Firma.Programm  < 1.0    2.0\nKurz            A.B             1        2\n2 Aktualisierungen verfügbar.\n");
+            Func<string, string> zeilen = k => string.Join("|", Winget.LiesTabelle(k + "\n------------------------------------------------\nMein Programm   Firma.Programm  < 1.0       2.0        winget\n").Select(u => u.Name + "," + u.Id + "," + u.Alt + "," + u.Neu));
+            foreach (var k in new[] { "Name            Id              Version     Available  Source", "Name            ID              Version     Verfügbar  Quelle", "Nom             ID              Version     Disponible Source", "名前            ID              バージョン  利用可能   ソース" }) Ist(zeilen(k) == "Mein Programm,Firma.Programm,< 1.0,2.0", "WinGet-Tabelle in jeder Windows-Sprache: " + zeilen(k));
             Ist(l.Count == 2 && l[0].Id == "Firma.Programm" && l[0].Alt == "< 1.0" && l[0].Neu == "2.0" && l[1].Name == "Kurz", "Update-Tabelle");
             Ist(Winget.LiesExport("{\"Sources\":[{\"Packages\":[{\"PackageIdentifier\":\"A.B\"}]}]}").Contains("a.b"), "Export");
             Ist(!Winget.Gueltig("a b") && !Winget.Gueltig("--x") && !Winget.Gueltig("a\"b") && Winget.Gueltig("Notepad++.Notepad++"), "Kennungen geprüft");
@@ -181,7 +275,7 @@ namespace WinUtilityTools
             var lang = B + @"\Umzug\" + new string('n', 252); soll = Inhalt(alt); Ist(Uebernahme.Ort(lang, alt) == alt && !Registrierung.Gibt(lang) && Inhalt(alt) == soll, "gescheitert: weiter mit dem alten Ort");
 
             // Sicherung aus der alten Version: Rückgängig holt nach dem Umzug den ursprünglichen Wert.
-            var basis = Speicher.Basis; var t = new Tweak { id = "umzug", name = "Umzug", reg = new[] { B + @"\Umzug\Ziel|Zahl|1|0" } }; Registrierung.Schreib(B + @"\Umzug\Ziel", "Zahl", 7, RegistryValueKind.DWord);
+            var basis = Speicher.Basis; var t = new Tweak { id = "umzug", name = Paar("Umzug"), reg = new[] { B + @"\Umzug\Ziel|Zahl|1|0" } }; Registrierung.Schreib(B + @"\Umzug\Ziel", "Zahl", 7, RegistryValueKind.DWord);
             try { Speicher.Basis = B + @"\Umzug\AltBasis"; TweakKern.Einschalten(t); Speicher.Vermerke("Umzug", "Probe", "t:umzug"); Speicher.Basis = Uebernahme.Ort(B + @"\Umzug\NeuBasis", Speicher.Basis); Ist(Speicher.Basis.EndsWith("NeuBasis") && Speicher.Verlauf().Count == 1, "Verlauf übernommen"); TweakKern.Ausschalten(t); Ist((int)Registrierung.Lies(B + @"\Umzug\Ziel", "Zahl") == 7, "Rückgängig nach dem Umzug"); }
             finally { Speicher.Basis = basis; }
 
@@ -208,11 +302,11 @@ namespace WinUtilityTools
             Ist(pr.Keys.SequenceEqual(roh.Keys) && pr.All(g => g.Value.Length == roh[g.Key].Length), "Kategorien bleiben in ihrer Reihenfolge");
             foreach (var g in pr)
             {
-                foreach (var t in g.Value.GroupBy(p => p.Length > 5 ? p[5] : null)) Ist(AufSteigend(t.Select(p => p[1])), "Programme sortiert: " + g.Key + " " + t.Key);
-                Ist(g.Value.SkipWhile(p => p.Length <= 5 || p[5] == null).All(p => p.Length > 5 && p[5] != null), "Abschnitte bleiben hinten: " + g.Key);
+                foreach (var t in g.Value.GroupBy(Eintrag.Abschnitt)) Ist(AufSteigend(t.Select(p => p[1])), "Programme sortiert: " + g.Key + " " + t.Key);
+                Ist(g.Value.SkipWhile(p => Eintrag.Abschnitt(p) == null).All(p => Eintrag.Abschnitt(p) != null), "Abschnitte bleiben hinten: " + g.Key);
             }
-            var tr = Json.Lade<Dictionary<string, Tweak[]>>("tweaks.json"); var tw = AbisZ.Gruppen(tr, t => t.name, "Windows Update");
-            Ist(tw.Keys.SequenceEqual(tr.Keys) && tw.Where(g => g.Key != "Windows Update").All(g => AufSteigend(g.Value.Select(t => t.name))), "Tweaks sortiert"); Ist(tw["Windows Update"].SequenceEqual(tr["Windows Update"]), "Windows-Update-Modi unverändert");
+            var tr = Json.Lade<Dictionary<string, Tweak[]>>("tweaks.json"); var tw = AbisZ.Gruppen(tr, t => t.Name, "Windows Update");
+            Ist(tw.Keys.SequenceEqual(tr.Keys) && tw.Where(g => g.Key != "Windows Update").All(g => AufSteigend(g.Value.Select(t => t.Name))), "Tweaks sortiert"); Ist(tw["Windows Update"].SequenceEqual(tr["Windows Update"]), "Windows-Update-Modi unverändert");
             Ist(AufSteigend(Autostart.Lies().Select(a => a.Name)), "Autostart sortiert");
         }
         static bool AufSteigend(IEnumerable<string> l) { var a = l.ToList(); return Enumerable.Range(1, Math.Max(0, a.Count - 1)).All(i => AbisZ.Regel.Compare(a[i - 1], a[i]) <= 0); }
@@ -241,7 +335,7 @@ namespace WinUtilityTools
             Ist(Winget.EntferneBefehl(zwei[0].Arp[0]).Contains(@"""ARP\Machine\X64\{A}_is1""") && !Winget.EntferneBefehl(zwei[0].Arp[0]).Contains("{B}"), "Befehl trifft nur den eigenen Eintrag");
             foreach (var g in new[] { "Firma.ProbeHub", "Git.Git", "9MV0B5HZVK9Z", "github:A/B#x" }) { bool nein = false; try { Winget.EntferneBefehl(g); } catch (ArgumentException) { nein = true; } Ist(nein, "Paket-Kennung zum Entfernen abgelehnt: " + g); }
             var da = new[] { "Probe Hub", "Firma.App", "Claude", "Fest.Paket" };
-            Ist(Fenster.AppPaket(new[] { "Firma.ProbeHub", "Probe Hub", "" }, da) == null, "App-Paket nie nur nach dem Anzeigenamen"); Ist(Fenster.AppPaket(new[] { "Firma.App", "x", "" }, da) == "Firma.App" && Fenster.AppPaket(new[] { "Anthropic.Claude", "Claude", "" }, da) == "Claude" && Fenster.AppPaket(new[] { "x", "x", "", "Fest.Paket" }, da) == "Fest.Paket", "App-Paket über feste Zuordnung");
+            Ist(Fenster.AppPaket(new[] { "Firma.ProbeHub", "Probe Hub", "" }, da) == null, "App-Paket nie nur nach dem Anzeigenamen"); Ist(Fenster.AppPaket(new[] { "Firma.App", "x", "" }, da) == "Firma.App" && Fenster.AppPaket(new[] { "Anthropic.Claude", "Claude", "" }, da) == "Claude" && Fenster.AppPaket(new[] { "x", "x", "", "", "Fest.Paket" }, da) == "Fest.Paket", "App-Paket über feste Zuordnung");
             var echt = Installierte.Liste(Installierte.Alle()); Ist(AufSteigend(echt.Select(p => p.Name)) && echt.SelectMany(p => p.Arp).All(Installierte.Gibt), "Einträge dieses PCs lesbar"); Ist(echt.Select(p => p.K).Distinct().Count() == echt.Count, "Kennungen eindeutig");
             Ist(!Installierte.Gibt(@"ARP\User\X64\WUT-gibt-es-nicht"), "fehlender Eintrag erkannt");
             foreach (var p in echt.Where(p => p.Fest)) Console.WriteLine("nicht entfernbar: " + p.Name);
@@ -324,22 +418,28 @@ namespace WinUtilityTools
         }
 
         // Zeichnet das Fenster unsichtbar in PNG-Dateien. Liest dabei echte Daten, ändert nichts.
-        static void Bilder(string ordner, string stil)
+        static void Bilder(string ordner, string lauf)
         {
+            var de = lauf.EndsWith("-de"); var ablauf = lauf.StartsWith("ablauf"); var stil = ablauf ? "technik" : lauf.Split('-')[0]; if (!Fenster.Stile.ContainsKey(stil)) throw new ArgumentException("Unbekannter Lauf: " + lauf);
             Directory.CreateDirectory(ordner); new Application();
             // Das Fenster liest hier aus leeren Probe-Schlüsseln, nie aus den echten. Beim Öffnen darf keine Übernahme laufen.
             var echte = new[] { Fenster.Einstellungen, Speicher.Basis, Fenster.Einstellungen + Uebernahme.Marke, Speicher.Basis + Uebernahme.Marke }; var vorher = echte.Select(Registrierung.Gibt).ToList();
-            Fenster.Einstellungen = B + @"\Fenster\Einstellungen"; Speicher.Basis = B + @"\Fenster\Speicher"; System.Threading.SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+            Fenster.Einstellungen = @"HKCU\Software\" + wurzel + @"\Einstellungen"; Speicher.Basis = @"HKCU\Software\" + wurzel + @"\Speicher";
+            // Einstellungen wie aus einer älteren Version: ohne Sprache. Nur der deutsche Lauf hat eine gespeicherte Wahl.
+            Registrierung.Schreib(Fenster.Einstellungen, "Stil", stil, RegistryValueKind.String); Registrierung.Schreib(Fenster.Einstellungen, "UpdateSuche", "aus", RegistryValueKind.String); /* sonst ist das Limit von GitHub schnell erreicht */ if (de) Registrierung.Schreib(Fenster.Einstellungen, "Sprache", "de", RegistryValueKind.String); Sprache.Deutsch = !de; System.Threading.SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
             var f = new Fenster { merkeGruppen = false, Left = -6000, Top = 0, WindowStartupLocation = WindowStartupLocation.Manual, ShowInTaskbar = false, ShowActivated = false }; f.machePunkt = n => { throw new InvalidOperationException("Tests legen keinen Punkt an."); }; f.oeffne = z => Ist(false, "Test wollte öffnen: " + z); f.Show();
             var ende = DateTime.Now.AddSeconds(90); do Pumpe(300); while (!f.Bereit && DateTime.Now < ende);
-            Ist(f.Bereit, "Daten geladen"); Ist(f.Title == "WUT – Win Utility Tools" && Steht(f, "WUT"), "Kürzel in Titel und Menü");
+            Ist(f.Bereit, "Daten geladen"); Ist(Sprache.Deutsch == de, "Sprache aus den Einstellungen, sonst Englisch"); Ist(f.Title == "WUT – Win Utility Tools" && Steht(f, "WUT"), "Kürzel in Titel und Menü");
+            if (ablauf) { Ablauf(f, ordner); f.Close(); Ist(echte.Select(Registrierung.Gibt).SequenceEqual(vorher), "Ablauf hat an den echten Schlüsseln nichts angelegt"); return; }
             foreach (var s in Fenster.Stile.Keys.Where(x => x == stil)) foreach (var h in s == "technik" ? new[] { "dark" } : new[] { "light", "dark" })
             {
                 f.Stelle(s, "Türkis", h, false);
                 foreach (var n in f.SeitenNamen) { if (h == "dark" && s != "technik" && !new[] { "Tweaks", "Programme", "Deinstallieren" }.Contains(n)) continue; f.Oeffne(n); Pumpe(120); Knips(f, System.IO.Path.Combine(ordner, s + "-" + h + "-" + n + ".png")); }
             }
-            f.Oeffne("Einstellungen"); Pumpe(100); Ist(Steht(f, "gehört nicht zu Microsoft"), "Hinweis zu Microsoft"); f.Height = 1300; Pumpe(200); Knips(f, System.IO.Path.Combine(ordner, "einstellungen-" + stil + ".png")); f.Height = 800; Pumpe(100);
-            if (stil == "technik") Ablauf(f, ordner);
+            // Jede Seite im kleinsten Fenster.
+            f.Width = f.MinWidth; f.Height = f.MinHeight; foreach (var n in f.SeitenNamen) { f.Oeffne(n); Pumpe(120); Knips(f, System.IO.Path.Combine(ordner, "klein-" + n + ".png")); } f.Width = 1240; f.Height = 800;
+            f.Oeffne("Einstellungen"); Pumpe(100); Ist(Steht(f, T("not affiliated with Microsoft", "gehört nicht zu Microsoft")), "Hinweis zu Microsoft"); f.Height = 1300; Pumpe(200); Knips(f, System.IO.Path.Combine(ordner, "einstellungen-" + stil + ".png")); f.Height = 800; Pumpe(100);
+            Umschalten(f, de);
             Reihenfolge(f, System.IO.Path.Combine(ordner, "reihenfolge-" + stil));
             foreach (var h in stil == "technik" ? new[] { "dark" } : new[] { "light", "dark" }) { f.Stelle(stil, "Türkis", h, false); UntenLinks(f, System.IO.Path.Combine(ordner, "unten-" + stil + "-" + h)); }
             f.Close();
@@ -355,20 +455,20 @@ namespace WinUtilityTools
             var b = Alle<System.Windows.Controls.Primitives.ButtonBase>(f).FirstOrDefault(x => (System.Windows.Automation.AutomationProperties.GetName(x) == name || x.Content as string == name) && x.IsVisible && x.IsEnabled);
             Ist(b != null, "Knopf " + name); if (b == null) return;
             var c = b as System.Windows.Controls.Primitives.ToggleButton; if (c != null && !(c is System.Windows.Controls.RadioButton)) c.IsChecked = c.IsChecked != true;
-            b.Focus(); b.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Pumpe(200);
+            b.Focus(); b.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Pumpe(80); // Der Zeitgeber dahinter ist nachrangig: Gezeichnet wird immer vorher.
         }
         static System.Windows.Controls.CheckBox Haken(Fenster f, string name) { return Alle<System.Windows.Controls.CheckBox>(f).FirstOrDefault(x => System.Windows.Automation.AutomationProperties.GetName(x) == name); }
         static bool Steht(Fenster f, string text) { return Alle<System.Windows.Controls.TextBlock>(f).Any(x => x.IsVisible && x.Text.Contains(text)); }
 
         static bool Da(Fenster f, string knopf) { return Alle<System.Windows.Controls.Primitives.ButtonBase>(f).Any(x => (System.Windows.Automation.AutomationProperties.GetName(x) == knopf || x.Content as string == knopf) && x.IsVisible && x.IsEnabled); }
         static string Fokus(Fenster f) { var e = System.Windows.Input.FocusManager.GetFocusedElement(f) as DependencyObject; if (e == null) return ""; var n = System.Windows.Automation.AutomationProperties.GetName(e); var c = e as System.Windows.Controls.ContentControl; return n != "" ? n : c == null ? "" : c.Content as string ?? ""; }
-        const string Punkthaken = "Wiederherstellungspunkt erstellen";
+        static string Punkthaken { get { return T("Create a restore point", "Wiederherstellungspunkt erstellen"); } }
 
         static Rect Ort(Fenster f, FrameworkElement e) { return e.TransformToAncestor((Visual)f.Content).TransformBounds(new Rect(0, 0, e.ActualWidth, e.ActualHeight)); }
         // Das Popup liegt rechts unten ganz im Fenster, und die Seite lässt sich darunter hervorrollen.
         static void Schwebt(Fenster f)
         {
-            var c = (FrameworkElement)f.Content; DependencyObject o = Alle<System.Windows.Controls.Button>(f).First(x => x.IsVisible && x.Content as string == "Anwenden"); while (!(o is System.Windows.Controls.Border) || ((FrameworkElement)o).ActualWidth < 250) o = VisualTreeHelper.GetParent(o);
+            var c = (FrameworkElement)f.Content; DependencyObject o = Alle<System.Windows.Controls.Button>(f).First(x => x.IsVisible && x.Content as string == T("Apply", "Anwenden")); while (!(o is System.Windows.Controls.Border) || ((FrameworkElement)o).ActualWidth < 250) o = VisualTreeHelper.GetParent(o);
             var p = Ort(f, (FrameworkElement)o); Ist(p.Left > 232 && p.Top > 0 && p.Right < c.ActualWidth - 12 && p.Right > c.ActualWidth - 40 && p.Bottom < c.ActualHeight && p.Bottom > c.ActualHeight - 40, "Popup unten rechts: " + p);
             var seite = Alle<System.Windows.Controls.ScrollViewer>(f).Where(x => x.IsVisible).OrderByDescending(x => x.ActualWidth * x.ActualHeight).First(); var stand = seite.VerticalOffset; seite.ScrollToEnd(); Pumpe(100);
             var letzte = Alle<System.Windows.Controls.CheckBox>(seite).Where(x => x.IsVisible).Max(x => Ort(f, x).Bottom); Ist(letzte <= p.Top, "letzte Zeile frei: " + letzte + " über " + p.Top); seite.ScrollToVerticalOffset(stand); Pumpe(100);
@@ -377,7 +477,7 @@ namespace WinUtilityTools
         // Die drei Verweise unter der Version: Ziel, Name, Hinweis, Tastatur und Platz.
         static void Verweise(Fenster f, string bild)
         {
-            var namen = new[] { "GitHub-Projekt öffnen", "Webseite öffnen", "Auf Ko-Fi spenden" };
+            var namen = new[] { T("Open GitHub project", "GitHub-Projekt öffnen"), T("Open website", "Webseite öffnen"), T("Donate on Ko-fi", "Auf Ko-Fi spenden") };
             var l = Alle<System.Windows.Controls.Button>(f).Where(x => namen.Contains(System.Windows.Automation.AutomationProperties.GetName(x))).ToList();
             Ist(l.Count == 3 && l.All(x => x.IsVisible && x.IsEnabled && x.ToolTip as string == System.Windows.Automation.AutomationProperties.GetName(x)), "drei Verweise mit Name und Hinweis"); if (l.Count != 3) return;
             Ist(l.All(x => x.Focusable && x.IsTabStop && x.FocusVisualStyle != null), "Verweise mit Tab erreichbar, Fokus sichtbar");
@@ -396,33 +496,33 @@ namespace WinUtilityTools
         {
             var warte = DateTime.Now.AddSeconds(90); do Pumpe(300); while (!f.Bereit && DateTime.Now < warte);
             f.laufend = new Version(0, 11, 0); f.neueVersion = null; f.geprueft = false; f.holeReleases = Erfunden; f.Oeffne("Tweaks"); Pumpe(200); f.AllesAuf(); Pumpe(200);
-            Ist(!Da(f, "Anwenden"), "ohne Auswahl kein Popup"); Func<double> hoehe = () => Alle<System.Windows.Controls.ScrollViewer>(f).Where(x => x.IsVisible).OrderByDescending(x => x.ActualWidth * x.ActualHeight).First().ExtentHeight; var vorher = hoehe(); Ist(Steht(f, "Nicht geprüft"), "Stand: nicht geprüft"); f.geprueft = true; f.ZeichneUnten(); Pumpe(50); Ist(Steht(f, "Aktuell"), "Stand: aktuell");
+            Ist(!Da(f, T("Apply", "Anwenden")), "ohne Auswahl kein Popup"); Func<double> hoehe = () => Alle<System.Windows.Controls.ScrollViewer>(f).Where(x => x.IsVisible).OrderByDescending(x => x.ActualWidth * x.ActualHeight).First().ExtentHeight; var vorher = hoehe(); Ist(Steht(f, T("Not checked", "Nicht geprüft")), "Stand: nicht geprüft"); f.geprueft = true; f.ZeichneUnten(); Pumpe(50); Ist(Steht(f, T("Up to date", "Aktuell")), "Stand: aktuell");
             Verweise(f, bild);
-            Klick(f, "WUT 0.11.0, Aktuell, Menü öffnen"); Ist(Da(f, "Nach Updates suchen") && Da(f, "Ältere Version …") && !Alle<System.Windows.Controls.Button>(f).Any(x => System.Windows.Automation.AutomationProperties.GetName(x).StartsWith("Update auf")), "Menü ohne Update"); Ist(Fokus(f) == "Nach Updates suchen", "Fokus im Menü: " + Fokus(f));
-            Ist(f.Taste(System.Windows.Input.Key.Escape, false), "Esc im Menü"); Pumpe(100); Ist(!Da(f, "Ältere Version …") && Fokus(f).StartsWith("WUT 0.11.0"), "Esc schließt das Menü, Fokus zurück: " + Fokus(f));
+            Klick(f, T("WUT 0.11.0, Up to date, open menu", "WUT 0.11.0, Aktuell, Menü öffnen")); Ist(Da(f, T("Check for updates", "Nach Updates suchen")) && Da(f, T("Older version …", "Ältere Version …")) && !Alle<System.Windows.Controls.Button>(f).Any(x => System.Windows.Automation.AutomationProperties.GetName(x).StartsWith(T("Install update to", "Update auf"))), "Menü ohne Update"); Ist(Fokus(f) == T("Check for updates", "Nach Updates suchen"), "Fokus im Menü: " + Fokus(f));
+            Ist(f.Taste(System.Windows.Input.Key.Escape, false), "Esc im Menü"); Pumpe(100); Ist(!Da(f, T("Older version …", "Ältere Version …")) && Fokus(f).StartsWith("WUT 0.11.0"), "Esc schließt das Menü, Fokus zurück: " + Fokus(f));
 
-            Klick(f, "Aktivitätsverlauf ausschalten"); Klick(f, "Standort sperren"); Ist(Da(f, "Anwenden") && Steht(f, "2 Änderungen") && !Da(f, "Alle verwerfen"), "Popup erscheint zugeklappt"); Schwebt(f); Knips(f, bild + "-zu.png");
-            Klick(f, "2 Änderungen vorgemerkt"); Ist(Da(f, "Alle verwerfen") && Da(f, "Standort sperren entfernen"), "Popup aufgeklappt"); Knips(f, bild + "-auf.png");
-            Klick(f, "Aktivitätsverlauf ausschalten entfernen"); Ist(Steht(f, "1 Änderung") && !Da(f, "Aktivitätsverlauf ausschalten entfernen") && Da(f, "Standort sperren entfernen"), "einzelnen Eintrag entfernt"); Ist(Fokus(f) == "Standort sperren entfernen", "Fokus auf dem nächsten: " + Fokus(f));
-            Klick(f, "Aktivitätsverlauf ausschalten"); Ist(Steht(f, "2 Änderungen"), "Schalter und Popup stimmen überein");
+            Klick(f, T("Turn off activity history", "Aktivitätsverlauf ausschalten")); Klick(f, T("Block location", "Standort sperren")); Ist(Da(f, T("Apply", "Anwenden")) && Steht(f, T("2 changes", "2 Änderungen")) && !Da(f, T("Discard all", "Alle verwerfen")), "Popup erscheint zugeklappt"); Schwebt(f); Knips(f, bild + "-zu.png");
+            Klick(f, T("2 changes queued", "2 Änderungen vorgemerkt")); Ist(Da(f, T("Discard all", "Alle verwerfen")) && Da(f, T("Remove: Block location", "Standort sperren entfernen")), "Popup aufgeklappt"); Knips(f, bild + "-auf.png");
+            Klick(f, T("Remove: Turn off activity history", "Aktivitätsverlauf ausschalten entfernen")); Ist(Steht(f, T("1 change", "1 Änderung")) && !Da(f, T("Remove: Turn off activity history", "Aktivitätsverlauf ausschalten entfernen")) && Da(f, T("Remove: Block location", "Standort sperren entfernen")), "einzelnen Eintrag entfernt"); Ist(Fokus(f) == T("Remove: Block location", "Standort sperren entfernen"), "Fokus auf dem nächsten: " + Fokus(f));
+            Klick(f, T("Turn off activity history", "Aktivitätsverlauf ausschalten")); Ist(Steht(f, T("2 changes", "2 Änderungen")), "Schalter und Popup stimmen überein");
 
-            Klick(f, "Anwenden"); var h = Haken(f, Punkthaken); Ist(Steht(f, "Das wird geändert") && Steht(f, "EnableActivityFeed") && Steht(f, " → ") && h != null && h.IsChecked == true, "Bestätigung mit Werten und gesetztem Haken"); Ist(Fokus(f) == "Jetzt anwenden", "Fokus in der Bestätigung: " + Fokus(f)); Ist(f.Taste(System.Windows.Input.Key.Enter, true) && !f.Taste(System.Windows.Input.Key.Enter, false), "gehaltene Eingabetaste bestätigt nicht"); Knips(f, bild + "-bestaetigung.png");
-            Klick(f, Punkthaken); Ist(h.IsChecked == false, "Haken abwählbar"); Klick(f, "Abbrechen"); Ist(!Steht(f, "Das wird geändert") && Steht(f, "2 Änderungen") && Da(f, "Standort sperren entfernen"), "Abbrechen behält die Auswahl"); Ist(Fokus(f) == "Anwenden", "Fokus zurück im Popup: " + Fokus(f));
-            Klick(f, "Anwenden"); Ist(Haken(f, Punkthaken).IsChecked == true, "Haken ist wieder gesetzt"); f.Taste(System.Windows.Input.Key.Escape, false); Pumpe(100); Ist(!Steht(f, "Das wird geändert") && Steht(f, "2 Änderungen"), "Esc bricht ab und behält die Auswahl");
-            f.Taste(System.Windows.Input.Key.Escape, false); Pumpe(100); Ist(!Da(f, "Alle verwerfen") && Da(f, "Anwenden"), "Esc klappt das Popup zu"); Klick(f, "2 Änderungen vorgemerkt"); Klick(f, "Alle verwerfen"); Ist(!Da(f, "Anwenden") && !Da(f, "Alle verwerfen"), "Popup verschwindet"); Ist(Math.Abs(hoehe() - vorher) < 1, "zusätzlicher Platz wieder weg: " + vorher + " und " + hoehe());
+            Klick(f, T("Apply", "Anwenden")); var h = Haken(f, Punkthaken); Ist(Steht(f, T("This will be changed", "Das wird geändert")) && Steht(f, "EnableActivityFeed") && Steht(f, " → ") && h != null && h.IsChecked == true, "Bestätigung mit Werten und gesetztem Haken"); Ist(Fokus(f) == T("Apply now", "Jetzt anwenden"), "Fokus in der Bestätigung: " + Fokus(f)); Ist(f.Taste(System.Windows.Input.Key.Enter, true) && !f.Taste(System.Windows.Input.Key.Enter, false), "gehaltene Eingabetaste bestätigt nicht"); Knips(f, bild + "-bestaetigung.png");
+            Klick(f, Punkthaken); Ist(h.IsChecked == false, "Haken abwählbar"); Klick(f, T("Cancel", "Abbrechen")); Ist(!Steht(f, T("This will be changed", "Das wird geändert")) && Steht(f, T("2 changes", "2 Änderungen")) && Da(f, T("Remove: Block location", "Standort sperren entfernen")), "Abbrechen behält die Auswahl"); Ist(Fokus(f) == T("Apply", "Anwenden"), "Fokus zurück im Popup: " + Fokus(f));
+            Klick(f, T("Apply", "Anwenden")); Ist(Haken(f, Punkthaken).IsChecked == true, "Haken ist wieder gesetzt"); f.Taste(System.Windows.Input.Key.Escape, false); Pumpe(100); Ist(!Steht(f, T("This will be changed", "Das wird geändert")) && Steht(f, T("2 changes", "2 Änderungen")), "Esc bricht ab und behält die Auswahl");
+            f.Taste(System.Windows.Input.Key.Escape, false); Pumpe(100); Ist(!Da(f, T("Discard all", "Alle verwerfen")) && Da(f, T("Apply", "Anwenden")), "Esc klappt das Popup zu"); Klick(f, T("2 changes queued", "2 Änderungen vorgemerkt")); Klick(f, T("Discard all", "Alle verwerfen")); Ist(!Da(f, T("Apply", "Anwenden")) && !Da(f, T("Discard all", "Alle verwerfen")), "Popup verschwindet"); Ist(Math.Abs(hoehe() - vorher) < 1, "zusätzlicher Platz wieder weg: " + vorher + " und " + hoehe());
 
             // Viele Einträge im kleinsten Fenster.
             f.neueVersion = Rel("v0.12.0"); var b = f.Width; var g = f.Height; f.Width = f.MinWidth; f.Height = f.MinHeight; Pumpe(200); foreach (var t in Alle<System.Windows.Controls.CheckBox>(f).Where(x => x.IsVisible && x.IsEnabled).Take(12).ToList()) t.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Pumpe(200);
-            Klick(f, "12 Änderungen vorgemerkt"); Pumpe(200); Knips(f, bild + "-klein-auf.png"); Schwebt(f);
-            Klick(f, "Anwenden"); Knips(f, bild + "-klein-bestaetigung.png"); Ist(Haken(f, Punkthaken) != null && Da(f, "Jetzt anwenden"), "Haken und Knöpfe bleiben sichtbar"); Klick(f, "Abbrechen");
-            Ist(Steht(f, "Update verfügbar"), "Stand: Update verfügbar"); Klick(f, "WUT 0.11.0, Update verfügbar, Menü öffnen"); Ist(Da(f, "Update auf 0.12.0 installieren"), "Menü mit Update"); Knips(f, bild + "-klein-menue.png");
-            Klick(f, "Ältere Version …"); Pumpe(400); var v = string.Join("|", Alle<System.Windows.Controls.Button>(f).Where(x => x.IsVisible).Select(x => System.Windows.Automation.AutomationProperties.GetName(x)).Where(x => x.StartsWith("Version ")));
-            Ist(v == "Version 0.10.0 vom 24-12-2026|Version 0.4.0 vom 23-12-2026", "Auswahl älterer Versionen: " + v); Ist(Steht(f, "kennen neuere Funktionen nicht") && Steht(f, "Versionen vor 0.4.0 sind noch unter dem alten Namen"), "Hinweise zu älteren Versionen"); Ist(Fokus(f).StartsWith("Version 0.10.0"), "Fokus auf der neuesten: " + Fokus(f)); Knips(f, bild + "-klein-aeltere.png");
-            Klick(f, "Version 0.4.0 vom 23-12-2026"); Ist(Steht(f, "Zu Version 0.4.0 wechseln?") && Steht(f, "nicht von selbst installiert") && Steht(f, "12 Änderungen vorgemerkt"), "Bestätigung vor dem Wechsel"); Knips(f, bild + "-klein-wechsel.png"); Klick(f, "Abbrechen");
-            f.Width = b; f.Height = g; Pumpe(200); Klick(f, "WUT 0.11.0, Update verfügbar, Menü öffnen"); Knips(f, bild + "-menue.png"); Klick(f, "Update auf 0.12.0 installieren"); Ist(Steht(f, "Auf Version 0.12.0 aktualisieren?"), "Update aus dem Menü"); Klick(f, "Abbrechen");
-            f.laufend = new Version(0, 4, 0); f.ZeichneUnten(); Klick(f, "WUT 0.4.0, Update verfügbar, Menü öffnen"); Klick(f, "Ältere Version …"); Pumpe(400); Ist(Steht(f, "Es gibt keine ältere Version") && Steht(f, "nur von Hand über GitHub"), "0.4.0: Hinweis auf den alten Namen"); Knips(f, bild + "-aeltere-040.png"); Klick(f, "Schließen"); f.laufend = new Version(0, 11, 0); f.ZeichneUnten();
-            f.holeReleases = () => { throw new InvalidOperationException("GitHub ist nicht erreichbar: Probe"); }; Klick(f, "WUT 0.11.0, Update verfügbar, Menü öffnen"); Klick(f, "Ältere Version …"); Pumpe(400); Ist(Steht(f, "Das hat nicht geklappt") && Steht(f, "nicht erreichbar"), "Fehler bei GitHub gemeldet"); Klick(f, "Schließen");
-            Klick(f, "Alle verwerfen"); Ist(!Da(f, "Anwenden"), "am Ende nichts vorgemerkt");
+            Klick(f, T("12 changes queued", "12 Änderungen vorgemerkt")); Pumpe(200); Knips(f, bild + "-klein-auf.png"); Schwebt(f);
+            Klick(f, T("Apply", "Anwenden")); Knips(f, bild + "-klein-bestaetigung.png"); Ist(Haken(f, Punkthaken) != null && Da(f, T("Apply now", "Jetzt anwenden")), "Haken und Knöpfe bleiben sichtbar"); Klick(f, T("Cancel", "Abbrechen"));
+            Ist(Steht(f, T("Update available", "Update verfügbar")), "Stand: Update verfügbar"); Klick(f, T("WUT 0.11.0, Update available, open menu", "WUT 0.11.0, Update verfügbar, Menü öffnen")); Ist(Da(f, T("Install update to 0.12.0", "Update auf 0.12.0 installieren")), "Menü mit Update"); Knips(f, bild + "-klein-menue.png");
+            Klick(f, T("Older version …", "Ältere Version …")); Pumpe(400); var v = string.Join("|", Alle<System.Windows.Controls.Button>(f).Where(x => x.IsVisible).Select(x => System.Windows.Automation.AutomationProperties.GetName(x)).Where(x => x.StartsWith("Version ")));
+            Ist(v == T("Version 0.10.0 from 24-12-2026|Version 0.4.0 from 23-12-2026", "Version 0.10.0 vom 24-12-2026|Version 0.4.0 vom 23-12-2026"), "Auswahl älterer Versionen: " + v); Ist(Steht(f, T("don't have newer features", "kennen neuere Funktionen nicht")) && Steht(f, T("Versions before 0.4.0 were released under the old name", "Versionen vor 0.4.0 sind noch unter dem alten Namen")), "Hinweise zu älteren Versionen"); Ist(Fokus(f).StartsWith("Version 0.10.0"), "Fokus auf der neuesten: " + Fokus(f)); Knips(f, bild + "-klein-aeltere.png");
+            Klick(f, T("Version 0.4.0 from 23-12-2026", "Version 0.4.0 vom 23-12-2026")); Ist(Steht(f, T("Switch to version 0.4.0?", "Zu Version 0.4.0 wechseln?")) && Steht(f, T("won't be installed on its own", "nicht von selbst installiert")) && Steht(f, T("12 changes queued", "12 Änderungen vorgemerkt")), "Bestätigung vor dem Wechsel"); Knips(f, bild + "-klein-wechsel.png"); Klick(f, T("Cancel", "Abbrechen"));
+            f.Width = b; f.Height = g; Pumpe(200); Klick(f, T("WUT 0.11.0, Update available, open menu", "WUT 0.11.0, Update verfügbar, Menü öffnen")); Knips(f, bild + "-menue.png"); Klick(f, T("Install update to 0.12.0", "Update auf 0.12.0 installieren")); Ist(Steht(f, T("Update to version 0.12.0?", "Auf Version 0.12.0 aktualisieren?")), "Update aus dem Menü"); Klick(f, T("Cancel", "Abbrechen"));
+            f.laufend = new Version(0, 4, 0); f.ZeichneUnten(); Klick(f, T("WUT 0.4.0, Update available, open menu", "WUT 0.4.0, Update verfügbar, Menü öffnen")); Klick(f, T("Older version …", "Ältere Version …")); Pumpe(400); Ist(Steht(f, T("There is no older version", "Es gibt keine ältere Version")) && Steht(f, T("only download them manually from GitHub", "nur von Hand über GitHub")), "0.4.0: Hinweis auf den alten Namen"); Knips(f, bild + "-aeltere-040.png"); Klick(f, T("Close", "Schließen")); f.laufend = new Version(0, 11, 0); f.ZeichneUnten();
+            f.holeReleases = () => { throw new InvalidOperationException(T("GitHub can't be reached: Probe", "GitHub ist nicht erreichbar: Probe")); }; Klick(f, T("WUT 0.11.0, Update available, open menu", "WUT 0.11.0, Update verfügbar, Menü öffnen")); Klick(f, T("Older version …", "Ältere Version …")); Pumpe(400); Ist(Steht(f, T("That didn't work", "Das hat nicht geklappt")) && Steht(f, T("can't be reached", "nicht erreichbar")), "Fehler bei GitHub gemeldet"); Klick(f, T("Close", "Schließen"));
+            Klick(f, T("Discard all", "Alle verwerfen")); Ist(!Da(f, T("Apply", "Anwenden")), "am Ende nichts vorgemerkt");
         }
 
         // Klickt durch die Oberfläche. Bestätigt nie echte Posten, ausgeführt werden nur harmlose Probe-Posten.
@@ -430,36 +530,36 @@ namespace WinUtilityTools
         {
             f.Oeffne("Programme"); Pumpe(200); f.AllesAuf(); Knips(f, System.IO.Path.Combine(ordner, "ablauf-auf.png"));
             Console.WriteLine("ohne Icon: " + string.Join(", ", f.OhneIcon()));
-            Klick(f, "Browser"); Ist(!Steht(f, "LibreWolf") && Steht(f, "Discord"), "Browser eingeklappt"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-zu.png")); Klick(f, "Browser"); Ist(Steht(f, "LibreWolf"), "Browser ausgeklappt");
-            Klick(f, "Alle einklappen"); Ist(!Steht(f, "Discord") && !Steht(f, "Blender"), "alle eingeklappt"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-allezu.png")); Klick(f, "Alle ausklappen"); Ist(Steht(f, "Discord"), "alle ausgeklappt");
+            Klick(f, Sprache.Name("Browser")); Ist(!Steht(f, "LibreWolf") && Steht(f, "Discord"), "Browser eingeklappt"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-zu.png")); Klick(f, Sprache.Name("Browser")); Ist(Steht(f, "LibreWolf"), "Browser ausgeklappt");
+            Klick(f, T("Collapse all", "Alle einklappen")); Ist(!Steht(f, "Discord") && !Steht(f, "Blender"), "alle eingeklappt"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-allezu.png")); Klick(f, T("Expand all", "Alle ausklappen")); Ist(Steht(f, "Discord"), "alle ausgeklappt");
             var gross = f.Height; f.Height = 3400; Pumpe(400); Knips(f, System.IO.Path.Combine(ordner, "ablauf-lang.png")); f.Oeffne("Deinstallieren"); Pumpe(300); Knips(f, System.IO.Path.Combine(ordner, "ablauf-deinstallieren.png")); f.Oeffne("Windows-Apps"); Pumpe(300); Knips(f, System.IO.Path.Combine(ordner, "ablauf-apps.png")); f.Height = gross;
             Entfernen(f, ordner); Aktualisieren(f, ordner);
-            f.Oeffne("Tweaks"); Pumpe(200); Klick(f, "Aktivitätsverlauf ausschalten"); Klick(f, "Standort sperren"); Ist(Steht(f, "2 Änderungen"), "zwei vorgemerkt");
-            f.Oeffne("Programme"); Pumpe(200); if (!Symbole.Installiert("TailRemote")) { Klick(f, "TailRemote"); Ist(Steht(f, "3 Änderungen") || Steht(f, "4 Änderungen"), "TailRemote bringt Tailscale mit"); } Knips(f, System.IO.Path.Combine(ordner, "ablauf-tailremote.png"));
-            Klick(f, "Anwenden"); Ist(Steht(f, "Das wird geändert") && Steht(f, "EnableActivityFeed"), "Vorschau"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-vorschau.png")); Klick(f, "Abbrechen");
-            Klick(f, Symbole.Installiert("TailRemote") ? "2 Änderungen vorgemerkt" : Steht(f, "3 Änderungen") ? "3 Änderungen vorgemerkt" : "4 Änderungen vorgemerkt"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-ansehen.png")); Klick(f, "Alle verwerfen"); Ist(!Da(f, "Anwenden"), "Auftrag leer");
-            Klick(f, "Profil laden"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-profil.png")); Klick(f, "Datenschutz"); Ist(Da(f, "Anwenden"), "Profil vorgemerkt");
-            var t = f.Fuehre(new List<Posten> { new Posten { K = "x:1", Name = "Probe gut", Art = "Probe", Tun = z => { z("läuft"); System.Threading.Thread.Sleep(600); } }, new Posten { K = "x:2", Name = "Probe schlecht", Art = "Probe", Tun = z => { throw new InvalidOperationException("Absichtlicher Fehler."); } } }, false);
-            Pumpe(250); Ist(Steht(f, "Schritt 1 von 2"), "Fortschritt"); Ist(!Da(f, "Anwenden") && !Alle<System.Windows.Controls.Button>(f).Any(x => x.IsEnabled && System.Windows.Automation.AutomationProperties.GetName(x).StartsWith("WUT ")), "Popup und Version gesperrt, solange etwas läuft"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-laeuft.png")); Pumpe(1200);
-            Ist(Steht(f, "Nicht alles hat geklappt") && Steht(f, "Absichtlicher Fehler."), "Fehler gemeldet"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-ergebnis.png")); Klick(f, "Schließen");
-            f.Oeffne("Werkzeuge"); Pumpe(200); Klick(f, "Systemdateien prüfen: Prüfen"); Ist(Steht(f, "Das wird ausgeführt") && Steht(f, "dism.exe") && Haken(f, Punkthaken).IsChecked == true, "Rückfrage Werkzeug"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-werkzeug.png")); Klick(f, "Abbrechen");
-            bool lief = false; var a1 = f.Fuehre(new List<Posten> { new Posten { K = "x:3", Name = "Probe", Art = "Probe", Tun = z => { lief = true; } } }, true); Pumpe(250);
-            Ist(Haken(f, Punkthaken) != null && !lief, "Nachfrage vor der Änderung"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-nachfrage.png")); Klick(f, "Abbrechen"); Pumpe(300); Ist(!lief, "Abbrechen ändert nichts");
-            var a2 = f.Fuehre(new List<Posten> { new Posten { K = "x:3", Name = "Probe", Art = "Probe", Tun = z => { lief = true; } } }, true); Pumpe(250); Klick(f, Punkthaken); Klick(f, "Jetzt anwenden"); Pumpe(600); Ist(lief, "ohne Punkt läuft es"); Klick(f, "Schließen");
+            f.Oeffne("Tweaks"); Pumpe(200); Klick(f, T("Turn off activity history", "Aktivitätsverlauf ausschalten")); Klick(f, T("Block location", "Standort sperren")); Ist(Steht(f, T("2 changes", "2 Änderungen")), "zwei vorgemerkt");
+            f.Oeffne("Programme"); Pumpe(200); if (!Symbole.Installiert("TailRemote")) { Klick(f, "TailRemote"); Ist(Steht(f, T("3 changes", "3 Änderungen")) || Steht(f, T("4 changes", "4 Änderungen")), "TailRemote bringt Tailscale mit"); } Knips(f, System.IO.Path.Combine(ordner, "ablauf-tailremote.png"));
+            Klick(f, T("Apply", "Anwenden")); Ist(Steht(f, T("This will be changed", "Das wird geändert")) && Steht(f, "EnableActivityFeed"), "Vorschau"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-vorschau.png")); Klick(f, T("Cancel", "Abbrechen"));
+            Klick(f, Symbole.Installiert("TailRemote") ? T("2 changes queued", "2 Änderungen vorgemerkt") : Steht(f, T("3 changes", "3 Änderungen")) ? T("3 changes queued", "3 Änderungen vorgemerkt") : T("4 changes queued", "4 Änderungen vorgemerkt")); Knips(f, System.IO.Path.Combine(ordner, "ablauf-ansehen.png")); Klick(f, T("Discard all", "Alle verwerfen")); Ist(!Da(f, T("Apply", "Anwenden")), "Auftrag leer");
+            Klick(f, T("Load profile", "Profil laden")); Knips(f, System.IO.Path.Combine(ordner, "ablauf-profil.png")); Klick(f, Sprache.Name("Datenschutz")); Ist(Da(f, T("Apply", "Anwenden")), "Profil vorgemerkt");
+            var t = f.Fuehre(new List<Posten> { new Posten { K = "x:1", Name = () => "Probe gut", Art = () => "Probe", Tun = z => { z("Probe"); System.Threading.Thread.Sleep(600); } }, new Posten { K = "x:2", Name = () => "Probe schlecht", Art = () => "Probe", Tun = z => { throw new InvalidOperationException("Absichtlicher Fehler."); } } }, false);
+            Pumpe(250); Ist(Steht(f, T("Step 1 of 2", "Schritt 1 von 2")), "Fortschritt"); Ist(!Da(f, T("Apply", "Anwenden")) && !Alle<System.Windows.Controls.Button>(f).Any(x => x.IsEnabled && System.Windows.Automation.AutomationProperties.GetName(x).StartsWith("WUT ")), "Popup und Version gesperrt, solange etwas läuft"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-laeuft.png")); Pumpe(1200);
+            Ist(Steht(f, T("Not everything worked", "Nicht alles hat geklappt")) && Steht(f, "Absichtlicher Fehler."), "Fehler gemeldet"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-ergebnis.png")); Klick(f, T("Close", "Schließen"));
+            f.Oeffne("Werkzeuge"); Pumpe(200); Klick(f, T("Check system files: Check", "Systemdateien prüfen: Prüfen")); Ist(Steht(f, T("This will be run", "Das wird ausgeführt")) && Steht(f, "dism.exe") && Haken(f, Punkthaken).IsChecked == true, "Rückfrage Werkzeug"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-werkzeug.png")); Klick(f, T("Cancel", "Abbrechen"));
+            bool lief = false; var a1 = f.Fuehre(new List<Posten> { new Posten { K = "x:3", Name = () => "Probe", Art = () => "Probe", Tun = z => { lief = true; } } }, true); Pumpe(250);
+            Ist(Haken(f, Punkthaken) != null && !lief, "Nachfrage vor der Änderung"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-nachfrage.png")); Klick(f, T("Cancel", "Abbrechen")); Pumpe(300); Ist(!lief, "Abbrechen ändert nichts");
+            var a2 = f.Fuehre(new List<Posten> { new Posten { K = "x:3", Name = () => "Probe", Art = () => "Probe", Tun = z => { lief = true; } } }, true); Pumpe(250); Klick(f, Punkthaken); Klick(f, T("Apply now", "Jetzt anwenden")); Pumpe(600); Ist(lief, "ohne Punkt läuft es"); Klick(f, T("Close", "Schließen"));
             // Der Punkt ist hier nur nachgestellt: einmal scheitert er, einmal klappt er.
-            lief = false; string punkt = null; Func<System.Threading.Tasks.Task> probe = () => f.Fuehre(new List<Posten> { new Posten { K = "x:3", Name = "Probe", Art = "Probe", Tun = z => { lief = true; } } }, true);
-            f.machePunkt = n => { throw new InvalidOperationException("Absichtlich kein Punkt."); };
-            var a3 = probe(); Pumpe(250); Klick(f, "Jetzt anwenden"); Pumpe(400); Ist(Steht(f, "Absichtlich kein Punkt.") && !lief, "ohne Punkt wird nichts geändert"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-keinpunkt.png")); Klick(f, "Abbrechen"); Pumpe(300); Ist(!lief && a3.IsCompleted, "Abbrechen nach gescheitertem Punkt ändert nichts");
-            var a4 = probe(); Pumpe(250); Klick(f, "Jetzt anwenden"); Pumpe(400); Klick(f, "Trotzdem fortfahren"); Pumpe(600); Ist(lief, "nur mit Zustimmung geht es ohne Punkt weiter"); Klick(f, "Schließen");
-            lief = false; f.machePunkt = n => { if (!lief) punkt = n; }; var a5 = probe(); Pumpe(250); Klick(f, "Jetzt anwenden"); Pumpe(600); Ist(lief && punkt == "Win Utility Tools: vor Probe", "Punkt kommt vor der Änderung"); Klick(f, "Schließen");
-            Klick(f, Alle<System.Windows.Controls.Primitives.ToggleButton>(f).Select(x => System.Windows.Automation.AutomationProperties.GetName(x)).First(x => x.EndsWith(" vorgemerkt"))); Klick(f, "Alle verwerfen"); Ist(!Da(f, "Anwenden"), "Profil verworfen");
+            lief = false; string punkt = null; Func<System.Threading.Tasks.Task> probe = () => f.Fuehre(new List<Posten> { new Posten { K = "x:3", Name = () => "Probe", Art = () => "Probe", Tun = z => { lief = true; } } }, true);
+            f.machePunkt = n => { throw new InvalidOperationException("Probe 42."); };
+            var a3 = probe(); Pumpe(250); Klick(f, T("Apply now", "Jetzt anwenden")); Pumpe(400); Ist(Steht(f, "Probe 42.") && !lief, "ohne Punkt wird nichts geändert"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-keinpunkt.png")); Klick(f, T("Cancel", "Abbrechen")); Pumpe(300); Ist(!lief && a3.IsCompleted, "Abbrechen nach gescheitertem Punkt ändert nichts");
+            var a4 = probe(); Pumpe(250); Klick(f, T("Apply now", "Jetzt anwenden")); Pumpe(400); Klick(f, T("Continue anyway", "Trotzdem fortfahren")); Pumpe(600); Ist(lief, "nur mit Zustimmung geht es ohne Punkt weiter"); Klick(f, T("Close", "Schließen"));
+            lief = false; f.machePunkt = n => { if (!lief) punkt = n; }; var a5 = probe(); Pumpe(250); Klick(f, T("Apply now", "Jetzt anwenden")); Pumpe(600); Ist(lief && punkt == T("Win Utility Tools: before Probe", "Win Utility Tools: vor Probe"), "Punkt kommt vor der Änderung"); Klick(f, T("Close", "Schließen"));
+            Klick(f, Alle<System.Windows.Controls.Primitives.ToggleButton>(f).Select(x => System.Windows.Automation.AutomationProperties.GetName(x)).First(x => x.EndsWith(T(" queued", " vorgemerkt")))); Klick(f, T("Discard all", "Alle verwerfen")); Ist(!Da(f, T("Apply", "Anwenden")), "Profil verworfen");
             var ende = DateTime.Now.AddSeconds(60); do Pumpe(300); while (!f.Bereit && DateTime.Now < ende);
             f.punkte = new List<Punkt> { new Punkt { Nummer = 2, Name = "Win Utility Tools: vor 3 Änderungen", Zeitpunkt = new DateTime(2026, 12, 25, 1, 2, 3) }, new Punkt { Nummer = 3, Name = "Windows Utility Tools: vor Probe", Zeitpunkt = new DateTime(2026, 12, 24, 20, 0, 0) }, new Punkt { Nummer = 1, Name = "Eigener Punkt", Zeitpunkt = new DateTime(2026, 12, 24, 18, 0, 0) } }; f.OhneLadefehler();
             f.neueVersion = new GitHub.Release { tag_name = "v9.0.0", body = "Beispieltext", assets = new GitHub.Datei[0] };
-            f.Oeffne("Wiederherstellung"); Pumpe(200); Ist(Da(f, "Windows Utility Tools: vor Probe vom 24-12-2026 20:00:00 laden") && Da(f, "Win Utility Tools: vor 3 Änderungen vom 25-12-2026 01:02:03 laden"), "Punkte unter altem und neuem Namen"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-punkte.png"));
-            Klick(f, "Eigener Punkt vom 24-12-2026 18:00:00 laden"); Ist(Steht(f, "startet dafür neu"), "Warnung vor dem Laden"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-laden.png")); Klick(f, "Abbrechen");
-            Klick(f, "Eigener Punkt vom 24-12-2026 18:00:00 löschen"); Ist(Steht(f, "nicht rückgängig"), "Warnung vor dem Löschen"); Klick(f, "Abbrechen");
-            f.Oeffne("Übersicht"); Pumpe(200); Klick(f, "Jetzt aktualisieren"); Ist(Steht(f, "Auf Version 9.0.0 aktualisieren?"), "Update-Rückfrage"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-update.png")); Klick(f, "Abbrechen");
+            f.Oeffne("Wiederherstellung"); Pumpe(200); Ist(Da(f, T("Restore Windows Utility Tools: vor Probe from 24-12-2026 20:00:00", "Windows Utility Tools: vor Probe vom 24-12-2026 20:00:00 laden")) && Da(f, T("Restore Win Utility Tools: vor 3 Änderungen from 25-12-2026 01:02:03", "Win Utility Tools: vor 3 Änderungen vom 25-12-2026 01:02:03 laden")), "Punkte unter altem und neuem Namen"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-punkte.png"));
+            Klick(f, T("Restore Eigener Punkt from 24-12-2026 18:00:00", "Eigener Punkt vom 24-12-2026 18:00:00 laden")); Ist(Steht(f, T("will restart for this", "startet dafür neu")), "Warnung vor dem Laden"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-laden.png")); Klick(f, T("Cancel", "Abbrechen"));
+            Klick(f, T("Delete Eigener Punkt from 24-12-2026 18:00:00", "Eigener Punkt vom 24-12-2026 18:00:00 löschen")); Ist(Steht(f, T("can't be undone", "nicht rückgängig")), "Warnung vor dem Löschen"); Klick(f, T("Cancel", "Abbrechen"));
+            f.Oeffne("Übersicht"); Pumpe(200); Klick(f, T("Update now", "Jetzt aktualisieren")); Ist(Steht(f, T("Update to version 9.0.0?", "Auf Version 9.0.0 aktualisieren?")), "Update-Rückfrage"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-update.png")); Klick(f, T("Cancel", "Abbrechen"));
         }
         // Benutzt erfundene Programme. Die Vorschau wird immer abgebrochen.
         static void Entfernen(Fenster f, string ordner)
@@ -467,11 +567,11 @@ namespace WinUtilityTools
             var pc = f.aufDemPc; var inst = f.installiert;
             f.aufDemPc = new List<Installiertes> { new Installiertes { Name = "Probe Zwei", Version = "2.0", Hersteller = "Probe GmbH", Arp = new[] { @"ARP\User\X64\WUT-Probe-2" } }, new Installiertes { Name = "Probe Fest", Version = "1.0", Arp = new[] { @"ARP\User\X64\WUT-Probe-1" }, Fest = true } };
             f.installiert = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Discord.Discord" };
-            f.Oeffne("Programme"); Pumpe(200); var da = Haken(f, "Discord, installiert"); var frei = Haken(f, "Signal"); Ist(da != null && !da.IsEnabled && frei != null && frei.IsEnabled && Steht(f, "Installiert"), "Installiertes ausgegraut und gesperrt");
-            f.Oeffne("Deinstallieren"); Pumpe(200); var fest = Haken(f, "Probe Fest 1.0"); Ist(fest != null && !fest.IsEnabled && Steht(f, "Nicht entfernbar"), "nicht Entfernbares gesperrt");
-            Klick(f, "Probe Zwei 2.0"); Ist(Steht(f, "1 Änderung"), "Entfernen vorgemerkt"); Klick(f, "Anwenden");
-            Ist(Steht(f, "Das wird geändert") && Steht(f, "Programm deinstallieren") && Steht(f, "WUT-Probe-2") && Steht(f, "Probe GmbH") && !Steht(f, "Lizenzbedingungen"), "Vorschau zum Entfernen"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-entfernen.png")); Klick(f, "Abbrechen");
-            Ist(Steht(f, "1 Änderung") && Haken(f, "Probe Zwei 2.0").IsChecked == true, "Abbrechen lässt es vorgemerkt"); Klick(f, "Probe Zwei 2.0"); Ist(!Da(f, "Anwenden"), "wieder abgewählt");
+            f.Oeffne("Programme"); Pumpe(200); var da = Haken(f, T("Discord, installed", "Discord, installiert")); var frei = Haken(f, "Signal"); Ist(da != null && !da.IsEnabled && frei != null && frei.IsEnabled && Steht(f, T("Installed", "Installiert")), "Installiertes ausgegraut und gesperrt");
+            f.Oeffne("Deinstallieren"); Pumpe(200); var fest = Haken(f, "Probe Fest 1.0"); Ist(fest != null && !fest.IsEnabled && Steht(f, T("Can't be removed", "Nicht entfernbar")), "nicht Entfernbares gesperrt");
+            Klick(f, "Probe Zwei 2.0"); Ist(Steht(f, T("1 change", "1 Änderung")), "Entfernen vorgemerkt"); Klick(f, T("Apply", "Anwenden"));
+            Ist(Steht(f, T("This will be changed", "Das wird geändert")) && Steht(f, T("Uninstall program", "Programm deinstallieren")) && Steht(f, "WUT-Probe-2") && Steht(f, "Probe GmbH") && !Steht(f, T("license terms", "Lizenzbedingungen")), "Vorschau zum Entfernen"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-entfernen.png")); Klick(f, T("Cancel", "Abbrechen"));
+            Ist(Steht(f, T("1 change", "1 Änderung")) && Haken(f, "Probe Zwei 2.0").IsChecked == true, "Abbrechen lässt es vorgemerkt"); Klick(f, "Probe Zwei 2.0"); Ist(!Da(f, T("Apply", "Anwenden")), "wieder abgewählt");
             f.aufDemPc = pc; f.installiert = inst;
         }
         // Was auf der Seite Programme steht, je Kategorie von oben nach unten. Installiertes trägt ein *.
@@ -481,9 +581,9 @@ namespace WinUtilityTools
             foreach (var b in Alle<System.Windows.Controls.Primitives.ButtonBase>(f).Where(x => x.IsVisible))
             {
                 var n = System.Windows.Automation.AutomationProperties.GetName(b);
-                if (b is System.Windows.Controls.CheckBox) { if (l != null) l.Add(n.Replace(", installiert", "*")); }
-                else if (b is System.Windows.Controls.Primitives.ToggleButton) { l = null; if (kategorien.Contains(n)) d[n] = l = new List<string>(); }
-                else if (l != null && n.EndsWith(": Website öffnen")) l.Add(n.Replace(": Website öffnen", ""));
+                if (b is System.Windows.Controls.CheckBox) { if (l != null) l.Add(n.Replace(T(", installed", ", installiert"), "*")); }
+                else if (b is System.Windows.Controls.Primitives.ToggleButton) { l = null; var kat = kategorien.FirstOrDefault(k => Sprache.Name(k) == n); if (kat != null) d[kat] = l = new List<string>(); }
+                else if (l != null && n.EndsWith(T(": open website", ": Website öffnen"))) l.Add(n.Replace(T(": open website", ": Website öffnen"), ""));
             }
             return d;
         }
@@ -498,27 +598,27 @@ namespace WinUtilityTools
             Func<string, string> zeige = k => { List<string> l; return Angezeigt(f).TryGetValue(k, out l) ? string.Join("|", l) : ""; }; Action<string, string, string> gleich = (k, soll, was) => { var s = zeige(k); Ist(s == soll, was + ": " + s); };
             Func<bool> nurAbisZ = () => { var a = Angezeigt(f); return a.Count == pr.Count && a.All(g => g.Value.Select(x => x.TrimEnd('*')).SequenceEqual(pr[g.Key].Select(p => p[1]))); };
             var rolle = Alle<System.Windows.Controls.ScrollViewer>(f).Where(x => x.IsVisible).OrderByDescending(x => x.ActualWidth * x.ActualHeight).First();
-            Func<System.Windows.Controls.TextBox> feld = () => Alle<System.Windows.Controls.TextBox>(f).First(x => System.Windows.Automation.AutomationProperties.GetName(x) == "Suchen");
+            Func<System.Windows.Controls.TextBox> feld = () => Alle<System.Windows.Controls.TextBox>(f).First(x => System.Windows.Automation.AutomationProperties.GetName(x) == T("Search", "Suchen"));
 
             f.installiert = null; f.vorhandeneApps = null; f.Oeffne("Programme"); f.AllesAuf(); Pumpe(200); Ist(nurAbisZ(), "vor dem Laden A bis Z");
-            Klick(f, "Medien"); var web = Alle<System.Windows.Controls.Button>(f).First(x => System.Windows.Automation.AutomationProperties.GetName(x) == "NVIDIA App: Website öffnen"); web.Focus(); Pumpe(100); rolle.ScrollToVerticalOffset(300); Pumpe(100); var stand = rolle.VerticalOffset; Ist(stand == 300, "Bildlauf gesetzt: " + stand);
+            Klick(f, Sprache.Name("Medien")); var web = Alle<System.Windows.Controls.Button>(f).First(x => System.Windows.Automation.AutomationProperties.GetName(x) == T("NVIDIA App: open website", "NVIDIA App: Website öffnen")); web.Focus(); Pumpe(100); rolle.ScrollToVerticalOffset(300); Pumpe(100); var stand = rolle.VerticalOffset; Ist(stand == 300, "Bildlauf gesetzt: " + stand);
             f.installiert = da; f.Erneuere(); Pumpe(200); gleich("Browser", "Brave*|Firefox*|Google Chrome|LibreWolf|Opera|Opera GX|Tor Browser|Vivaldi", "solange die Apps fehlen, wird nicht umsortiert");
             f.vorhandeneApps = xbox; f.Erneuere(); Pumpe(200);
             gleich("Browser", "Google Chrome|LibreWolf|Opera|Opera GX|Tor Browser|Vivaldi|Brave*|Firefox*", "Installiertes hinten");
             gleich("Kommunikation", "Element|Signal|TeamSpeak 3|TeamSpeak 6|Telegram|Thunderbird|Zoom|Discord*", "Website-Knopf zählt als nicht installiert");
             gleich(spiele, launcher + "|EA app*|Steam*|Xbox*|Valorant|League of Legends*", "Launcher und Spiele getrennt");
             Ist(Angezeigt(f).Keys.SequenceEqual(pr.Keys), "Kategorien in gleicher Reihenfolge"); gleich("Medien", "", "Medien bleibt eingeklappt");
-            Ist(rolle.VerticalOffset == stand, "Bildlauf bleibt: " + rolle.VerticalOffset); Ist(Fokus(f) == "NVIDIA App: Website öffnen", "Fokus bleibt: " + Fokus(f));
-            rolle.ScrollToTop(); Pumpe(100); Knips(f, bild + ".png"); Klick(f, "Medien");
+            Ist(rolle.VerticalOffset == stand, "Bildlauf bleibt: " + rolle.VerticalOffset); Ist(Fokus(f) == T("NVIDIA App: open website", "NVIDIA App: Website öffnen"), "Fokus bleibt: " + Fokus(f));
+            rolle.ScrollToTop(); Pumpe(100); Knips(f, bild + ".png"); Klick(f, Sprache.Name("Medien"));
 
             // Alle Launcher installiert: Die Spiele bleiben trotzdem darunter.
-            f.installiert = new HashSet<string>(pr[spiele].Where(p => p.Length < 6).Select(p => p[0])); f.Erneuere(); Pumpe(100); Ist(zeige(spiele).EndsWith("|Xbox*|League of Legends|Valorant"), "Spiele bleiben unten: " + zeige(spiele)); f.installiert = da; f.Erneuere(); Pumpe(100);
+            f.installiert = new HashSet<string>(pr[spiele].Where(p => Eintrag.Abschnitt(p) == null).Select(p => p[0])); f.Erneuere(); Pumpe(100); Ist(zeige(spiele).EndsWith("|Xbox*|League of Legends|Valorant"), "Spiele bleiben unten: " + zeige(spiele)); f.installiert = da; f.Erneuere(); Pumpe(100);
 
             // Suche: vor und nach dem Laden, mit Auswahl und Fokus im Suchfeld.
             Klick(f, "Google Chrome"); f.installiert = null; f.vorhandeneApps = null; feld().Text = "browser"; feld().Focus(); Pumpe(200); gleich("Browser", "Brave|Firefox|Google Chrome|Opera|Opera GX|Tor Browser|Vivaldi", "Suche vor dem Laden");
             f.installiert = da; f.vorhandeneApps = xbox; f.Erneuere(); Pumpe(200); gleich("Browser", "Google Chrome|Opera|Opera GX|Tor Browser|Vivaldi|Brave*|Firefox*", "Suche nach dem Laden");
-            Ist(feld().Text == "browser" && Fokus(f) == "Suchen", "Suchtext und Fokus bleiben: " + Fokus(f)); Ist(Haken(f, "Google Chrome").IsChecked == true && Steht(f, "1 Änderung"), "Auswahl bleibt");
-            Klick(f, "Tor Browser"); f.Erneuere(); Pumpe(100); Ist(Fokus(f) == "Tor Browser" && Haken(f, "Tor Browser").IsChecked == true, "Fokus auf der Zeile bleibt: " + Fokus(f)); Klick(f, "Tor Browser"); Klick(f, "Google Chrome"); Ist(!Da(f, "Anwenden"), "Auswahl wieder leer");
+            Ist(feld().Text == "browser" && Fokus(f) == T("Search", "Suchen"), "Suchtext und Fokus bleiben: " + Fokus(f)); Ist(Haken(f, "Google Chrome").IsChecked == true && Steht(f, T("1 change", "1 Änderung")), "Auswahl bleibt");
+            Klick(f, "Tor Browser"); f.Erneuere(); Pumpe(100); Ist(Fokus(f) == "Tor Browser" && Haken(f, "Tor Browser").IsChecked == true, "Fokus auf der Zeile bleibt: " + Fokus(f)); Klick(f, "Tor Browser"); Klick(f, "Google Chrome"); Ist(!Da(f, T("Apply", "Anwenden")), "Auswahl wieder leer");
             f.installiert = inst; f.vorhandeneApps = apps; f.Oeffne("Übersicht"); Pumpe(100);
         }
         // Echte Zeilen dieses PCs dürfen nie BatteryHub über WinGet anbieten. Danach ein erfundenes GitHub-Update bis zur Vorschau, dann Abbrechen.
@@ -528,13 +628,57 @@ namespace WinUtilityTools
             if (Installierte.Alle().Any(e => e.Hersteller == "BatteryHub contributors")) Ist(!echt.Any(u => u.Id == "DORON177.BatteryHub" && u.Name == "BatteryHub"), "BatteryHub nicht über WinGet angeboten");
             Console.WriteLine("BatteryHub in der echten Liste: " + echt.Count(u => u.Name.StartsWith("BatteryHub")) + ", auf GitHub nicht geprüft: " + offen.Count);
             f.updates = new List<ProgrammUpdate> { new ProgrammUpdate { Id = Json.Lade<Dictionary<string, string[][]>>("programme.json").Values.SelectMany(x => x).First(p => p[1] == "BatteryHub")[0], Name = "BatteryHub", Alt = "1.1.5", Neu = "9.0" } }; f.updatesOffen = new List<string> { "TailRemote" };
-            f.Oeffne("Programm-Updates"); Pumpe(200); Ist(Steht(f, "Auf GitHub nicht geprüft: TailRemote"), "Hinweis bei GitHub-Fehler"); Klick(f, "BatteryHub"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-programmupdate.png")); Klick(f, "Anwenden");
-            Ist(Steht(f, "Das wird geändert") && Steht(f, "Von 1.1.5 auf 9.0 aktualisieren") && Steht(f, "github.com/krisgfx9/") && Steht(f, "Lizenzbedingungen"), "Vorschau GitHub-Update"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-programmupdate-vorschau.png")); Klick(f, "Abbrechen");
-            Klick(f, "BatteryHub"); Ist(!Da(f, "Anwenden"), "Update wieder abgewählt"); f.updates = echt; f.updatesOffen = offen;
+            f.Oeffne("Programm-Updates"); Pumpe(200); Ist(Steht(f, T("Not checked on GitHub: TailRemote", "Auf GitHub nicht geprüft: TailRemote")), "Hinweis bei GitHub-Fehler"); Klick(f, "BatteryHub"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-programmupdate.png")); Klick(f, T("Apply", "Anwenden"));
+            Ist(Steht(f, T("This will be changed", "Das wird geändert")) && Steht(f, T("Update from 1.1.5 to 9.0", "Von 1.1.5 auf 9.0 aktualisieren")) && Steht(f, "github.com/krisgfx9/") && Steht(f, T("license terms", "Lizenzbedingungen")), "Vorschau GitHub-Update"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-programmupdate-vorschau.png")); Klick(f, T("Cancel", "Abbrechen"));
+            Klick(f, "BatteryHub"); Ist(!Da(f, T("Apply", "Anwenden")), "Update wieder abgewählt"); f.updates = echt; f.updatesOffen = offen;
         }
+        // Schaltet im laufenden Fenster um: Seite, Auswahl und Auftrag bleiben, eine Auswahldatei gilt in beiden Sprachen.
+        static void Umschalten(Fenster f, bool de)
+        {
+            Func<string> gespeichert = () => Registrierung.Lies(Fenster.Einstellungen, "Sprache") as string; Action<bool, string> seite = (w, was) => Ist(Sprache.Deutsch == w && Steht(f, T("What you switch is queued first", "Was du umlegst, wird erst vorgemerkt")) && Steht(f, T("Your PC", "Dein PC")), was);
+            var ein = "t:aktivitaet|t:standort"; f.Oeffne("Tweaks"); f.AllesAuf(); Pumpe(200); Klick(f, T("Turn off activity history", "Aktivitätsverlauf ausschalten")); Klick(f, T("Block location", "Standort sperren")); Klick(f, T("2 changes queued", "2 Änderungen vorgemerkt"));
+            var l = f.Ausfuhr(); Ist(string.Join("|", l) == ein, "Auswahl vor dem Wechsel: " + string.Join("|", l)); var datei = Json.Schreib(new Auswahl { programm = Projekt.Name, version = 1, auswahl = l });
+            foreach (var w in new[] { !de, de })
+            {
+                f.Sprich(w, false); Pumpe(200); seite(w, "Seite bleibt beim Umschalten"); Ist(string.Join("|", f.Ausfuhr()) == ein, "Auftrag bleibt");
+                Ist(Da(f, T("Remove: Block location", "Standort sperren entfernen")) && Da(f, T("Discard all", "Alle verwerfen")) && Da(f, T("Apply", "Anwenden")) && Da(f, T("Open website", "Webseite öffnen")), "Popup und Verweise folgen der Sprache"); Ist(Haken(f, T("Block location", "Standort sperren")).IsChecked == true, "Schalter bleibt umgelegt"); Lesbar(f, "umgeschaltet");
+            }
+            Ist(gespeichert() == (de ? "de" : null), "Umschalten ohne Merken speichert nichts"); Klick(f, T("Discard all", "Alle verwerfen")); Ist(f.Ausfuhr().Count == 0, "Auftrag leer");
+            // In der einen Sprache exportiert, in der anderen importiert.
+            f.Sprich(!de, false); f.Vormerken(Fenster.LiesAuswahl(datei), "Import"); Pumpe(100); Ist(string.Join("|", f.Ausfuhr()) == ein && Da(f, T("2 changes queued", "2 Änderungen vorgemerkt")), "Import aus der anderen Sprache"); Klick(f, T("2 changes queued", "2 Änderungen vorgemerkt")); Klick(f, T("Discard all", "Alle verwerfen"));
+            // Von Hand in den Einstellungen, beide Namen stehen immer in ihrer eigenen Sprache da.
+            f.Oeffne("Einstellungen"); Pumpe(100); foreach (var w in new[] { true, false, de }) { Ist(Da(f, "English") && Da(f, "Deutsch"), "beide Sprachen wählbar"); Klick(f, w ? "Deutsch" : "English"); Ist(Sprache.Deutsch == w && gespeichert() == (w ? "de" : "en") && Steht(f, w ? "Akzentfarbe" : "Accent color"), "Wahl wirkt sofort und ist gespeichert"); }
+            Sprache.Deutsch = !de; Sprache.Lies(); Ist(Sprache.Deutsch == de, "gespeicherte Wahl gilt beim nächsten Start");
+        }
+
+        static readonly HashSet<string> gemeldet = new HashSet<string>();
+        // Alles Sichtbare in der richtigen Sprache und nichts abgeschnitten. Was von diesem PC stammt, zählt nicht mit.
+        static void Lesbar(Fenster f, string bild)
+        {
+            f.UpdateLayout(); var vomPc = new List<string>(); if (f.aufDemPc != null) vomPc.AddRange(f.aufDemPc.SelectMany(p => new[] { p.Name, p.Version })); if (f.updates != null) vomPc.AddRange(f.updates.Select(u => u.Name)); if (f.punkte != null) vomPc.AddRange(f.punkte.Select(p => p.Name));
+            if (f.geraete != null) vomPc.AddRange(f.geraete.Select(g => g.Modell)); vomPc.AddRange(f.autostart.SelectMany(a => new[] { a.Befehl, a.Name })); vomPc = vomPc.Where(x => !string.IsNullOrEmpty(x)).Distinct().OrderByDescending(x => x.Length).ToList();
+            Action<string, string> pruefe = (s, wo) => { if (string.IsNullOrEmpty(s)) return; foreach (var x in vomPc) if (s.Contains(x)) s = s.Replace(x, " "); if (Falsch(s, Sprache.Deutsch) && gemeldet.Add(Sprache.Deutsch + s)) Ist(false, "falsche Sprache (" + (Sprache.Deutsch ? "de" : "en") + "), " + bild + ", " + wo + ": " + s); };
+            foreach (var e in Alle<FrameworkElement>(f).Where(x => x.IsVisible))
+            {
+                pruefe(System.Windows.Automation.AutomationProperties.GetName(e), "Name"); pruefe(e.ToolTip as string, "Hinweis");
+                var t = e as System.Windows.Controls.TextBlock; if (t == null || t.Text.Trim() == "") continue; pruefe(t.Text, "Text"); if (t.TextTrimming != TextTrimming.None) continue;
+                var weg = false;
+                for (DependencyObject o = t; o != null && !weg && !(o is System.Windows.Controls.ScrollContentPresenter); o = VisualTreeHelper.GetParent(o))
+                {
+                    var u = o as FrameworkElement; var clip = u == null ? null : System.Windows.Controls.Primitives.LayoutInformation.GetLayoutClip(u); if (clip == null) continue;
+                    var r = new Rect(0, 0, t.ActualWidth, t.ActualHeight); if (u != t) r = t.TransformToAncestor(u).TransformBounds(r); var c = clip.Bounds;
+                    weg = r.Left < c.Left - 1 || r.Top < c.Top - 1 || r.Right > c.Right + 1 || r.Bottom > c.Bottom + 1;
+                }
+                // Auch ein Umbruch mitten im Wort zählt. Pfade und Kennungen dürfen umbrechen.
+                var worte = string.Join(" ", t.Text.Split(' ', '\n').Where(x => x.Length < 32 && x.IndexOfAny(new[] { '\\', '/', '|', '{', '_' }) < 0)); var m = new FormattedText(worte, Sprache.Kultur, FlowDirection.LeftToRight, new Typeface(t.FontFamily, t.FontStyle, t.FontWeight, t.FontStretch), t.FontSize, Brushes.Black, null, TextFormattingMode.Display, 1);
+                if ((weg || m.MinWidth > t.ActualWidth + 1.5 || Ort(f, t).Right > ((FrameworkElement)f.Content).ActualWidth) && gemeldet.Add(bild + t.Text)) Ist(false, "abgeschnitten, " + bild + ": " + t.Text + " (" + t.ActualWidth.ToString("0") + " von " + m.MinWidth.ToString("0") + ")");
+            }
+        }
+
         static void Pumpe(int ms) { var r = new DispatcherFrame(); var u = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(ms) }; u.Tick += (o, e) => { u.Stop(); r.Continue = false; }; u.Start(); Dispatcher.PushFrame(r); }
         static void Knips(Fenster f, string datei)
         {
+            Lesbar(f, System.IO.Path.GetFileNameWithoutExtension(datei));
             var c = (FrameworkElement)f.Content; var b = new RenderTargetBitmap((int)c.ActualWidth, (int)c.ActualHeight, 96, 96, PixelFormats.Pbgra32); var d = new DrawingVisual();
             using (var z = d.RenderOpen()) { var r = new Rect(0, 0, c.ActualWidth, c.ActualHeight); z.DrawRectangle(f.Background, null, r); z.DrawRectangle(new VisualBrush(c) { ViewboxUnits = BrushMappingMode.Absolute, Viewbox = r }, null, r); }
             b.Render(d); var p = new PngBitmapEncoder(); p.Frames.Add(BitmapFrame.Create(b)); using (var s = File.Create(datei)) p.Save(s);

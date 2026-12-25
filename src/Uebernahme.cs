@@ -40,10 +40,10 @@ namespace WinUtilityTools
                     vorSchritt(); using (var von = wa.OpenSubKey(a)) using (var nach = wn.CreateSubKey(n)) Kopiere(von, nach);
                     vorSchritt(); wn.DeleteSubKey(m);
                 }
-                Protokoll.Schreib("Übernommen: " + alt + " nach " + neu);
+                Protokoll.Schreib(Sprache.T("Migrated: " + alt + " to " + neu, "Übernommen: " + alt + " nach " + neu));
                 return neu;
             }
-            catch (Exception x) { Protokoll.Schreib("Übernahme von " + alt + " gescheitert, der alte Ort gilt weiter: " + x); return alt; }
+            catch (Exception x) { Protokoll.Schreib(Sprache.T("Migrating " + alt + " failed, the old location stays in use: ", "Übernahme von " + alt + " gescheitert, der alte Ort gilt weiter: ") + x); return alt; }
         }
 
         // Typnummer und rohe Bytes statt der .NET-Werte, damit auch seltene Typen genau erhalten bleiben.

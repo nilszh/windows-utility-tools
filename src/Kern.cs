@@ -14,16 +14,36 @@ namespace WinUtilityTools
 {
     public class Tweak
     {
-        public string id, name, text, neustart, befehl, rueck, pruefen;
+        public string id, neustart, befehl, rueck, pruefen;
+        public string[] name, text; // englisch, deutsch
+        public string Name { get { return Sprache.T(name); } }
+        public string Text { get { return Sprache.T(text); } }
         public int risiko;
         public string[] reg, dienste;
     }
 
     public class Werkzeug
     {
-        public string id, name, text, knopf, befehl, starten;
+        public string id, befehl, starten;
+        public string[] name, text, knopf; // englisch, deutsch
+        public string Name { get { return Sprache.T(name); } }
+        public string Text { get { return Sprache.T(text); } }
+        public string Knopf { get { return Sprache.T(knopf); } }
         public int risiko;
         public bool neustart;
+    }
+
+    // Ein Programm in der Liste: Kennung, Name, Beschreibung englisch, Beschreibung deutsch, App-Paket, Zusatzprogramm, Abschnitt. Die letzten drei dürfen fehlen.
+    public static class Eintrag
+    {
+        static string Feld(string[] p, int i) { return p.Length > i ? p[i] : null; }
+        public static string Text(string[] p) { return Sprache.T(p[2], p[3]); }
+        public static string Paket(string[] p) { return Feld(p, 4); }
+        public static string Zusatz(string[] p) { return Feld(p, 5); }
+        public static string Abschnitt(string[] p) { return Feld(p, 6); }
+        // Eine Windows-App: Kennung, Name englisch und deutsch, Beschreibung englisch und deutsch.
+        public static string AppName(string[] a) { return Sprache.T(a[1], a[2]); }
+        public static string AppText(string[] a) { return Sprache.T(a[3], a[4]); }
     }
 
     public class Hersteller { public string suche, name, url; }
@@ -49,7 +69,7 @@ namespace WinUtilityTools
         {
             using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream(name))
             {
-                if (s == null) throw new FileNotFoundException("Ressource fehlt: " + name);
+                if (s == null) throw new FileNotFoundException(Sprache.T("Missing resource: ", "Ressource fehlt: ") + name);
                 using (var r = new StreamReader(s, Encoding.UTF8)) return r.ReadToEnd();
             }
         }
@@ -58,22 +78,23 @@ namespace WinUtilityTools
 
     public static class Zeit
     {
-        public static string Jetzt() { return DateTime.Now.ToString("dd-MM-yyyy HH:mm:ss"); }
-        public static string Datum(DateTime d) { return d.ToString("dd-MM-yyyy"); }
+        public static string Jetzt() { return Voll(DateTime.Now); }
+        public static string Voll(DateTime d) { return d.ToString("dd-MM-yyyy HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture); }
+        public static string Datum(DateTime d) { return d.ToString("dd-MM-yyyy", System.Globalization.CultureInfo.InvariantCulture); }
     }
 
-    // Sortiert von A bis Z nach deutschen Regeln, ohne Groß und Klein zu unterscheiden. Zahlen zählen als Zahl: 9 kommt vor 10.
+    // Sortiert von A bis Z nach den Regeln der gewählten Sprache, ohne Groß und Klein zu unterscheiden. Zahlen zählen als Zahl: 9 kommt vor 10.
     public class AbisZ : IComparer<string>
     {
         [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
         static extern int CompareStringEx(string sprache, uint art, string a, int la, string b, int lb, IntPtr v, IntPtr r, IntPtr p);
         public static readonly AbisZ Regel = new AbisZ();
-        public int Compare(string a, string b) { return CompareStringEx("de-DE", 0x10 | 0x8, a ?? "", -1, b ?? "", -1, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero) - 2; }
+        public int Compare(string a, string b) { return CompareStringEx(Sprache.Kultur.Name, 0x10 | 0x8, a ?? "", -1, b ?? "", -1, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero) - 2; }
 
         // Programme je Kategorie. Abgetrennte Abschnitte wie „Spiele“ bleiben hinten.
         public static Dictionary<string, string[][]> Programme(Dictionary<string, string[][]> d)
         {
-            return d.ToDictionary(g => g.Key, g => g.Value.GroupBy(p => p.Length > 5 ? p[5] : null).OrderBy(t => t.Key != null).SelectMany(t => t.OrderBy(p => p[1], Regel)).ToArray());
+            return d.ToDictionary(g => g.Key, g => g.Value.GroupBy(Eintrag.Abschnitt).OrderBy(t => t.Key != null).SelectMany(t => t.OrderBy(p => p[1], Regel)).ToArray());
         }
         public static Dictionary<string, T[]> Gruppen<T>(Dictionary<string, T[]> d, Func<T, string> name, string ausser = null)
         {
@@ -90,8 +111,8 @@ namespace WinUtilityTools
     public static class Protokoll
     {
         static readonly object Sperre = new object();
-        public static readonly string Ordner = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Projekt.Name, "Protokolle");
-        static readonly string Datei = Path.Combine(Ordner, DateTime.Now.ToString("dd-MM-yyyy_HH-mm-ss") + ".log");
+        public static readonly string Ordner = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Projekt.Name, "Logs");
+        static readonly string Datei = Path.Combine(Ordner, DateTime.Now.ToString("dd-MM-yyyy_HH-mm-ss", System.Globalization.CultureInfo.InvariantCulture) + ".log");
         public static void Schreib(string text)
         {
             lock (Sperre)
@@ -125,15 +146,15 @@ namespace WinUtilityTools
         public static RegEintrag Lies(string s)
         {
             var t = s.Split('|');
-            if (t.Length < 4) throw new FormatException("Registry-Eintrag unvollständig: " + s);
+            if (t.Length < 4) throw new FormatException(Sprache.T("Incomplete registry entry: ", "Registry-Eintrag unvollständig: ") + s);
             var p = t[0];
             foreach (var k in Kurz) if (p.StartsWith(k.Key)) p = k.Value + p.Substring(k.Key.Length);
-            if (p.Contains("{POL}") || p.Contains("{CV}")) throw new FormatException("Unbekanntes Kürzel: " + s);
+            if (p.Contains("{POL}") || p.Contains("{CV}")) throw new FormatException(Sprache.T("Unknown abbreviation: ", "Unbekanntes Kürzel: ") + s);
             return new RegEintrag { Pfad = p, Name = t[1], Wert = t[2], Standard = t[3].Length == 0 ? null : t[3], Text = t.Length > 4 && t[4] == "s" };
         }
 
         public object AlsWert(string s) { return Text ? (object)s : unchecked((int)uint.Parse(s)); }
-        public string Anzeige { get { return Name.Length == 0 ? "(Standard)" : Name; } }
+        public string Anzeige { get { return Name.Length == 0 ? Sprache.T("(Default)", "(Standard)") : Name; } }
     }
 
     public static class Registrierung
@@ -148,7 +169,7 @@ namespace WinUtilityTools
                 case "HKCU": h = RegistryHive.CurrentUser; break;
                 case "HKLM": h = RegistryHive.LocalMachine; break;
                 case "HKU": h = RegistryHive.Users; break;
-                default: throw new FormatException("Unbekannter Registry-Zweig: " + pfad);
+                default: throw new FormatException(Sprache.T("Unknown registry hive: ", "Unbekannter Registry-Zweig: ") + pfad);
             }
             return RegistryKey.OpenBaseKey(h, RegistryView.Registry64);
         }
@@ -268,8 +289,8 @@ namespace WinUtilityTools
     {
         const string Pfad = @"HKLM\SYSTEM\CurrentControlSet\Services\";
         static readonly Dictionary<string, string> Sc = new Dictionary<string, string> { { "Automatic", "auto" }, { "AutomaticDelayed", "delayed-auto" }, { "Manual", "demand" }, { "Disabled", "disabled" } };
-        static readonly Dictionary<string, string> Deutsch = new Dictionary<string, string> { { "Automatic", "Automatisch" }, { "AutomaticDelayed", "Automatisch (verzögert)" }, { "Manual", "Manuell" }, { "Disabled", "Deaktiviert" } };
-        public static string Anzeige(string start) { return start != null && Deutsch.ContainsKey(start) ? Deutsch[start] : "unbekannt"; }
+        static readonly Dictionary<string, Func<string>> Namen = new Dictionary<string, Func<string>> { { "Automatic", () => Sprache.T("Automatic", "Automatisch") }, { "AutomaticDelayed", () => Sprache.T("Automatic (Delayed Start)", "Automatisch (verzögert)") }, { "Manual", () => Sprache.T("Manual", "Manuell") }, { "Disabled", () => Sprache.T("Disabled", "Deaktiviert") } };
+        public static string Anzeige(string start) { return start != null && Namen.ContainsKey(start) ? Namen[start]() : Sprache.T("unknown", "unbekannt"); }
         public static bool Bekannt(string start) { return Sc.ContainsKey(start); }
 
         public static string Start(string name)
@@ -288,7 +309,7 @@ namespace WinUtilityTools
         public static void Setze(string name, string start)
         {
             var r = Ausfuehrer.Starte(Ausfuehrer.System32("sc.exe"), "config \"" + name + "\" start= " + Sc[start], null);
-            if (r.Code != 0) throw new InvalidOperationException("Dienst " + name + " ließ sich nicht umstellen (Code " + r.Code + ").");
+            if (r.Code != 0) throw new Meldung("The " + name + " service could not be changed (code " + r.Code + ").", "Dienst " + name + " ließ sich nicht umstellen (Code " + r.Code + ").");
             try
             {
                 using (var d = new ServiceController(name))
@@ -301,8 +322,8 @@ namespace WinUtilityTools
                 }
             }
             // Startart ist gesetzt; anhalten oder starten klappt spätestens beim nächsten Neustart.
-            catch (InvalidOperationException x) { Protokoll.Schreib("Dienst " + name + ": " + x.Message); }
-            catch (System.ServiceProcess.TimeoutException x) { Protokoll.Schreib("Dienst " + name + ": " + x.Message); }
+            catch (InvalidOperationException x) { Protokoll.Schreib(Sprache.T("Service ", "Dienst ") + name + ": " + x.Message); }
+            catch (System.ServiceProcess.TimeoutException x) { Protokoll.Schreib(Sprache.T("Service ", "Dienst ") + name + ": " + x.Message); }
         }
     }
 
@@ -362,14 +383,14 @@ namespace WinUtilityTools
             foreach (var d in DienstListe(t))
             {
                 var alt = s == null ? null : s.Dienste.FirstOrDefault(a => a.Name == d[0]);
-                z.Add("Dienst " + d[0] + ": " + Dienste.Anzeige(Dienste.Start(d[0])) + " → " + Dienste.Anzeige(einschalten ? d[1] : alt != null ? alt.Start : d[2]));
+                z.Add(Sprache.T("Service ", "Dienst ") + d[0] + ": " + Dienste.Anzeige(Dienste.Start(d[0])) + " → " + Dienste.Anzeige(einschalten ? d[1] : alt != null ? alt.Start : d[2]));
             }
-            var b = einschalten ? t.befehl : t.rueck;
-            if (b != null) z.Add("Befehl: " + b);
-            if (!einschalten && s == null && t.befehl == null) z.Add("Keine Sicherung vorhanden, es gelten die Standardwerte von Windows.");
+            var b = Sprache.Setze(einschalten ? t.befehl : t.rueck);
+            if (b != null) z.Add(Sprache.T("Command: ", "Befehl: ") + b);
+            if (!einschalten && s == null && t.befehl == null) z.Add(Sprache.T("No backup available, the Windows defaults apply.", "Keine Sicherung vorhanden, es gelten die Standardwerte von Windows."));
             return string.Join("\n", z);
         }
-        static string Wert(string s) { return s == null ? "nicht gesetzt" : s.Length == 0 ? "(leer)" : s; }
+        static string Wert(string s) { return s == null ? Sprache.T("not set", "nicht gesetzt") : s.Length == 0 ? Sprache.T("(empty)", "(leer)") : s; }
 
         public static void Einschalten(Tweak t)
         {
@@ -382,15 +403,15 @@ namespace WinUtilityTools
             {
                 foreach (var x in e) Registrierung.Setze(x, x.Wert);
                 foreach (var x in d) Dienste.Setze(x[0], x[1]);
-                if (t.befehl != null) Ausfuehrer.PowerShell(t.befehl, null);
+                if (t.befehl != null) Ausfuehrer.PowerShell(Sprache.Setze(t.befehl), null);
             }
             catch (Exception fehler)
             {
-                Protokoll.Schreib(t.name + ": " + fehler);
+                Protokoll.Schreib(t.Name + ": " + fehler);
                 if (alt == null)
                 {
                     try { Ausschalten(t); }
-                    catch (Exception x) { throw new InvalidOperationException(fehler.Message + " Auch das Zurücksetzen ging schief: " + x.Message); }
+                    catch (Exception x) { throw new InvalidOperationException(fehler.Message + Sprache.T(" Undoing it failed too: ", " Auch das Zurücksetzen ging schief: ") + x.Message); }
                 }
                 throw;
             }
@@ -407,7 +428,7 @@ namespace WinUtilityTools
                 var ziel = a != null && a.Start != null && Dienste.Bekannt(a.Start) ? a.Start : d[2];
                 if (Dienste.Start(d[0]) != ziel) Dienste.Setze(d[0], ziel);
             }
-            if (t.rueck != null) Ausfuehrer.PowerShell(t.rueck, null);
+            if (t.rueck != null) Ausfuehrer.PowerShell(Sprache.Setze(t.rueck), null);
             Speicher.Loesche(t.id);
         }
     }
@@ -420,7 +441,7 @@ namespace WinUtilityTools
 
         public static Lauf Starte(string exe, string argumente, Action<string> zeile)
         {
-            Protokoll.Schreib("Start: " + Path.GetFileName(exe) + " " + (argumente.Contains("-EncodedCommand") ? "(Skript)" : argumente));
+            Protokoll.Schreib("Start: " + Path.GetFileName(exe) + " " + (argumente.Contains("-EncodedCommand") ? Sprache.T("(script)", "(Skript)") : argumente));
             var alles = new StringBuilder();
             var i = new ProcessStartInfo(exe, argumente) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8 };
             using (var p = new Process { StartInfo = i })
@@ -435,7 +456,7 @@ namespace WinUtilityTools
                 };
                 p.OutputDataReceived += h; p.ErrorDataReceived += h;
                 p.Start(); p.BeginOutputReadLine(); p.BeginErrorReadLine(); p.WaitForExit();
-                Protokoll.Schreib("Ende: Code " + p.ExitCode);
+                Protokoll.Schreib(Sprache.T("End: code ", "Ende: Code ") + p.ExitCode);
                 return new Lauf { Code = p.ExitCode, Text = alles.ToString() };
             }
         }
@@ -450,7 +471,8 @@ namespace WinUtilityTools
             {
                 Protokoll.Schreib(r.Text);
                 int i = r.Text.IndexOf(marke);
-                throw new InvalidOperationException(i < 0 ? "Der Befehl ist fehlgeschlagen (Code " + r.Code + ")." : r.Text.Substring(i + marke.Length).Trim());
+                if (i < 0) throw new Meldung("The command failed (code " + r.Code + ").", "Der Befehl ist fehlgeschlagen (Code " + r.Code + ").");
+                throw new InvalidOperationException(r.Text.Substring(i + marke.Length).Trim());
             }
             return r.Text;
         }

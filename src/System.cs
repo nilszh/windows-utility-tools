@@ -30,7 +30,7 @@ namespace WinUtilityTools
 
         static Lauf Rufe(string a, string quelle, Action<string> zeile)
         {
-            if (!Da) throw new InvalidOperationException("WinGet fehlt. Unter „Werkzeuge“ kannst du es reparieren.");
+            if (!Da) throw new Meldung("WinGet is missing. You can repair it under “Tools”.", "WinGet fehlt. Unter „Werkzeuge“ kannst du es reparieren.");
             return Ausfuehrer.Starte(Exe, a + Still + (quelle == null ? "" : " --source " + quelle), zeile);
         }
 
@@ -40,7 +40,7 @@ namespace WinUtilityTools
             try
             {
                 Rufe("export -o \"" + datei + "\"", "winget", null);
-                if (!File.Exists(datei)) throw new InvalidOperationException("WinGet hat keine Programmliste geliefert.");
+                if (!File.Exists(datei)) throw new Meldung("WinGet did not return a program list.", "WinGet hat keine Programmliste geliefert.");
                 return LiesExport(File.ReadAllText(datei));
             }
             finally { File.Delete(datei); }
@@ -53,11 +53,14 @@ namespace WinUtilityTools
 
         public static List<ProgrammUpdate> Updates() { return LiesTabelle(Rufe("upgrade", "winget", null).Text).OrderBy(u => u.Name, AbisZ.Regel).ToList(); }
 
+        // Chinesische, japanische und koreanische Zeichen sind in der Tabelle zwei Spalten breit. Ein Füllzeichen dahinter bringt alles wieder untereinander.
+        static string Spalten(string s) { return Regex.Replace(s, @"[\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFE30-\uFE6F\uFF00-\uFF60\uFFE0-\uFFE6]", "$0\0"); }
+
         // WinGet gibt nur eine Texttabelle aus. Die Spalten stehen unter den Wörtern der Kopfzeile.
         public static List<ProgrammUpdate> LiesTabelle(string text)
         {
             var l = new List<ProgrammUpdate>();
-            var z = text.Replace("\r", "").Split('\n').Where(s => s.Trim().Length > 0).ToArray();
+            var z = text.Replace("\r", "").Split('\n').Where(s => s.Trim().Length > 0).Select(Spalten).ToArray();
             int[] sp = null;
             for (int i = 0; i < z.Length; i++)
             {
@@ -67,7 +70,7 @@ namespace WinUtilityTools
                     i++; continue;
                 }
                 if (sp == null || sp.Length < 4 || z[i].Length <= sp[3] || Enumerable.Range(1, 3).Any(n => z[i][sp[n] - 1] != ' ')) continue;
-                Func<int, string> t = n => (n + 1 < sp.Length && z[i].Length > sp[n + 1] ? z[i].Substring(sp[n], sp[n + 1] - sp[n]) : z[i].Substring(sp[n])).Trim();
+                Func<int, string> t = n => (n + 1 < sp.Length && z[i].Length > sp[n + 1] ? z[i].Substring(sp[n], sp[n + 1] - sp[n]) : z[i].Substring(sp[n])).Replace("\0", "").Trim();
                 if (Gueltig(t(1)) && t(3).Length > 0) l.Add(new ProgrammUpdate { Name = t(0), Id = t(1), Alt = t(2), Neu = t(3) });
             }
             return l;
@@ -75,7 +78,7 @@ namespace WinUtilityTools
 
         static void Fuehre(string a, string id, Action<string> zeile)
         {
-            if (!Gueltig(id)) throw new ArgumentException("Ungültige Kennung: " + id);
+            if (!Gueltig(id)) throw new ArgumentException(Sprache.T("Invalid ID: ", "Ungültige Kennung: ") + id);
             var r = Rufe(a + " --id " + id + " --exact --silent", Quelle(id), zeile);
             // Schon installiert oder schon aktuell ist kein Fehler.
             if (r.Code == 0 || r.Code == unchecked((int)0x8A15002B) || r.Code == unchecked((int)0x8A150061)) return;
@@ -85,7 +88,7 @@ namespace WinUtilityTools
         {
             Protokoll.Schreib(r.Text);
             var letzte = r.Text.Split('\n').Select(s => s.Trim()).LastOrDefault(s => s.Any(char.IsLetter));
-            return new InvalidOperationException((letzte ?? "WinGet meldet einen Fehler.") + " (Code 0x" + r.Code.ToString("X8") + ")");
+            return new InvalidOperationException((letzte ?? Sprache.T("WinGet reported an error.", "WinGet meldet einen Fehler.")) + Sprache.T(" (code 0x", " (Code 0x") + r.Code.ToString("X8") + ")");
         }
         public static void Installiere(string id, Action<string> z) { Fuehre("install --accept-package-agreements", id, z); }
         public static void Aktualisiere(string id, Action<string> z) { Fuehre("upgrade --accept-package-agreements", id, z); }
@@ -97,7 +100,7 @@ namespace WinUtilityTools
         public static bool ArpGueltig(string arp) { return ArpMuster.IsMatch(arp); }
         public static string EntferneBefehl(string arp)
         {
-            if (!ArpGueltig(arp)) throw new ArgumentException("Ungültige Kennung: " + arp);
+            if (!ArpGueltig(arp)) throw new ArgumentException(Sprache.T("Invalid ID: ", "Ungültige Kennung: ") + arp);
             return "uninstall --id \"" + arp + "\" --exact --silent";
         }
         public static void Entferne(string arp, Action<string> z)
@@ -106,12 +109,12 @@ namespace WinUtilityTools
             // Manche Programme melden sich zurück, bevor sie weg sind. Es zählt, ob der Eintrag verschwindet.
             for (int i = 0; r.Code == 0 && i < 60 && Installierte.Gibt(arp); i++)
             {
-                if (i == 3) z("Ist ein Fenster des Programms offen? Dann schließe das Entfernen dort ab.");
+                if (i == 3) z(Sprache.T("Is a window of the program open? Then finish removing it there.", "Ist ein Fenster des Programms offen? Dann schließe das Entfernen dort ab."));
                 System.Threading.Thread.Sleep(1000);
             }
             if (!Installierte.Gibt(arp)) return;
             if (r.Code != 0) throw Fehler(r);
-            throw new InvalidOperationException("Das Programm ist noch da. Vielleicht wartet ein Fenster auf dich, oder das Entfernen wurde abgebrochen.");
+            throw new Meldung("The program is still there. A window may be waiting for you, or the removal was canceled.", "Das Programm ist noch da. Vielleicht wartet ein Fenster auf dich, oder das Entfernen wurde abgebrochen.");
         }
     }
 
@@ -198,9 +201,9 @@ namespace WinUtilityTools
         {
             var m = new Regex(Form.Match(id).Groups[2].Value, RegexOptions.IgnoreCase);
             var d = r.assets.FirstOrDefault(x => m.IsMatch(x.name));
-            if (d == null) throw new InvalidOperationException("Die neueste Version enthält keinen passenden Installer.");
-            if (!d.browser_download_url.StartsWith("https://github.com/" + Projekt(id) + "/", StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Der Download liegt nicht im erwarteten GitHub-Projekt.");
-            if (d.digest == null || !Regex.IsMatch(d.digest, "^sha256:[0-9a-f]{64}$")) throw new InvalidOperationException("GitHub nennt keine Prüfsumme für den Installer.");
+            if (d == null) throw new Meldung("The latest version has no matching installer.", "Die neueste Version enthält keinen passenden Installer.");
+            if (!d.browser_download_url.StartsWith("https://github.com/" + Projekt(id) + "/", StringComparison.OrdinalIgnoreCase)) throw new Meldung("The download is not in the expected GitHub project.", "Der Download liegt nicht im erwarteten GitHub-Projekt.");
+            if (d.digest == null || !Regex.IsMatch(d.digest, "^sha256:[0-9a-f]{64}$")) throw new Meldung("GitHub gives no checksum for the installer.", "GitHub nennt keine Prüfsumme für den Installer.");
             return d;
         }
 
@@ -227,7 +230,7 @@ namespace WinUtilityTools
             string h; using (var s = System.Security.Cryptography.SHA256.Create()) h = "sha256:" + BitConverter.ToString(s.ComputeHash(f)).Replace("-", "").ToLowerInvariant();
             if (h == d.digest) return f;
             f.Dispose();
-            throw new InvalidOperationException("Die Prüfsumme stimmt nicht. Es wurde nichts gestartet.");
+            throw new Meldung("The checksum does not match. Nothing was started.", "Die Prüfsumme stimmt nicht. Es wurde nichts gestartet.");
         }
 
         public static void Installiere(string id, Action<string> zeile)
@@ -237,15 +240,15 @@ namespace WinUtilityTools
             var datei = Path.Combine(ordner, "setup.exe");
             try
             {
-                zeile(d.name + " wird geladen …");
+                zeile(Sprache.T("Downloading " + d.name + " …", d.name + " wird geladen …"));
                 using (LadeGeprueft(d, datei, FileShare.Read))
                 {
                     Protokoll.Schreib("GitHub: " + Projekt(id) + " " + r.tag_name + " " + d.digest);
-                    zeile("Der Installer ist geöffnet. Folge dort den Schritten.");
+                    zeile(Sprache.T("The installer is open. Follow the steps there.", "Der Installer ist geöffnet. Folge dort den Schritten."));
                     using (var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(datei) { UseShellExecute = false }))
                     {
                         p.WaitForExit();
-                        if (p.ExitCode != 0) throw new InvalidOperationException("Der Installer wurde abgebrochen oder meldet einen Fehler (Code " + p.ExitCode + ").");
+                        if (p.ExitCode != 0) throw new Meldung("The installer was canceled or reported an error (code " + p.ExitCode + ").", "Der Installer wurde abgebrochen oder meldet einen Fehler (Code " + p.ExitCode + ").");
                     }
                 }
             }
@@ -321,7 +324,7 @@ namespace WinUtilityTools
             try
             {
                 var r = neueste(p[0]); var c = Vergleiche(r.tag_name, alt);
-                if (c == null) throw new InvalidOperationException("Version nicht lesbar: " + alt + " und " + r.tag_name);
+                if (c == null) throw new Meldung("Version not readable: " + alt + " and " + r.tag_name, "Version nicht lesbar: " + alt + " und " + r.tag_name);
                 if (c <= 0) return Tuple.Create(true, (ProgrammUpdate)null);
                 GitHub.Waehle(r, p[0]);
                 return Tuple.Create(true, new ProgrammUpdate { Id = p[0], Name = p[1], Alt = alt, Neu = r.tag_name.Trim().TrimStart('v', 'V') });
@@ -349,14 +352,15 @@ namespace WinUtilityTools
         }
         public static void Entferne(string name)
         {
-            if (!Winget.Gueltig(name)) throw new ArgumentException("Ungültiger App-Name: " + name);
-            Ausfuehrer.PowerShell("Get-AppxPackage -AllUsers -Name '" + name + "' | Remove-AppxPackage -AllUsers\nGet-AppxProvisionedPackage -Online | Where-Object DisplayName -eq '" + name + "' | Remove-AppxProvisionedPackage -Online -AllUsers | Out-Null\nif (Get-AppxPackage -Name '" + name + "') { throw 'Windows lässt diese App nicht entfernen.' }", null);
+            if (!Winget.Gueltig(name)) throw new ArgumentException(Sprache.T("Invalid app name: ", "Ungültiger App-Name: ") + name);
+            Ausfuehrer.PowerShell("Get-AppxPackage -AllUsers -Name '" + name + "' | Remove-AppxPackage -AllUsers\nGet-AppxProvisionedPackage -Online | Where-Object DisplayName -eq '" + name + "' | Remove-AppxProvisionedPackage -Online -AllUsers | Out-Null\nif (Get-AppxPackage -Name '" + name + "') { throw '" + Sprache.T("Windows does not allow removing this app.", "Windows lässt diese App nicht entfernen.") + "' }", null);
         }
     }
 
     public class AutostartEintrag
     {
-        public string Name, Befehl, Quelle, Freigabe, Exe;
+        public string Name, Befehl, Freigabe, Exe;
+        public Func<string> Quelle;
         public bool An;
         public string Schluessel { get { return Freigabe + "|" + Name; } }
     }
@@ -369,15 +373,16 @@ namespace WinUtilityTools
         public static List<AutostartEintrag> Lies()
         {
             var l = new List<AutostartEintrag>();
-            Run(l, @"HKCU\" + Lauf, "HKCU" + Frei + "Run", "Nur für dich");
-            Run(l, @"HKLM\" + Lauf, "HKLM" + Frei + "Run", "Für alle Benutzer");
-            Run(l, @"HKLM\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run", "HKLM" + Frei + "Run32", "Für alle Benutzer");
+            Func<string> alle = () => Sprache.T("For all users", "Für alle Benutzer");
+            Run(l, @"HKCU\" + Lauf, "HKCU" + Frei + "Run", () => Sprache.T("Only for you", "Nur für dich"));
+            Run(l, @"HKLM\" + Lauf, "HKLM" + Frei + "Run", alle);
+            Run(l, @"HKLM\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run", "HKLM" + Frei + "Run32", alle);
             Ordner(l, Environment.SpecialFolder.Startup, "HKCU" + Frei + "StartupFolder");
             Ordner(l, Environment.SpecialFolder.CommonStartup, "HKLM" + Frei + "StartupFolder");
             return l.OrderBy(x => x.Name, AbisZ.Regel).ToList();
         }
 
-        static void Run(List<AutostartEintrag> l, string pfad, string frei, string quelle)
+        static void Run(List<AutostartEintrag> l, string pfad, string frei, Func<string> quelle)
         {
             string rest;
             using (var w = Registrierung.Wurzel(pfad, out rest))
@@ -399,7 +404,7 @@ namespace WinUtilityTools
             foreach (var f in Directory.GetFiles(p).Where(x => !x.EndsWith("desktop.ini", StringComparison.OrdinalIgnoreCase)))
             {
                 var n = Path.GetFileName(f);
-                l.Add(new AutostartEintrag { Name = n, Befehl = f, Quelle = "Autostart-Ordner", Freigabe = frei, Exe = f, An = IstAn(Registrierung.Lies(frei, n) as byte[]) });
+                l.Add(new AutostartEintrag { Name = n, Befehl = f, Quelle = () => Sprache.T("Startup folder", "Autostart-Ordner"), Freigabe = frei, Exe = f, An = IstAn(Registrierung.Lies(frei, n) as byte[]) });
             }
         }
 
@@ -421,7 +426,7 @@ namespace WinUtilityTools
         public static void Setze(AutostartEintrag e, bool an) { Registrierung.Schreib(e.Freigabe, e.Name, Wert(an), RegistryValueKind.Binary); }
     }
 
-    public class Muell { public string Id, Name, Text; public int Risiko; public long Groesse; public Func<long> Messe; public Action Loesche; }
+    public class Muell { public string Id; public Func<string> Name, Text; public int Risiko; public long Groesse; public Func<long> Messe; public Action Loesche; }
 
     public static class Aufraeumen
     {
@@ -442,22 +447,22 @@ namespace WinUtilityTools
             var gestern = DateTime.Now.AddDays(-1);
             return new List<Muell>
             {
-                new Muell { Id = "temp", Name = "Temporäre Dateien", Text = "Reste von Programmen, älter als ein Tag",
+                new Muell { Id = "temp", Name = () => Sprache.T("Temporary files", "Temporäre Dateien"), Text = () => Sprache.T("Program leftovers, older than one day", "Reste von Programmen, älter als ein Tag"),
                     Messe = () => temp.Sum(o => Gehe(o, "*", gestern, false)), Loesche = () => { foreach (var o in temp) Gehe(o, "*", gestern, true); } },
-                new Muell { Id = "update", Name = "Update-Reste", Text = "Heruntergeladene Installationsdateien von Windows Update",
+                new Muell { Id = "update", Name = () => Sprache.T("Update leftovers", "Update-Reste"), Text = () => Sprache.T("Downloaded installation files from Windows Update", "Heruntergeladene Installationsdateien von Windows Update"),
                     Messe = () => Gehe(update, "*", DateTime.MaxValue, false),
                     Loesche = () => { Ausfuehrer.PowerShell("Stop-Service wuauserv,bits -Force", null); try { Gehe(update, "*", DateTime.MaxValue, true); } finally { Ausfuehrer.PowerShell("Start-Service bits -ErrorAction SilentlyContinue", null); } } },
-                new Muell { Id = "bilder", Name = "Miniaturansichten", Text = "Windows legt sie bei Bedarf neu an",
+                new Muell { Id = "bilder", Name = () => Sprache.T("Thumbnails", "Miniaturansichten"), Text = () => Sprache.T("Windows creates them again when needed", "Windows legt sie bei Bedarf neu an"),
                     Messe = () => Gehe(bilder, "thumbcache_*.db", DateTime.MaxValue, false), Loesche = () => Gehe(bilder, "thumbcache_*.db", DateTime.MaxValue, true) },
-                new Muell { Id = "korb", Name = "Papierkorb", Text = "Der Inhalt lässt sich danach nicht wiederherstellen", Risiko = 1,
+                new Muell { Id = "korb", Name = () => Sprache.T("Recycle Bin", "Papierkorb"), Text = () => Sprache.T("Its contents can't be recovered afterwards", "Der Inhalt lässt sich danach nicht wiederherstellen"), Risiko = 1,
                     Messe = () => { var k = new Korb { Laenge = Marshal.SizeOf(typeof(Korb)) }; return SHQueryRecycleBin(null, ref k) == 0 ? k.Groesse : 0; },
-                    Loesche = () => { var r = SHEmptyRecycleBin(IntPtr.Zero, null, 7); if (r != 0) throw new InvalidOperationException("Der Papierkorb ließ sich nicht leeren (Code 0x" + r.ToString("X8") + ")."); } },
-                new Muell { Id = "windowsalt", Name = "Vorherige Windows-Version", Text = "Danach kannst du nicht mehr zur alten Version zurück", Risiko = 1,
+                    Loesche = () => { var r = SHEmptyRecycleBin(IntPtr.Zero, null, 7); if (r != 0) throw new Meldung("The Recycle Bin could not be emptied (code 0x" + r.ToString("X8") + ").", "Der Papierkorb ließ sich nicht leeren (Code 0x" + r.ToString("X8") + ")."); } },
+                new Muell { Id = "windowsalt", Name = () => Sprache.T("Previous Windows version", "Vorherige Windows-Version"), Text = () => Sprache.T("You can't go back to the old version afterwards", "Danach kannst du nicht mehr zur alten Version zurück"), Risiko = 1,
                     Messe = () => Gehe(alt, "*", DateTime.MaxValue, false),
                     Loesche = () => { // Die Datenträgerbereinigung hat als Einzige die nötigen Rechte dafür.
                         Registrierung.Schreib(@"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches\Previous Installations", "StateFlags0417", 2, RegistryValueKind.DWord);
                         Ausfuehrer.Starte(Ausfuehrer.System32("cleanmgr.exe"), "/sagerun:417", null);
-                        if (Directory.Exists(alt)) throw new InvalidOperationException("Windows hat die alte Version nicht vollständig gelöscht."); } }
+                        if (Directory.Exists(alt)) throw new Meldung("Windows did not delete the old version completely.", "Windows hat die alte Version nicht vollständig gelöscht."); } }
             };
         }
 
@@ -495,7 +500,7 @@ namespace WinUtilityTools
         }
     }
 
-    public class Geraet { public string Art, Modell, Angaben, Treiber, Hersteller, Url; public bool Fehlt; }
+    public class Geraet { public string Modell, Hersteller, Url; public Func<string> Art, Angaben, Treiber; public bool Fehlt, Laufwerk; public string Titel { get { return Modell ?? Sprache.T("Unknown device", "Unbekanntes Gerät"); } } }
 
     public static class Hardware
     {
@@ -512,8 +517,9 @@ namespace WinUtilityTools
             catch (ManagementException x) { Protokoll.Schreib("Hardware: " + x.Message + " " + wql); }
             return l;
         }
-        static string T(Dictionary<string, object> d, string k) { object v; return d.TryGetValue(k, out v) && v != null ? Regex.Replace(v.ToString(), @"\s+", " ").Trim() : ""; }
-        static double Z(Dictionary<string, object> d, string k) { double v; return double.TryParse(T(d, k), out v) ? v : 0; }
+        static string T(Dictionary<string, object> d, string k) { object v; return d.TryGetValue(k, out v) && v != null ? Regex.Replace(Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture), @"\s+", " ").Trim() : ""; }
+        static double Z(Dictionary<string, object> d, string k) { double v; return double.TryParse(T(d, k), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v) ? v : 0; }
+        static Func<string> Fest(string s) { return () => s; } // in beiden Sprachen gleich
         static string Kurz(string s) { return Regex.Replace(Regex.Replace(s, @"\((R|TM|C)\)|®|™", "", RegexOptions.IgnoreCase), @"\s+", " ").Trim(); }
 
         public static string NvidiaVersion(string v)
@@ -537,22 +543,23 @@ namespace WinUtilityTools
             Action<Geraet, string> dazu = (g, h) => { Verlinke(g, h, hl); l.Add(g); };
             var treiber = Frage(@"root\cimv2", "SELECT DeviceID,DriverVersion,DriverDate FROM Win32_PnPSignedDriver WHERE DeviceClass='DISPLAY' OR DeviceClass='NET' OR DeviceClass='MEDIA'")
                 .GroupBy(d => T(d, "DeviceID").ToUpperInvariant()).ToDictionary(g => g.Key, g => g.First());
-            Func<string, bool, string> stand = (id, nv) =>
+            Func<string, string> vom = dat => dat.Length > 7 ? Sprache.T(" from ", " vom ") + Zeit.Datum(ManagementDateTimeConverter.ToDateTime(dat)) : "";
+            Func<string, bool, Func<string>> stand = (id, nv) =>
             {
                 Dictionary<string, object> d;
                 if (!treiber.TryGetValue(id.ToUpperInvariant(), out d) || T(d, "DriverVersion") == "") return null;
                 var v = T(d, "DriverVersion"); var dat = T(d, "DriverDate");
-                return "Treiber " + (nv ? NvidiaVersion(v) : v) + (dat.Length > 7 ? " vom " + Zeit.Datum(ManagementDateTimeConverter.ToDateTime(dat)) : "");
+                if (nv) v = NvidiaVersion(v); return () => Sprache.T("Driver ", "Treiber ") + v + vom(dat);
             };
 
-            foreach (var d in Frage(@"root\cimv2", "SELECT Caption,OSArchitecture,BuildNumber FROM Win32_OperatingSystem"))
-                l.Add(new Geraet { Art = "System", Modell = T(d, "Caption").Replace("Microsoft ", ""), Angaben = "Version " + Registrierung.Lies(@"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion", "DisplayVersion") + ", " + T(d, "OSArchitecture") });
+            foreach (var d in Frage(@"root\cimv2", "SELECT Caption,OSArchitecture FROM Win32_OperatingSystem"))
+                l.Add(new Geraet { Art = () => Sprache.T("System", "System"), Modell = T(d, "Caption").Replace("Microsoft ", ""), Angaben = () => "Version " + Registrierung.Lies(@"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion", "DisplayVersion") + ", " + (T(d, "OSArchitecture").StartsWith("ARM") ? "ARM, " : "") + (Environment.Is64BitOperatingSystem ? "64" : "32") + Sprache.T("-bit", "-Bit") });
 
             var bios = Frage(@"root\cimv2", "SELECT SMBIOSBIOSVersion,ReleaseDate FROM Win32_BIOS").FirstOrDefault();
-            var biosText = bios == null ? "" : "BIOS " + T(bios, "SMBIOSBIOSVersion") + (T(bios, "ReleaseDate").Length > 7 ? " vom " + Zeit.Datum(ManagementDateTimeConverter.ToDateTime(T(bios, "ReleaseDate"))) : "");
+            Func<string> biosText = () => bios == null ? "" : "BIOS " + T(bios, "SMBIOSBIOSVersion") + vom(T(bios, "ReleaseDate"));
             foreach (var d in Frage(@"root\cimv2", "SELECT Manufacturer,Product FROM Win32_BaseBoard").Take(1))
             {
-                var g = new Geraet { Art = "Mainboard", Modell = T(d, "Product"), Angaben = biosText };
+                var g = new Geraet { Art = () => Sprache.T("Motherboard", "Mainboard"), Modell = T(d, "Product"), Angaben = biosText };
                 dazu(g, T(d, "Manufacturer"));
                 g.Modell = (g.Hersteller ?? T(d, "Manufacturer")) + " " + g.Modell;
             }
@@ -565,28 +572,28 @@ namespace WinUtilityTools
             {
                 double b; if (!speicher.TryGetValue(T(d, "Name"), out b)) b = Z(d, "AdapterRAM");
                 var nv = T(d, "Name").IndexOf("nvidia", StringComparison.OrdinalIgnoreCase) >= 0;
-                dazu(new Geraet { Art = "Grafikkarte", Modell = Kurz(T(d, "Name")), Angaben = b > 0 ? Math.Round(b / 1073741824, 1) + " GB Speicher" : "", Treiber = stand(T(d, "PNPDeviceID"), nv) }, T(d, "AdapterCompatibility") + " " + T(d, "Name"));
+                dazu(new Geraet { Art = () => Sprache.T("Graphics card", "Grafikkarte"), Modell = Kurz(T(d, "Name")), Angaben = () => b > 0 ? Math.Round(b / 1073741824, 1).ToString(Sprache.Kultur) + Sprache.T(" GB memory", " GB Speicher") : "", Treiber = stand(T(d, "PNPDeviceID"), nv) }, T(d, "AdapterCompatibility") + " " + T(d, "Name"));
             }
             foreach (var d in Frage(@"root\cimv2", "SELECT Name,Manufacturer,NumberOfCores,NumberOfLogicalProcessors,SocketDesignation FROM Win32_Processor"))
-                dazu(new Geraet { Art = "Prozessor", Modell = Regex.Replace(Kurz(T(d, "Name")), @" (\d+-Core Processor|CPU @.*)$", ""), Angaben = T(d, "NumberOfCores") + " Kerne, " + T(d, "NumberOfLogicalProcessors") + " Threads, Sockel " + T(d, "SocketDesignation") }, T(d, "Name") + " " + T(d, "Manufacturer"));
+                dazu(new Geraet { Art = () => Sprache.T("Processor", "Prozessor"), Modell = Regex.Replace(Kurz(T(d, "Name")), @" (\d+-Core Processor|CPU @.*)$", ""), Angaben = () => Sprache.Anzahl((int)Z(d, "NumberOfCores"), "core", "cores", "Kern", "Kerne") + ", " + T(d, "NumberOfLogicalProcessors") + Sprache.T(" threads, socket ", " Threads, Sockel ") + T(d, "SocketDesignation") }, T(d, "Name") + " " + T(d, "Manufacturer"));
             foreach (var g in Frage(@"root\cimv2", "SELECT Manufacturer,PartNumber,Capacity,ConfiguredClockSpeed,SMBIOSMemoryType FROM Win32_PhysicalMemory").GroupBy(d => T(d, "Manufacturer") + "|" + T(d, "PartNumber") + "|" + T(d, "Capacity")))
             {
                 var d = g.First(); var typ = (int)Z(d, "SMBIOSMemoryType");
-                l.Add(new Geraet { Art = "Arbeitsspeicher", Modell = (T(d, "Manufacturer") + " " + T(d, "PartNumber")).Trim(), Angaben = g.Count() + " × " + Math.Round(Z(d, "Capacity") / 1073741824) + " GB" + (typ == 26 ? " DDR4" : typ == 34 ? " DDR5" : typ == 24 ? " DDR3" : "") + (Z(d, "ConfiguredClockSpeed") > 0 ? ", " + T(d, "ConfiguredClockSpeed") + " MT/s" : "") });
+                l.Add(new Geraet { Art = () => Sprache.T("Memory", "Arbeitsspeicher"), Modell = (T(d, "Manufacturer") + " " + T(d, "PartNumber")).Trim(), Angaben = Fest(g.Count() + " × " + Math.Round(Z(d, "Capacity") / 1073741824) + " GB" + (typ == 26 ? " DDR4" : typ == 34 ? " DDR5" : typ == 24 ? " DDR3" : "") + (Z(d, "ConfiguredClockSpeed") > 0 ? ", " + T(d, "ConfiguredClockSpeed") + " MT/s" : "")) });
             }
             foreach (var d in Frage(@"root\Microsoft\Windows\Storage", "SELECT FriendlyName,Size,BusType,FirmwareVersion FROM MSFT_PhysicalDisk"))
             {
                 var bus = (int)Z(d, "BusType"); if (bus == 7) continue; // USB-Laufwerke auslassen
-                dazu(new Geraet { Art = "Laufwerk", Modell = T(d, "FriendlyName"), Angaben = Math.Round(Z(d, "Size") / 1e9) + " GB" + (bus == 17 ? ", NVMe" : bus == 11 ? ", SATA" : "") + (T(d, "FirmwareVersion") == "" ? "" : ", Firmware " + T(d, "FirmwareVersion")) }, T(d, "FriendlyName"));
+                dazu(new Geraet { Laufwerk = true, Art = () => Sprache.T("Drive", "Laufwerk"), Modell = T(d, "FriendlyName"), Angaben = Fest(Math.Round(Z(d, "Size") / 1e9) + " GB" + (bus == 17 ? ", NVMe" : bus == 11 ? ", SATA" : "") + (T(d, "FirmwareVersion") == "" ? "" : ", Firmware " + T(d, "FirmwareVersion"))) }, T(d, "FriendlyName"));
             }
             foreach (var d in Frage(@"root\cimv2", "SELECT Name,Manufacturer,PNPDeviceID,NetConnectionID FROM Win32_NetworkAdapter WHERE PhysicalAdapter=TRUE").Where(x => Regex.IsMatch(T(x, "PNPDeviceID"), "^(PCI|USB)", RegexOptions.IgnoreCase)))
-                dazu(new Geraet { Art = "Netzwerk", Modell = Kurz(T(d, "Name")), Angaben = T(d, "NetConnectionID"), Treiber = stand(T(d, "PNPDeviceID"), false) }, T(d, "Name") + " " + T(d, "Manufacturer"));
+                dazu(new Geraet { Art = () => Sprache.T("Network", "Netzwerk"), Modell = Kurz(T(d, "Name")), Angaben = Fest(T(d, "NetConnectionID")), Treiber = stand(T(d, "PNPDeviceID"), false) }, T(d, "Name") + " " + T(d, "Manufacturer"));
             foreach (var d in Frage(@"root\cimv2", "SELECT Name,Manufacturer,PNPDeviceID FROM Win32_SoundDevice").Where(x => Regex.IsMatch(T(x, "PNPDeviceID"), "^(HDAUDIO|INTELAUDIO|USB)", RegexOptions.IgnoreCase)).GroupBy(x => T(x, "Name")).Select(x => x.First()))
-                dazu(new Geraet { Art = "Audio", Modell = Kurz(T(d, "Name")), Angaben = "", Treiber = stand(T(d, "PNPDeviceID"), false) }, T(d, "Name") + " " + T(d, "Manufacturer"));
+                dazu(new Geraet { Art = () => Sprache.T("Audio", "Audio"), Modell = Kurz(T(d, "Name")), Angaben = Fest(""), Treiber = stand(T(d, "PNPDeviceID"), false) }, T(d, "Name") + " " + T(d, "Manufacturer"));
             foreach (var d in Frage(@"root\cimv2", "SELECT Name,PNPDeviceID FROM Win32_PnPEntity WHERE ConfigManagerErrorCode=28"))
             {
                 var id = Regex.Match(T(d, "PNPDeviceID"), @"^[^\\]+\\[^\\]*?((VEN|VID)_[0-9A-F]{4}&(DEV|PID)_[0-9A-F]{4})", RegexOptions.IgnoreCase);
-                l.Insert(0, new Geraet { Art = "Gerät", Modell = T(d, "Name") == "" ? "Unbekanntes Gerät" : T(d, "Name"), Angaben = "Hardware-ID " + (id.Success ? id.Groups[1].Value : T(d, "PNPDeviceID")), Fehlt = true, Url = id.Success ? "https://www.catalog.update.microsoft.com/Search.aspx?q=" + Uri.EscapeDataString(id.Groups[1].Value) : null });
+                l.Insert(0, new Geraet { Art = () => Sprache.T("Device", "Gerät"), Modell = T(d, "Name") == "" ? null : T(d, "Name"), Angaben = () => Sprache.T("Hardware ID ", "Hardware-ID ") + (id.Success ? id.Groups[1].Value : T(d, "PNPDeviceID")), Fehlt = true, Url = id.Success ? "https://www.catalog.update.microsoft.com/Search.aspx?q=" + Uri.EscapeDataString(id.Groups[1].Value) : null });
             }
             return l;
         }
@@ -679,7 +686,7 @@ namespace WinUtilityTools
             using (var q = GitHub.Hole(url, 8000)) using (var z = new MemoryStream())
             {
                 var p = new byte[16384]; int n;
-                while ((n = q.Read(p, 0, p.Length)) > 0) { z.Write(p, 0, n); if (z.Length > 1048576) throw new IOException("Das Bild ist zu groß."); }
+                while ((n = q.Read(p, 0, p.Length)) > 0) { z.Write(p, 0, n); if (z.Length > 1048576) throw new IOException(Sprache.T("The image is too large.", "Das Bild ist zu groß.")); }
                 return z.ToArray();
             }
         }

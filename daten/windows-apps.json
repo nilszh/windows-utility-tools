@@ -1,1 +1,26 @@
-[["Microsoft.Copilot","Copilot","KI-Assistent"],["MSTeams","Microsoft Teams","Besprechungen und Chat"],["Microsoft.OutlookForWindows","Outlook (neu)","E-Mail und Kalender"],["Microsoft.MicrosoftOfficeHub","Microsoft 365","Startseite für Office"],["Microsoft.GamingApp","Xbox","Spiele und Game Pass"],["Microsoft.XboxGamingOverlay","Game Bar","Einblendung im Spiel mit Win+G"],["Microsoft.BingNews","Nachrichten","Schlagzeilen von MSN"],["Microsoft.BingWeather","Wetter","Vorhersage von MSN"],["Microsoft.BingSearch","Bing-Suche","Websuche in der Windows-Suche"],["Microsoft.WindowsFeedbackHub","Feedback-Hub","Rückmeldungen an Microsoft"],["Microsoft.GetHelp","Hilfe anfordern","Support-App von Microsoft"],["Microsoft.MicrosoftSolitaireCollection","Solitaire Collection","Kartenspiele mit Werbung"],["Clipchamp.Clipchamp","Clipchamp","Videobearbeitung"],["Microsoft.Todos","Microsoft To Do","Aufgabenlisten"],["Microsoft.MicrosoftStickyNotes","Kurznotizen","Notizzettel auf dem Desktop"],["Microsoft.PowerAutomateDesktop","Power Automate","Abläufe automatisieren"],["Microsoft.YourPhone","Smartphone-Link","Handy mit dem PC verbinden"],["MicrosoftCorporationII.QuickAssist","Remotehilfe","Hilfe per Bildschirmfreigabe"],["Microsoft.ZuneMusic","Medienwiedergabe","Musik und Videos"],["Microsoft.WindowsSoundRecorder","Audiorekorder","Sprachaufnahmen"],["Microsoft.WindowsAlarms","Uhr","Wecker und Timer"],["Microsoft.WindowsCamera","Kamera","Fotos mit der Webcam"],["Microsoft.WindowsMaps","Karten","Karten-App"],["Microsoft.Windows.DevHome","Dev Home","Übersicht für Entwickler"]]
+[
+  ["Microsoft.Copilot","Copilot","Copilot","AI assistant","KI-Assistent"],
+  ["MSTeams","Microsoft Teams","Microsoft Teams","Meetings and chat","Besprechungen und Chat"],
+  ["Microsoft.OutlookForWindows","Outlook (new)","Outlook (neu)","Email and calendar","E-Mail und Kalender"],
+  ["Microsoft.MicrosoftOfficeHub","Microsoft 365","Microsoft 365","Home screen for Office","Startseite für Office"],
+  ["Microsoft.GamingApp","Xbox","Xbox","Games and Game Pass","Spiele und Game Pass"],
+  ["Microsoft.XboxGamingOverlay","Game Bar","Game Bar","In-game overlay with Win+G","Einblendung im Spiel mit Win+G"],
+  ["Microsoft.BingNews","News","Nachrichten","Headlines from MSN","Schlagzeilen von MSN"],
+  ["Microsoft.BingWeather","Weather","Wetter","Forecast from MSN","Vorhersage von MSN"],
+  ["Microsoft.BingSearch","Bing Search","Bing-Suche","Web search in Windows Search","Websuche in der Windows-Suche"],
+  ["Microsoft.WindowsFeedbackHub","Feedback Hub","Feedback-Hub","Feedback to Microsoft","Rückmeldungen an Microsoft"],
+  ["Microsoft.GetHelp","Get Help","Hilfe anfordern","Support app from Microsoft","Support-App von Microsoft"],
+  ["Microsoft.MicrosoftSolitaireCollection","Solitaire Collection","Solitaire Collection","Card games with ads","Kartenspiele mit Werbung"],
+  ["Clipchamp.Clipchamp","Clipchamp","Clipchamp","Video editing","Videobearbeitung"],
+  ["Microsoft.Todos","Microsoft To Do","Microsoft To Do","To-do lists","Aufgabenlisten"],
+  ["Microsoft.MicrosoftStickyNotes","Sticky Notes","Kurznotizen","Notes on your desktop","Notizzettel auf dem Desktop"],
+  ["Microsoft.PowerAutomateDesktop","Power Automate","Power Automate","Automate workflows","Abläufe automatisieren"],
+  ["Microsoft.YourPhone","Phone Link","Smartphone-Link","Connect your phone to your PC","Handy mit dem PC verbinden"],
+  ["MicrosoftCorporationII.QuickAssist","Quick Assist","Remotehilfe","Help through screen sharing","Hilfe per Bildschirmfreigabe"],
+  ["Microsoft.ZuneMusic","Media Player","Medienwiedergabe","Music and videos","Musik und Videos"],
+  ["Microsoft.WindowsSoundRecorder","Sound Recorder","Audiorekorder","Voice recordings","Sprachaufnahmen"],
+  ["Microsoft.WindowsAlarms","Clock","Uhr","Alarms and timers","Wecker und Timer"],
+  ["Microsoft.WindowsCamera","Camera","Kamera","Photos with your webcam","Fotos mit der Webcam"],
+  ["Microsoft.WindowsMaps","Maps","Karten","Maps app","Karten-App"],
+  ["Microsoft.Windows.DevHome","Dev Home","Dev Home","Dashboard for developers","Übersicht für Entwickler"]
+]

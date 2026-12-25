@@ -35,7 +35,7 @@ namespace WinUtilityTools
         {
             var r = Hole(() => GitHub.Neueste(Id));
             var v = LiesVersion(r.tag_name);
-            if (v == null) throw new InvalidOperationException("Die Version auf GitHub ist nicht lesbar: " + r.tag_name);
+            if (v == null) throw new Meldung("The version on GitHub is not readable: " + r.tag_name, "Die Version auf GitHub ist nicht lesbar: " + r.tag_name);
             return v > Jetzige ? r : null;
         }
 
@@ -45,8 +45,8 @@ namespace WinUtilityTools
             catch (WebException x)
             {
                 var a = x.Response as HttpWebResponse;
-                if (a != null && a.StatusCode == HttpStatusCode.NotFound) throw new InvalidOperationException("Auf GitHub gibt es noch keine öffentliche Version.");
-                throw new InvalidOperationException("GitHub ist nicht erreichbar: " + x.Message);
+                if (a != null && a.StatusCode == HttpStatusCode.NotFound) throw new Meldung("There is no public version on GitHub yet.", "Auf GitHub gibt es noch keine öffentliche Version.");
+                throw new Meldung("GitHub can't be reached: " + x.Message, "GitHub ist nicht erreichbar: " + x.Message);
             }
         }
 
@@ -75,12 +75,12 @@ namespace WinUtilityTools
             var d = GitHub.Waehle(r, Id); var neu = Exe + ".neu";
             try
             {
-                zeile("Version " + LiesVersion(r.tag_name) + " wird geladen …");
+                zeile(Sprache.T("Downloading version " + LiesVersion(r.tag_name) + " …", "Version " + LiesVersion(r.tag_name) + " wird geladen …"));
                 using (GitHub.LadeGeprueft(d, neu, FileShare.Read | FileShare.Delete))
                 {
                     Tausche(Exe, neu);
-                    Protokoll.Schreib("Wechsel auf " + r.tag_name + ", " + d.digest);
-                    zeile("Version " + LiesVersion(r.tag_name) + " wird gestartet …");
+                    Protokoll.Schreib(Sprache.T("Switching to ", "Wechsel auf ") + r.tag_name + ", " + d.digest);
+                    zeile(Sprache.T("Starting version " + LiesVersion(r.tag_name) + " …", "Version " + LiesVersion(r.tag_name) + " wird gestartet …"));
                     try { using (Process.Start(new ProcessStartInfo(Exe, Schalter) { UseShellExecute = false })) { } }
                     catch (Exception) { File.Move(Exe, neu); File.Move(Exe + ".alt", Exe); throw; }
                 }
@@ -126,7 +126,7 @@ namespace WinUtilityTools
             }
             catch (ManagementException x)
             {
-                if (x.ErrorCode == ManagementStatus.AccessDenied) throw new InvalidOperationException("Dafür sind Administratorrechte nötig.");
+                if (x.ErrorCode == ManagementStatus.AccessDenied) throw new Meldung("This needs administrator rights.", "Dafür sind Administratorrechte nötig.");
                 throw;
             }
         }
@@ -140,34 +140,34 @@ namespace WinUtilityTools
 
         public static void Erstelle(string name)
         {
-            if (!SchutzAn) throw new InvalidOperationException("Der Systemschutz ist ausgeschaltet. Unter „Wiederherstellung“ kannst du ihn einschalten.");
+            if (!SchutzAn) throw new Meldung("System protection is turned off. You can turn it on under “Restore”.", "Der Systemschutz ist ausgeschaltet. Unter „Wiederherstellung“ kannst du ihn einschalten.");
             // Sonst überspringt Windows den Punkt still, wenn es in den letzten 24 Stunden schon einen gab.
             var sperre = RegEintrag.Lies(Pfad + "|SystemRestorePointCreationFrequency|0|"); var alt = Registrierung.Merke(sperre);
             var vorher = Hoechste(); uint r;
             Registrierung.Setze(sperre, "0");
             try { r = Rufe("CreateRestorePoint", name.Length > 200 ? name.Substring(0, 200) : name, 12u, 100u); }
             finally { Registrierung.Stelle(sperre, alt); }
-            if (r != 0) throw new InvalidOperationException("Windows meldet Fehler " + r + ".");
+            if (r != 0) throw new Meldung("Windows reported error " + r + ".", "Windows meldet Fehler " + r + ".");
             for (int i = 0; i < 20; i++) { if (Hoechste() > vorher) return; Thread.Sleep(500); }
-            throw new InvalidOperationException("Windows hat keinen neuen Punkt angelegt.");
+            throw new Meldung("Windows did not create a new restore point.", "Windows hat keinen neuen Punkt angelegt.");
         }
         static uint Hoechste() { return Liste().Select(p => p.Nummer).DefaultIfEmpty(0u).Max(); }
 
         public static void Loesche(Punkt p)
         {
             var r = SRRemoveRestorePoint((int)p.Nummer);
-            if (r != 0) throw new InvalidOperationException("Der Punkt ließ sich nicht löschen (Code " + r + ").");
+            if (r != 0) throw new Meldung("The restore point could not be deleted (code " + r + ").", "Der Punkt ließ sich nicht löschen (Code " + r + ").");
         }
 
         // Merkt die Wiederherstellung vor und startet den PC neu. Windows stellt beim Hochfahren wieder her.
         public static void Lade(Punkt p)
         {
             var r = Rufe("Restore", p.Nummer);
-            if (r != 0) throw new InvalidOperationException("Windows kann diesen Punkt nicht laden (Fehler " + r + ").");
-            var n = Ausfuehrer.Starte(Ausfuehrer.System32("shutdown.exe"), "/r /t 15 /c \"Der Wiederherstellungspunkt wird geladen.\"", null);
-            if (n.Code != 0) throw new InvalidOperationException("Der Punkt ist vorbereitet, aber der Neustart klappte nicht. Starte den PC bitte selbst neu.");
+            if (r != 0) throw new Meldung("Windows can't restore this point (error " + r + ").", "Windows kann diesen Punkt nicht laden (Fehler " + r + ").");
+            var n = Ausfuehrer.Starte(Ausfuehrer.System32("shutdown.exe"), "/r /t 15 /c \"" + Sprache.T("Restoring your PC to the restore point.", "Der Wiederherstellungspunkt wird geladen.") + "\"", null);
+            if (n.Code != 0) throw new Meldung("The restore point is ready, but the restart failed. Please restart your PC yourself.", "Der Punkt ist vorbereitet, aber der Neustart klappte nicht. Starte den PC bitte selbst neu.");
         }
 
-        public static void SchutzEinschalten() { Ausfuehrer.PowerShell("Enable-ComputerRestore -Drive '" + Laufwerk + "'", null); if (!SchutzAn) throw new InvalidOperationException("Windows hat den Systemschutz nicht eingeschaltet."); }
+        public static void SchutzEinschalten() { Ausfuehrer.PowerShell("Enable-ComputerRestore -Drive '" + Laufwerk + "'", null); if (!SchutzAn) throw new Meldung("Windows did not turn on system protection.", "Windows hat den Systemschutz nicht eingeschaltet."); }
     }
 }

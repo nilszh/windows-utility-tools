@@ -21,8 +21,10 @@ namespace WinUtilityTools
     // Eine vorgemerkte Änderung.
     public class Posten
     {
-        public string K, Name, Art, Text, Neustart, VerlaufArt, VerlaufSchluessel;
+        public string K, Neustart, VerlaufSchluessel;
+        public Func<string> Name, Art, Text, VerlaufArt; // folgen der Sprache, auch wenn schon vorgemerkt
         public int Risiko;
+        public bool Ausfuhr; // gehört in eine exportierte Auswahl
         public Func<string> Details;
         public Action<Action<string>> Tun;
     }
@@ -39,12 +41,12 @@ namespace WinUtilityTools
             { "kompakt-light", "#ffffff #ffffff #efefef #dcdcdc #111111 #5c5c5c #835400 #fff1ce #b3261e #fde7e5" },
             { "kompakt-dark", "#181818 #181818 #2a2a2a #363636 #eeeeee #adadad #fcd975 #433519 #ffa79f #4a2523" }
         };
-        public static readonly Dictionary<string, string> Stile = new Dictionary<string, string> { { "technik", "Dunkel und technisch" }, { "win", "Windows 11" }, { "kompakt", "Kompakt" } };
-        // Name: Farbe auf dunklem Grund, Farbe auf hellem Grund
+        public static readonly Dictionary<string, Func<string>> Stile = new Dictionary<string, Func<string>> { { "technik", () => Sprache.T("Dark and technical", "Dunkel und technisch") }, { "win", () => Sprache.T("Windows 11", "Windows 11") }, { "kompakt", () => Sprache.T("Compact", "Kompakt") } };
+        // Gespeicherter Schlüssel: Farbe auf dunklem Grund, Farbe auf hellem Grund, Name englisch und deutsch
         public static readonly Dictionary<string, string[]> Akzente = new Dictionary<string, string[]>
         {
-            { "Türkis", new[] { "#2dd4bf", "#0b736e" } }, { "Blau", new[] { "#5aa9ff", "#005fb8" } }, { "Grün", new[] { "#5fd47a", "#1b703a" } },
-            { "Violett", new[] { "#b79cff", "#6b46c1" } }, { "Rot", new[] { "#ff7381", "#b4233a" } }
+            { "Türkis", new[] { "#2dd4bf", "#0b736e", "Teal", "Türkis" } }, { "Blau", new[] { "#5aa9ff", "#005fb8", "Blue", "Blau" } }, { "Grün", new[] { "#5fd47a", "#1b703a", "Green", "Grün" } },
+            { "Violett", new[] { "#b79cff", "#6b46c1", "Violet", "Violett" } }, { "Rot", new[] { "#ff7381", "#b4233a", "Red", "Rot" } }
         };
 
         string stil, hell, akzent, seite = "Übersicht", suche = "";
@@ -70,6 +72,7 @@ namespace WinUtilityTools
 
         public Fenster()
         {
+            Sprache.Lies(); Ordne();
             Title = "WUT – " + Projekt.Name;
             Width = 1240; Height = 800; MinWidth = 820; MinHeight = 520;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -104,7 +107,7 @@ namespace WinUtilityTools
             var l = Registrierung.Lies(@"HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme");
             hell = Gemerkt("Helligkeit", l is int && (int)l == 1 ? "light" : "dark", new[] { "light", "dark" });
             SourceInitialized += (o, e) => Titelleiste();
-            Closing += (o, e) => { if (beschaeftigt) { e.Cancel = true; Melde("Bitte warte, bis die laufende Änderung fertig ist."); } };
+            Closing += (o, e) => { if (beschaeftigt) { e.Cancel = true; Melde(Sprache.T("Please wait until the current change is finished.", "Bitte warte, bis die laufende Änderung fertig ist.")); } };
             PreviewKeyDown += (o, e) => e.Handled = Taste(e.Key, e.IsRepeat);
             Loaded += (o, e) => LadeAlles();
             StilAnwenden();
@@ -126,6 +129,15 @@ namespace WinUtilityTools
                 Registrierung.Schreib(Einstellungen, "Helligkeit", hell, RegistryValueKind.String);
             }
             StilAnwenden();
+        }
+
+        // Wechselt die Sprache im laufenden Fenster. Seite, Auswahl und Auftrag bleiben.
+        public void Sprich(bool deutsch, bool merken)
+        {
+            if (beschaeftigt) return;
+            Sprache.Deutsch = deutsch; if (merken) Sprache.Merke();
+            Ordne(); fuss.Children.RemoveAt(1); fuss.Children.Add(Verweise()); meldungUhr.Stop(); meldung.Visibility = Visibility.Collapsed;
+            Zeichne();
         }
 
         static Color C(string s) { return (Color)ColorConverter.ConvertFromString(s); }
@@ -185,7 +197,7 @@ namespace WinUtilityTools
             Farbe(b, Border.BackgroundProperty, risiko == 2 ? "RotZ" : "GelbZ"); b.SetResourceReference(Border.CornerRadiusProperty, "R");
             return b;
         }
-        static string RisikoText(int r) { return r == 2 ? "Riskant" : "Mit Nebenwirkung"; }
+        static string RisikoText(int r) { return r == 2 ? Sprache.T("Risky", "Riskant") : Sprache.T("Has side effects", "Mit Nebenwirkung"); }
 
         static Path Bild(string daten, double groesse)
         {
@@ -198,6 +210,7 @@ namespace WinUtilityTools
 
         void Zeichne()
         {
+            Language = XmlLanguage.GetLanguage(Sprache.Kultur.Name); // für Vorleseprogramme
             ZeichneNav(); ZeichneUnten();
             var stand = rolle.VerticalOffset;
             inhalt.Children.Clear();
@@ -212,9 +225,9 @@ namespace WinUtilityTools
             nav.Children.Add(NavKnopf("Übersicht"));
             foreach (var g in Gruppen)
             {
-                var t = Text(g.Key, "Leise", true); t.FontSize = 12; t.Margin = new Thickness(12, 14, 0, 4);
+                var t = Text(g.Item1(), "Leise", true); t.FontSize = 12; t.Margin = new Thickness(12, 14, 0, 4);
                 nav.Children.Add(t);
-                foreach (var s in g.Value) nav.Children.Add(NavKnopf(s));
+                foreach (var s in g.Item2) nav.Children.Add(NavKnopf(s));
             }
         }
 
@@ -241,16 +254,16 @@ namespace WinUtilityTools
             if (!Kompakt) { var i = Bild(Info[s].Icon, 17); i.Margin = new Thickness(0, 0, 11, 0); Farbe(i, Shape.StrokeProperty, farbe); d.Children.Add(i); }
             var n = auftrag.Count(p => Info[s].Kenn != null && p.K.StartsWith(Info[s].Kenn));
             if (n > 0) { var z = Text(n.ToString(), "Ak", true); DockPanel.SetDock(z, Dock.Right); d.Children.Add(z); }
-            d.Children.Add(Text(s, farbe, hier));
+            d.Children.Add(Text(Seite(s), farbe, hier));
             var b = new Button { Content = d, Style = (Style)FindResource("Nav"), HorizontalContentAlignment = HorizontalAlignment.Stretch };
             if (hier) navHier = b;
             if (hier) Farbe(b, BackgroundProperty, stil == "technik" ? "Zart" : "Fl2");
-            AutomationProperties.SetName(b, s + (n > 0 ? ", " + n + " vorgemerkt" : ""));
+            AutomationProperties.SetName(b, Seite(s) + (n > 0 ? ", " + n + Sprache.T(" queued", " vorgemerkt") : ""));
             b.Click += (o, e) => Gehe(s);
             return b;
         }
 
-        static string Zahl(int n) { return n == 1 ? "1 Änderung" : n + " Änderungen"; }
+        static string Zahl(int n) { return Sprache.Anzahl(n, "change", "changes", "Änderung", "Änderungen"); }
 
         void Melde(string s)
         {
@@ -286,7 +299,8 @@ namespace WinUtilityTools
         }
         void Weg() { decke.Visibility = Visibility.Collapsed; decke.Children.Clear(); abbrechen = null; KeyboardNavigation.SetTabNavigation(flaeche, KeyboardNavigationMode.Continue); FokusZurueck(); }
 
-        Task<bool> Frage(string titel, UIElement mitte, string ja, string nein = "Abbrechen")
+        Task<bool> Frage(string titel, UIElement mitte, string ja) { return Frage(titel, mitte, ja, Sprache.T("Cancel", "Abbrechen")); }
+        Task<bool> Frage(string titel, UIElement mitte, string ja, string nein)
         {
             var t = new TaskCompletionSource<bool>();
             Action<bool> fertig = w => { Weg(); t.TrySetResult(w); };
@@ -319,20 +333,20 @@ namespace WinUtilityTools
             var s = new StackPanel(); var werkzeug = l.All(p => p.K.StartsWith("w:"));
             foreach (var p in l)
             {
-                var k = new StackPanel { Orientation = Orientation.Horizontal }; k.Children.Add(Text(p.Name, "Text", true));
+                var k = new StackPanel { Orientation = Orientation.Horizontal }; k.Children.Add(Text(p.Name(), "Text", true));
                 if (p.Risiko > 0) k.Children.Add(Marke(RisikoText(p.Risiko), p.Risiko));
-                s.Children.Add(k); s.Children.Add(Text(p.Text ?? p.Art, "Leise", false, "FsKlein"));
+                s.Children.Add(k); s.Children.Add(Text((p.Text ?? p.Art)(), "Leise", false, "FsKlein"));
                 var d = p.Details == null ? null : p.Details();
                 s.Children.Add(string.IsNullOrEmpty(d) ? new Border { Height = 10 } : Kasten(d));
             }
-            if (l.Any(p => p.K.StartsWith("p:") || p.K.StartsWith("v:"))) s.Children.Add(Hinweis("Beim Installieren stimmst du den Lizenzbedingungen der Programme zu."));
-            var punkt = new CheckBox { IsChecked = true, Content = Text("Wiederherstellungspunkt erstellen", "Text", true), HorizontalAlignment = HorizontalAlignment.Left };
-            AutomationProperties.SetName(punkt, "Wiederherstellungspunkt erstellen"); KeyboardNavigation.SetTabIndex(punkt, 1);
+            if (l.Any(p => p.K.StartsWith("p:") || p.K.StartsWith("v:"))) s.Children.Add(Hinweis(Sprache.T("By installing, you accept the license terms of the programs.", "Beim Installieren stimmst du den Lizenzbedingungen der Programme zu.")));
+            var punkt = new CheckBox { IsChecked = true, Content = Text(Sprache.T("Create a restore point", "Wiederherstellungspunkt erstellen"), "Text", true), HorizontalAlignment = HorizontalAlignment.Left };
+            AutomationProperties.SetName(punkt, Sprache.T("Create a restore point", "Wiederherstellungspunkt erstellen")); KeyboardNavigation.SetTabIndex(punkt, 1);
             var u = new StackPanel { Margin = new Thickness(0, 14, 0, 0) }; u.Children.Add(punkt);
-            u.Children.Add(Hinweis("Damit kannst du Windows auf den jetzigen Stand zurücksetzen. Das dauert meist unter einer Minute."
-                + (Wiederherstellung.SchutzAn ? "" : " Der Systemschutz ist ausgeschaltet. Für den Punkt wird er eingeschaltet und bleibt an.")
-                + (l.Any(p => p.K.StartsWith("c:")) ? " Gelöschte Dateien holt auch der Punkt nicht zurück." : "")));
-            Decke(werkzeug ? "Das wird ausgeführt" : "Das wird geändert", s, u, new UIElement[] { Knopf("Abbrechen", () => fertig(-1)), Knopf(werkzeug ? l[0].Art : "Jetzt anwenden", () => fertig(punkt.IsChecked == true ? 1 : 0), "Haupt") });
+            u.Children.Add(Hinweis(Sprache.T("It lets you return Windows to its current state. This usually takes less than a minute.", "Damit kannst du Windows auf den jetzigen Stand zurücksetzen. Das dauert meist unter einer Minute.")
+                + (Wiederherstellung.SchutzAn ? "" : Sprache.T(" System protection is turned off. It is turned on for the restore point and stays on.", " Der Systemschutz ist ausgeschaltet. Für den Punkt wird er eingeschaltet und bleibt an."))
+                + (l.Any(p => p.K.StartsWith("c:")) ? Sprache.T(" Even the restore point can't bring back deleted files.", " Gelöschte Dateien holt auch der Punkt nicht zurück.") : "")));
+            Decke(werkzeug ? Sprache.T("This will be run", "Das wird ausgeführt") : Sprache.T("This will be changed", "Das wird geändert"), s, u, new UIElement[] { Knopf(Sprache.T("Cancel", "Abbrechen"), () => fertig(-1)), Knopf(werkzeug ? l[0].Art() : Sprache.T("Apply now", "Jetzt anwenden"), () => fertig(punkt.IsChecked == true ? 1 : 0), "Haupt") });
             abbrechen = () => fertig(-1);
             return t.Task;
         }
@@ -351,7 +365,7 @@ namespace WinUtilityTools
             }
             catch (Exception x) { Protokoll.Schreib(titel + ": " + x); fehler = x.Message; }
             finally { beschaeftigt = false; Weg(); Zeichne(); } // Was inzwischen geladen wurde, zeigt die Seite erst jetzt.
-            if (fehler != null) await Frage("Das hat nicht geklappt", Kasten(fehler), "Schließen", null);
+            if (fehler != null) await Frage(Sprache.T("That didn't work", "Das hat nicht geklappt"), Kasten(fehler), Sprache.T("Close", "Schließen"), null);
             return fehler == null;
         }
 
@@ -371,46 +385,46 @@ namespace WinUtilityTools
                 var schritt = Text("", "Text"); var ausgabe = Text(" ", "Leise", false, "FsKlein"); ausgabe.TextWrapping = TextWrapping.NoWrap; ausgabe.TextTrimming = TextTrimming.CharacterEllipsis;
                 AutomationProperties.SetLiveSetting(schritt, AutomationLiveSetting.Polite);
                 var mitte = new StackPanel { Width = 560 }; mitte.Children.Add(balken); mitte.Children.Add(schritt); mitte.Children.Add(ausgabe);
-                Button stopp = null; stopp = Knopf("Nach diesem Schritt anhalten", () => { halt = true; stopp.IsEnabled = false; });
+                Button stopp = null; stopp = Knopf(Sprache.T("Stop after this step", "Nach diesem Schritt anhalten"), () => { halt = true; stopp.IsEnabled = false; });
                 stopp.Visibility = l.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
                 Action<string> zeile = z => Dispatcher.BeginInvoke(new Action(() => ausgabe.Text = z));
                 if (mitPunkt)
                 {
-                    schritt.Text = "Wiederherstellungspunkt wird erstellt …"; balken.IsIndeterminate = true;
-                    Decke("Wird angewendet", mitte);
+                    schritt.Text = Sprache.T("Creating a restore point …", "Wiederherstellungspunkt wird erstellt …"); balken.IsIndeterminate = true;
+                    Decke(Sprache.T("Applying changes", "Wird angewendet"), mitte);
                     string grund = null;
-                    try { await Task.Run(() => machePunkt(Projekt.Name + ": vor " + (l.Count == 1 ? l[0].Name : Zahl(l.Count)))); }
-                    catch (Exception x) { grund = x.Message; Protokoll.Schreib("Wiederherstellungspunkt: " + grund); }
+                    try { await Task.Run(() => machePunkt(Projekt.Name + Sprache.T(": before ", ": vor ") + (l.Count == 1 ? l[0].Name() : Zahl(l.Count)))); }
+                    catch (Exception x) { grund = x.Message; Protokoll.Schreib(Sprache.T("Restore point: ", "Wiederherstellungspunkt: ") + grund); }
                     balken.IsIndeterminate = false;
-                    if (grund != null && !await Frage("Kein Wiederherstellungspunkt", Text("Windows konnte keinen Wiederherstellungspunkt erstellen:\n" + grund + "\n\nTweaks lassen sich trotzdem über den Verlauf rückgängig machen."), "Trotzdem fortfahren")) return;
+                    if (grund != null && !await Frage(Sprache.T("No restore point", "Kein Wiederherstellungspunkt"), Text(Sprache.T("Windows could not create a restore point:\n", "Windows konnte keinen Wiederherstellungspunkt erstellen:\n") + grund + Sprache.T("\n\nYou can still undo tweaks from the history.", "\n\nTweaks lassen sich trotzdem über den Verlauf rückgängig machen.")), Sprache.T("Continue anyway", "Trotzdem fortfahren"))) return;
                     var eltern = mitte.Parent as ScrollViewer; if (eltern != null) eltern.Content = null;
                 }
-                Decke("Wird angewendet", mitte, stopp);
+                Decke(Sprache.T("Applying changes", "Wird angewendet"), mitte, stopp);
                 foreach (var p in l)
                 {
                     if (halt) break;
-                    var q = p; schritt.Text = "Schritt " + (fertig + 1) + " von " + l.Count + ": " + q.Name; ausgabe.Text = " ";
+                    var q = p; schritt.Text = Sprache.T("Step ", "Schritt ") + (fertig + 1) + Sprache.T(" of ", " von ") + l.Count + ": " + q.Name(); ausgabe.Text = " ";
                     try
                     {
-                        await Task.Run(() => { q.Tun(zeile); if (q.VerlaufArt != null) Speicher.Vermerke(q.Name, q.VerlaufArt, q.VerlaufSchluessel); });
+                        await Task.Run(() => { q.Tun(zeile); if (q.VerlaufArt != null) Speicher.Vermerke(q.Name(), q.VerlaufArt(), q.VerlaufSchluessel); });
                         geschafft.Add(q); auftrag.RemoveAll(x => x.K == q.K);
-                        Protokoll.Schreib("Fertig: " + q.Name + ", " + q.Art);
+                        Protokoll.Schreib(Sprache.T("Done: ", "Fertig: ") + q.Name() + ", " + q.Art());
                     }
-                    catch (Exception x) { Protokoll.Schreib("Fehler: " + q.Name + ": " + x); fehler.Add(q.Name + "\n" + x.Message); }
+                    catch (Exception x) { Protokoll.Schreib(Sprache.T("Error: ", "Fehler: ") + q.Name() + ": " + x); fehler.Add(q.Name() + "\n" + x.Message); }
                     fertig++; balken.Value = fertig;
                 }
             }
             finally { beschaeftigt = false; Weg(); LadeAlles(); }
 
             var e = new StackPanel();
-            e.Children.Add(Text(l.Count == 1 && fehler.Count == 0 ? l[0].Name + ": erledigt." : geschafft.Count + " von " + Zahl(l.Count) + " angewendet."));
+            e.Children.Add(Text(l.Count == 1 && fehler.Count == 0 ? l[0].Name() + Sprache.T(": done.", ": erledigt.") : Sprache.T("Applied " + geschafft.Count + " of " + Zahl(l.Count) + ".", geschafft.Count + " von " + Zahl(l.Count) + " angewendet.")));
             foreach (var x in fehler) e.Children.Add(Kasten(x));
-            if (fehler.Count > 0) e.Children.Add(Hinweis("Was nicht geklappt hat, bleibt vorgemerkt. Mehr Details stehen im Protokoll."));
-            if (geschafft.Any(p => p.Neustart == "pc")) e.Children.Add(Hinweis("Einiges gilt erst nach einem Neustart des PCs."));
+            if (fehler.Count > 0) e.Children.Add(Hinweis(Sprache.T("What didn't work stays queued. See the log for more details.", "Was nicht geklappt hat, bleibt vorgemerkt. Mehr Details stehen im Protokoll.")));
+            if (geschafft.Any(p => p.Neustart == "pc")) e.Children.Add(Hinweis(Sprache.T("Some changes only take effect after you restart your PC.", "Einiges gilt erst nach einem Neustart des PCs.")));
             var explorer = geschafft.Any(p => p.Neustart == "explorer");
-            if (explorer) e.Children.Add(Hinweis("Einige Tweaks siehst du erst, wenn der Explorer neu gestartet ist. Offene Ordnerfenster schließen sich dabei."));
-            var titel = fehler.Count > 0 ? "Nicht alles hat geklappt" : fertig < l.Count ? "Angehalten" : "Fertig";
-            if (await Frage(titel, e, explorer ? "Explorer neu starten" : "Schließen", explorer ? "Schließen" : null) && explorer) await Task.Run(() => Ausfuehrer.ExplorerNeu());
+            if (explorer) e.Children.Add(Hinweis(Sprache.T("You will only see some tweaks after File Explorer restarts. Open folder windows will close.", "Einige Tweaks siehst du erst, wenn der Explorer neu gestartet ist. Offene Ordnerfenster schließen sich dabei.")));
+            var titel = fehler.Count > 0 ? Sprache.T("Not everything worked", "Nicht alles hat geklappt") : fertig < l.Count ? Sprache.T("Stopped", "Angehalten") : Sprache.T("Done", "Fertig");
+            if (await Frage(titel, e, explorer ? Sprache.T("Restart File Explorer", "Explorer neu starten") : Sprache.T("Close", "Schließen"), explorer ? Sprache.T("Close", "Schließen") : null) && explorer) await Task.Run(() => Ausfuehrer.ExplorerNeu());
         }
     }
 }
