@@ -90,7 +90,8 @@ namespace WindowsUtilityTools
         public static void Installiere(string id, Action<string> z) { Fuehre("install --accept-package-agreements", id, z); }
         public static void Aktualisiere(string id, Action<string> z) { Fuehre("upgrade --accept-package-agreements", id, z); }
 
-        // WinGet findet jeden Eintrag über seine ARP-Kennung, auch Programme, die es sonst nicht kennt. Eine Quelle darf dabei nicht stehen.
+        // Die ARP-Kennung meint genau einen Uninstall-Schlüssel, und WinGet ruft dessen Befehl auf. Die Paket-Kennung taugt dafür nicht:
+        // WinGet rät sie teils nur nach dem Namen und kann ein fremdes Programm meinen. Eine Quelle darf hier nicht stehen.
         // Der Name des Schlüssels kommt aus der Registry. Anführungszeichen, Schrägstriche und Steuerzeichen sind deshalb verboten.
         static readonly Regex ArpMuster = new Regex(@"^ARP\\(Machine\\X64|Machine\\X86|User\\X64)\\[\p{L}\p{N}{(][\p{L}\p{N} ._+(){}\[\],:;&'!@#~=-]{0,254}\z");
         public static bool ArpGueltig(string arp) { return ArpMuster.IsMatch(arp); }
@@ -115,9 +116,9 @@ namespace WindowsUtilityTools
     }
 
     // Ein Eintrag aus den Uninstall-Schlüsseln, so wie er in der Registry steht.
-    public class ArpEintrag { public string Arp, Name, Version, Icon; public bool Versteckt, Fest, Msi; }
+    public class ArpEintrag { public string Arp, Name, Version, Hersteller, Icon; public bool Versteckt, Fest, Msi; }
     // Ein Programm auf der Seite „Deinstallieren“. App ist gesetzt, wenn es ein Appx-Paket ist.
-    public class Installiertes { public string Name, Version, Icon, App, Symbol; public string[] Arp = new string[0]; public bool Fest; public string K { get { return "d:" + (App ?? Arp[0]); } } }
+    public class Installiertes { public string Name, Version, Hersteller, Icon, App, Symbol; public string[] Arp = new string[0]; public bool Fest; public string K { get { return "d:" + (App ?? Arp[0]); } } }
 
     public static class Installierte
     {
@@ -147,7 +148,7 @@ namespace WindowsUtilityTools
             var msi = t("WindowsInstaller") == "1"; var i = Regex.Replace(t("DisplayIcon"), @",\s*-?\d+\s*$", "").Trim('"', ' ');
             if (i.Length == 0) i = AusOrdner(t("InstallLocation").Trim('"', ' '));
             if (i.Length == 0 && msi) i = MsiIcon(arp.Substring(arp.LastIndexOf('\\') + 1));
-            return new ArpEintrag { Arp = arp, Name = t("DisplayName"), Version = t("DisplayVersion"), Icon = Regex.IsMatch(i, @"\.(exe|ico)$", RegexOptions.IgnoreCase) ? i : null, Msi = msi,
+            return new ArpEintrag { Arp = arp, Name = t("DisplayName"), Version = t("DisplayVersion"), Hersteller = t("Publisher"), Icon = Regex.IsMatch(i, @"\.(exe|ico)$", RegexOptions.IgnoreCase) ? i : null, Msi = msi,
                 Versteckt = t("SystemComponent") == "1" || t("ParentKeyName") != "", Fest = t("NoRemove") == "1" || (!msi && t("UninstallString") == "" && t("QuietUninstallString") == "") };
         }
         static string AusOrdner(string o) { try { var p = o.Length == 0 ? "" : Path.Combine(o, "app.ico"); return p.Length > 0 && File.Exists(p) ? p : ""; } catch (ArgumentException) { return ""; } }
@@ -161,12 +162,12 @@ namespace WindowsUtilityTools
         }
         static string MsiIcon(string guid) { var p = Gepackt(guid); return p == null ? "" : Registrierung.Lies(@"HKLM\SOFTWARE\Classes\Installer\Products\" + p, "ProductIcon") as string ?? ""; }
 
-        // Was sich entfernen lässt. Gleicher Name und gleiche Version gelten als ein Programm, das Paket vor seinen MSI-Teilen.
+        // Was sich entfernen lässt. Nur gleicher Name, gleiche Version und gleicher Hersteller gelten als ein Programm, das Paket vor seinen MSI-Teilen.
         public static List<Installiertes> Liste(IEnumerable<ArpEintrag> alle)
         {
             return alle.Where(e => e.Name != "" && !e.Versteckt && !e.Name.StartsWith("Windows Utility Tools", StringComparison.OrdinalIgnoreCase))
-                .GroupBy(e => e.Name.ToUpperInvariant() + "\n" + e.Version)
-                .Select(g => { var t = g.OrderBy(e => e.Msi).ToList(); return new Installiertes { Name = t[0].Name, Version = t[0].Version, Icon = t.Select(e => e.Icon).FirstOrDefault(x => x != null), Arp = t.Select(e => e.Arp).ToArray(), Fest = t.Any(e => e.Fest || !Winget.ArpGueltig(e.Arp)) }; })
+                .GroupBy(e => e.Name.ToUpperInvariant() + "\n" + e.Version + "\n" + e.Hersteller)
+                .Select(g => { var t = g.OrderBy(e => e.Msi).ToList(); return new Installiertes { Name = t[0].Name, Version = t[0].Version, Hersteller = t[0].Hersteller, Icon = t.Select(e => e.Icon).FirstOrDefault(x => x != null), Arp = t.Select(e => e.Arp).ToArray(), Fest = t.Any(e => e.Fest || !Winget.ArpGueltig(e.Arp)) }; })
                 .OrderBy(p => p.Name, AbisZ.Regel).ThenBy(p => p.Version, AbisZ.Regel).ToList();
         }
 

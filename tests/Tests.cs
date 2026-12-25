@@ -150,6 +150,13 @@ namespace WindowsUtilityTools
             var l = new List<ArpEintrag>(); foreach (var k in "abcdefghi") using (var u = Registry.CurrentUser.OpenSubKey(@"Software\WUT-Test\Arp\" + k)) l.Add(Installierte.Lies(u, @"ARP\User\X64\" + k));
             var r = Installierte.Liste(l); Ist(string.Join("|", r.Select(p => p.Name)) == "DOPPELT|Probe a|Probe h|Probe i", "Auswahl der Einträge: " + string.Join("|", r.Select(p => p.Name)));
             Ist(string.Join("|", r[0].Arp) == @"ARP\User\X64\f|ARP\User\X64\e" && !r[0].Fest, "doppelte zusammengefasst, Paket zuerst"); Ist(r[1].Version == "1.0" && r[1].Icon == @"C:\P\a.exe" && !r[1].Fest, "Version und Icon"); Ist(r[2].Fest && r[3].Fest, "nicht entfernbare erkannt");
+            // Zwei Programme mit gleichem Namen: jedes wird nur über seinen eigenen Schlüssel angesprochen, nie über eine Paket-Kennung.
+            var zwei = Installierte.Liste(new[] { new ArpEintrag { Arp = @"ARP\Machine\X64\{A}_is1", Name = "Probe Hub", Version = "1.0", Hersteller = "Firma A" }, new ArpEintrag { Arp = @"ARP\Machine\X64\{B}_is1", Name = "Probe Hub", Version = "1.0", Hersteller = "Firma B" } });
+            Ist(zwei.Count == 2 && zwei.All(p => p.Arp.Length == 1) && zwei[0].K != zwei[1].K, "gleicher Name, anderer Hersteller bleibt getrennt");
+            Ist(Winget.EntferneBefehl(zwei[0].Arp[0]).Contains(@"""ARP\Machine\X64\{A}_is1""") && !Winget.EntferneBefehl(zwei[0].Arp[0]).Contains("{B}"), "Befehl trifft nur den eigenen Eintrag");
+            foreach (var g in new[] { "Firma.ProbeHub", "Git.Git", "9MV0B5HZVK9Z", "github:A/B#x" }) { bool nein = false; try { Winget.EntferneBefehl(g); } catch (ArgumentException) { nein = true; } Ist(nein, "Paket-Kennung zum Entfernen abgelehnt: " + g); }
+            var da = new[] { "Probe Hub", "Firma.App", "Claude", "Fest.Paket" };
+            Ist(Fenster.AppPaket(new[] { "Firma.ProbeHub", "Probe Hub", "" }, da) == null, "App-Paket nie nur nach dem Anzeigenamen"); Ist(Fenster.AppPaket(new[] { "Firma.App", "x", "" }, da) == "Firma.App" && Fenster.AppPaket(new[] { "Anthropic.Claude", "Claude", "" }, da) == "Claude" && Fenster.AppPaket(new[] { "x", "x", "", "Fest.Paket" }, da) == "Fest.Paket", "App-Paket über feste Zuordnung");
             var echt = Installierte.Liste(Installierte.Alle()); Ist(AufSteigend(echt.Select(p => p.Name)) && echt.SelectMany(p => p.Arp).All(Installierte.Gibt), "Einträge dieses PCs lesbar"); Ist(echt.Select(p => p.K).Distinct().Count() == echt.Count, "Kennungen eindeutig");
             Ist(!Installierte.Gibt(@"ARP\User\X64\WUT-gibt-es-nicht"), "fehlender Eintrag erkannt");
             foreach (var p in echt.Where(p => p.Fest)) Console.WriteLine("nicht entfernbar: " + p.Name);
@@ -240,12 +247,12 @@ namespace WindowsUtilityTools
         static void Entfernen(Fenster f, string ordner)
         {
             var pc = f.aufDemPc; var inst = f.installiert;
-            f.aufDemPc = new List<Installiertes> { new Installiertes { Name = "Probe Zwei", Version = "2.0", Arp = new[] { @"ARP\User\X64\WUT-Probe-2" } }, new Installiertes { Name = "Probe Fest", Version = "1.0", Arp = new[] { @"ARP\User\X64\WUT-Probe-1" }, Fest = true } };
+            f.aufDemPc = new List<Installiertes> { new Installiertes { Name = "Probe Zwei", Version = "2.0", Hersteller = "Probe GmbH", Arp = new[] { @"ARP\User\X64\WUT-Probe-2" } }, new Installiertes { Name = "Probe Fest", Version = "1.0", Arp = new[] { @"ARP\User\X64\WUT-Probe-1" }, Fest = true } };
             f.installiert = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Discord.Discord" };
             f.Oeffne("Programme"); Pumpe(200); var da = Haken(f, "Discord, installiert"); var frei = Haken(f, "Signal"); Ist(da != null && !da.IsEnabled && frei != null && frei.IsEnabled && Steht(f, "Installiert"), "Installiertes ausgegraut und gesperrt");
             f.Oeffne("Deinstallieren"); Pumpe(200); var fest = Haken(f, "Probe Fest 1.0"); Ist(fest != null && !fest.IsEnabled && Steht(f, "Nicht entfernbar"), "nicht Entfernbares gesperrt");
             Klick(f, "Probe Zwei 2.0"); Ist(Steht(f, "1 Änderung vorgemerkt"), "Entfernen vorgemerkt"); Klick(f, "Anwenden");
-            Ist(Steht(f, "Das wird geändert") && Steht(f, "Programm deinstallieren") && Steht(f, "WUT-Probe-2") && !Steht(f, "Lizenzbedingungen"), "Vorschau zum Entfernen"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-entfernen.png")); Klick(f, "Abbrechen");
+            Ist(Steht(f, "Das wird geändert") && Steht(f, "Programm deinstallieren") && Steht(f, "WUT-Probe-2") && Steht(f, "Probe GmbH") && !Steht(f, "Lizenzbedingungen"), "Vorschau zum Entfernen"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-entfernen.png")); Klick(f, "Abbrechen");
             Ist(Steht(f, "1 Änderung vorgemerkt") && Haken(f, "Probe Zwei 2.0").IsChecked == true, "Abbrechen lässt es vorgemerkt"); Klick(f, "Probe Zwei 2.0"); Ist(Steht(f, "Noch nichts vorgemerkt"), "wieder abgewählt");
             f.aufDemPc = pc; f.installiert = inst;
         }

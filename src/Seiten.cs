@@ -150,12 +150,19 @@ namespace WindowsUtilityTools
         bool IstInstalliert(string[] p) { return p.Length > 3 && p[3] != null ? vorhandeneApps != null && vorhandeneApps.Contains(p[3]) : installiert != null && installiert.Contains(p[0]); }
 
         // Programme aus den Uninstall-Schlüsseln, dazu die aus der eigenen Liste, die als Appx-Paket installiert sind (Xbox zum Beispiel).
+        // Das Paket steht fest in der Liste, heißt wie die Kennung oder steht hier. Der Anzeigename allein könnte ein fremdes Paket treffen.
+        static readonly Dictionary<string, string> AppPakete = new Dictionary<string, string> { { "Anthropic.Claude", "Claude" } };
+        internal static string AppPaket(string[] p, ICollection<string> da)
+        {
+            string a; if (p.Length > 3 && p[3] != null) a = p[3]; else if (!AppPakete.TryGetValue(p[0], out a)) a = p[0];
+            return da.Contains(a) ? a : null;
+        }
         List<Installiertes> Entfernbar()
         {
             var l = new List<Installiertes>(aufDemPc);
             if (vorhandeneApps != null) foreach (var p in AlleProgramme.Where(IstInstalliert))
             {
-                var app = p.Length > 3 && p[3] != null ? p[3] : new[] { p[0], p[1] }.FirstOrDefault(vorhandeneApps.Contains);
+                var app = AppPaket(p, vorhandeneApps);
                 if (app != null) l.Add(new Installiertes { Name = p[1], App = app, Symbol = "p:" + p[0] });
             }
             return l.OrderBy(p => p.Name, AbisZ.Regel).ToList();
@@ -165,7 +172,7 @@ namespace WindowsUtilityTools
         Posten PostenEntfernen(Installiertes p)
         {
             return new Posten { K = p.K, Name = p.Name, Art = "Programm deinstallieren", VerlaufArt = "Programm deinstalliert", Tun = z => Installierte.Entferne(p, z),
-                Details = () => p.App != null ? "App-Paket " + p.App + "\nWird für alle Benutzer entfernt." : (string.IsNullOrEmpty(p.Version) ? "" : "Version " + p.Version + "\n") + string.Join("\n", p.Arp) + "\nManche Programme öffnen dafür ein eigenes Fenster." };
+                Details = () => p.App != null ? "App-Paket " + p.App + "\nWird für alle Benutzer entfernt." : (string.IsNullOrEmpty(p.Version) ? "" : "Version " + p.Version + "\n") + (string.IsNullOrEmpty(p.Hersteller) ? "" : "Hersteller: " + p.Hersteller + "\n") + string.Join("\n", p.Arp) + "\nManche Programme öffnen dafür ein eigenes Fenster." };
         }
         Posten PostenProgramm(string[] p)
         {
