@@ -21,7 +21,7 @@ namespace WindowsUtilityTools
     // Eine vorgemerkte Änderung.
     public class Posten
     {
-        public string K, Name, Art, Neustart, VerlaufArt, VerlaufSchluessel;
+        public string K, Name, Art, Text, Neustart, VerlaufArt, VerlaufSchluessel;
         public int Risiko;
         public Func<string> Details;
         public Action<Action<string>> Tun;
@@ -56,12 +56,13 @@ namespace WindowsUtilityTools
         readonly ScrollViewer rolle = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false };
         readonly DockPanel flaeche = new DockPanel();
         readonly Grid decke = new Grid { Visibility = Visibility.Collapsed };
-        readonly Border fuss = new Border { BorderThickness = new Thickness(0, 1, 0, 0) };
-        readonly Border meldung = new Border { Visibility = Visibility.Collapsed, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(16, 0, 16, 76), Padding = new Thickness(16, 9, 16, 9), MaxWidth = 700 };
+        readonly Border meldung = new Border { Visibility = Visibility.Collapsed, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(Spalte + 16, 0, 16, 24), Padding = new Thickness(16, 9, 16, 9), MaxWidth = 700 };
         readonly TextBlock meldungText = new TextBlock { TextWrapping = TextWrapping.Wrap };
         readonly DispatcherTimer meldungUhr = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
         readonly List<Posten> auftrag = new List<Posten>();
-        bool beschaeftigt;
+        bool laeuft;
+        // Während etwas läuft, sind Versionsmenü und Auftrag gesperrt.
+        bool beschaeftigt { get { return laeuft; } set { laeuft = value; ZeichneUnten(); } }
         Action abbrechen; // Escape im offenen Dialog
 
         [DllImport("dwmapi.dll")]
@@ -76,21 +77,25 @@ namespace WindowsUtilityTools
             TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
             Resources.MergedDictionaries.Add((ResourceDictionary)XamlReader.Parse(Json.Ressource("Stil.xaml")));
 
-            var n = new ScrollViewer { Content = nav, Width = 232, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
-            DockPanel.SetDock(fuss, Dock.Bottom); DockPanel.SetDock(n, Dock.Left);
+            BaueUnten();
+            var n = new DockPanel { Width = Spalte }; DockPanel.SetDock(n, Dock.Left);
+            DockPanel.SetDock(version, Dock.Bottom); DockPanel.SetDock(popup, Dock.Bottom);
+            n.Children.Add(version); n.Children.Add(popup);
+            n.Children.Add(new ScrollViewer { Content = nav, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false });
+            // Auch aufgeklappt behält das Menü darüber etwa ein Drittel der Höhe oder mehr.
+            n.SizeChanged += (o, e) => popupRolle.MaxHeight = Math.Max(70, e.NewSize.Height * .5 - 140);
             var rahmen = new Border { Padding = new Thickness(26, 18, 26, 36), Child = inhalt };
             rolle.Content = rahmen;
-            flaeche.Children.Add(fuss); flaeche.Children.Add(n); flaeche.Children.Add(rolle);
+            flaeche.Children.Add(n); flaeche.Children.Add(rolle);
             meldung.Child = meldungText;
             AutomationProperties.SetLiveSetting(meldungText, AutomationLiveSetting.Polite);
             meldungUhr.Tick += (o, e) => { meldungUhr.Stop(); meldung.Visibility = Visibility.Collapsed; };
             decke.Background = new SolidColorBrush(Color.FromArgb(150, 0, 0, 0));
             KeyboardNavigation.SetTabNavigation(decke, KeyboardNavigationMode.Cycle);
-            var alles = new Grid(); alles.Children.Add(flaeche); alles.Children.Add(decke); alles.Children.Add(meldung);
+            var alles = new Grid(); alles.Children.Add(flaeche); alles.Children.Add(menue); alles.Children.Add(decke); alles.Children.Add(meldung);
             Content = alles;
             Farbe(this, BackgroundProperty, "Bg"); Farbe(this, ForegroundProperty, "Text");
             SetResourceReference(FontFamilyProperty, "Schrift"); SetResourceReference(FontSizeProperty, "Fs");
-            Farbe(fuss, Border.BackgroundProperty, "Fl"); Farbe(fuss, Border.BorderBrushProperty, "Rand");
             Farbe(meldung, Border.BackgroundProperty, "Text"); Farbe(meldungText, TextBlock.ForegroundProperty, "Bg"); meldung.SetResourceReference(Border.CornerRadiusProperty, "R");
 
             stil = Gemerkt("Stil", "technik", Stile.Keys); akzent = Gemerkt("Akzent", "Türkis", Akzente.Keys);
@@ -98,7 +103,7 @@ namespace WindowsUtilityTools
             hell = Gemerkt("Helligkeit", l is int && (int)l == 1 ? "light" : "dark", new[] { "light", "dark" });
             SourceInitialized += (o, e) => Titelleiste();
             Closing += (o, e) => { if (beschaeftigt) { e.Cancel = true; Melde("Bitte warte, bis die laufende Änderung fertig ist."); } };
-            PreviewKeyDown += (o, e) => { if (e.Key == Key.Escape && abbrechen != null) { e.Handled = true; abbrechen(); } };
+            PreviewKeyDown += (o, e) => e.Handled = Taste(e.Key, e.IsRepeat);
             Loaded += (o, e) => LadeAlles();
             StilAnwenden();
         }
@@ -189,7 +194,7 @@ namespace WindowsUtilityTools
 
         void Zeichne()
         {
-            ZeichneNav(); ZeichneFuss();
+            ZeichneNav(); ZeichneUnten();
             var stand = rolle.VerticalOffset;
             inhalt.Children.Clear();
             Seiten[seite]();
@@ -234,6 +239,7 @@ namespace WindowsUtilityTools
             if (n > 0) { var z = Text(n.ToString(), "Ak", true); DockPanel.SetDock(z, Dock.Right); d.Children.Add(z); }
             d.Children.Add(Text(s, farbe, hier));
             var b = new Button { Content = d, Style = (Style)FindResource("Nav"), HorizontalContentAlignment = HorizontalAlignment.Stretch };
+            if (hier) navHier = b;
             if (hier) Farbe(b, BackgroundProperty, stil == "technik" ? "Zart" : "Fl2");
             AutomationProperties.SetName(b, s + (n > 0 ? ", " + n + " vorgemerkt" : ""));
             b.Click += (o, e) => Gehe(s);
@@ -242,17 +248,6 @@ namespace WindowsUtilityTools
 
         static string Zahl(int n) { return n == 1 ? "1 Änderung" : n + " Änderungen"; }
 
-        void ZeichneFuss()
-        {
-            var d = new DockPanel { Margin = Kompakt ? new Thickness(16, 6, 16, 6) : new Thickness(16, 10, 16, 10) };
-            var an = Knopf("Anwenden", () => { var x = Anwenden(); }, "Haupt"); var se = Knopf("Ansehen", () => { var x = Ansehen(); });
-            an.IsEnabled = se.IsEnabled = auftrag.Count > 0;
-            DockPanel.SetDock(an, Dock.Right); DockPanel.SetDock(se, Dock.Right);
-            d.Children.Add(an); d.Children.Add(se);
-            d.Children.Add(Text(auftrag.Count == 0 ? "Noch nichts vorgemerkt" : Zahl(auftrag.Count) + " vorgemerkt", auftrag.Count == 0 ? "Leise" : "Text", auftrag.Count > 0));
-            fuss.Child = d;
-        }
-
         void Melde(string s)
         {
             meldungText.Text = s; meldung.Visibility = Visibility.Visible; meldungUhr.Stop(); meldungUhr.Start();
@@ -260,26 +255,32 @@ namespace WindowsUtilityTools
 
         // ---------- Auftrag ----------
         bool Vorgemerkt(string k) { return auftrag.Any(p => p.K == k); }
-        void Merke(Posten p) { if (!Vorgemerkt(p.K)) auftrag.Add(p); ZeichneNav(); ZeichneFuss(); }
-        void Entmerke(string k) { auftrag.RemoveAll(p => p.K == k); ZeichneNav(); ZeichneFuss(); }
+        void Merke(Posten p) { if (!Vorgemerkt(p.K)) auftrag.Add(p); ZeichneNav(); ZeichneUnten(); }
+        void Entmerke(string k) { auftrag.RemoveAll(p => p.K == k); ZeichneNav(); ZeichneUnten(); }
 
         // ---------- Dialoge ----------
-        void Decke(string titel, UIElement mitte, params UIElement[] knoepfe)
+        void Decke(string titel, UIElement mitte, params UIElement[] knoepfe) { Decke(titel, mitte, null, knoepfe); }
+        // „unten“ steht fest über den Knöpfen und scrollt nicht mit.
+        void Decke(string titel, UIElement mitte, FrameworkElement unten, UIElement[] knoepfe)
         {
+            MenueZu(); MerkeFokus();
             var s = new DockPanel();
             var t = Text(titel, "Text", true); t.FontSize = 19; t.Margin = new Thickness(0, 0, 0, 12);
             DockPanel.SetDock(t, Dock.Top); s.Children.Add(t);
             var k = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 18, 0, 0) };
             foreach (var x in knoepfe) k.Children.Add(x);
             DockPanel.SetDock(k, Dock.Bottom); s.Children.Add(k);
-            s.Children.Add(new ScrollViewer { Content = mitte, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false });
+            if (unten != null) { DockPanel.SetDock(unten, Dock.Bottom); s.Children.Add(unten); }
+            // Was nicht ganz hineinpasst, lässt sich mit Tab ansteuern und mit den Pfeiltasten rollen.
+            var r = new ScrollViewer { Content = mitte, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, FocusVisualStyle = (Style)FindResource("Fokus") };
+            KeyboardNavigation.SetTabIndex(r, 0); r.ScrollChanged += (o, e) => r.Focusable = r.ScrollableHeight > 0; s.Children.Add(r);
             var b = new Border { Child = s, Padding = new Thickness(24, 20, 24, 20), BorderThickness = new Thickness(1), MaxWidth = 680, Margin = new Thickness(24), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, MinWidth = 460 };
             Farbe(b, Border.BackgroundProperty, "Fl"); Farbe(b, Border.BorderBrushProperty, "Rand"); b.SetResourceReference(Border.CornerRadiusProperty, "R");
             decke.Children.Clear(); decke.Children.Add(b); decke.Visibility = Visibility.Visible;
             KeyboardNavigation.SetTabNavigation(flaeche, KeyboardNavigationMode.None);
             Dispatcher.BeginInvoke(new Action(() => decke.MoveFocus(new TraversalRequest(FocusNavigationDirection.Last))), DispatcherPriority.Input);
         }
-        void Weg() { decke.Visibility = Visibility.Collapsed; decke.Children.Clear(); abbrechen = null; KeyboardNavigation.SetTabNavigation(flaeche, KeyboardNavigationMode.Continue); }
+        void Weg() { decke.Visibility = Visibility.Collapsed; decke.Children.Clear(); abbrechen = null; KeyboardNavigation.SetTabNavigation(flaeche, KeyboardNavigationMode.Continue); FokusZurueck(); }
 
         Task<bool> Frage(string titel, UIElement mitte, string ja, string nein = "Abbrechen")
         {
@@ -301,49 +302,33 @@ namespace WindowsUtilityTools
             return b;
         }
 
-        async Task Ansehen()
-        {
-            var s = new StackPanel();
-            foreach (var p in auftrag.ToList())
-            {
-                var q = p; var d = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
-                var x = Knopf("Entfernen", () => { Entmerke(q.K); d.Visibility = Visibility.Collapsed; }); DockPanel.SetDock(x, Dock.Right);
-                AutomationProperties.SetName(x, q.Name + " entfernen");
-                var t = new StackPanel(); t.Children.Add(Text(q.Name, "Text", true)); t.Children.Add(Text(q.Art, "Leise", false, "FsKlein"));
-                d.Children.Add(x); d.Children.Add(t); s.Children.Add(d);
-            }
-            var leeren = Knopf("Alles entfernen", () => { auftrag.Clear(); Weg(); Zeichne(); }, "Link"); leeren.HorizontalAlignment = HorizontalAlignment.Left; leeren.Margin = new Thickness(0);
-            s.Children.Add(leeren);
-            await Frage("Vorgemerkt", s, "Schließen", null);
-            Zeichne();
-        }
-
         async Task Anwenden()
         {
-            var s = new StackPanel();
-            foreach (var p in auftrag)
-            {
-                var k = new StackPanel { Orientation = Orientation.Horizontal }; k.Children.Add(Text(p.Name, "Text", true));
-                if (p.Risiko > 0) k.Children.Add(Marke(RisikoText(p.Risiko), p.Risiko));
-                s.Children.Add(k); s.Children.Add(Text(p.Art, "Leise", false, "FsKlein"));
-                var d = p.Details == null ? null : p.Details();
-                s.Children.Add(string.IsNullOrEmpty(d) ? new Border { Height = 10 } : Kasten(d));
-            }
-            if (auftrag.Any(p => p.K.StartsWith("p:") || p.K.StartsWith("v:"))) s.Children.Add(Hinweis("Beim Installieren stimmst du den Lizenzbedingungen der Programme zu."));
-            if (!await Frage("Das wird geändert", s, "Weiter")) return;
-            await Fuehre(auftrag.ToList(), true);
+            if (auftrag.Count > 0 && decke.Visibility != Visibility.Visible) await Fuehre(auftrag.ToList(), true);
         }
         static UIElement Hinweis(string s) { var t = Text(s, "Leise", false, "FsKlein"); t.Margin = new Thickness(0, 8, 0, 0); return t; }
 
-        // Fragt vor jeder Änderung: 1 = mit Punkt, 0 = ohne, -1 = abbrechen.
-        Task<int> FragePunkt(List<Posten> l)
+        // Die einzige Rückfrage vor jeder Änderung: 1 = mit Punkt, 0 = ohne, -1 = abbrechen. Der Haken ist jedes Mal neu gesetzt.
+        Task<int> Bestaetige(List<Posten> l)
         {
             var t = new TaskCompletionSource<int>(); Action<int> fertig = w => { Weg(); t.TrySetResult(w); };
-            var s = new StackPanel(); s.Children.Add(Text("Damit kannst du Windows auf den jetzigen Stand zurücksetzen, falls etwas schiefgeht. Das dauert meist unter einer Minute."));
-            var schutz = Wiederherstellung.SchutzAn;
-            if (!schutz) s.Children.Add(Hinweis("Der Systemschutz ist ausgeschaltet. Für den Punkt wird er eingeschaltet und bleibt an."));
-            if (l.Any(p => p.K.StartsWith("c:"))) s.Children.Add(Hinweis("Gelöschte Dateien holt auch ein Wiederherstellungspunkt nicht zurück."));
-            Decke("Vorher einen Wiederherstellungspunkt erstellen?", s, Knopf("Abbrechen", () => fertig(-1)), Knopf("Ohne Punkt fortfahren", () => fertig(0)), Knopf(schutz ? "Punkt erstellen" : "Einschalten und Punkt erstellen", () => fertig(1), "Haupt"));
+            var s = new StackPanel(); var werkzeug = l.All(p => p.K.StartsWith("w:"));
+            foreach (var p in l)
+            {
+                var k = new StackPanel { Orientation = Orientation.Horizontal }; k.Children.Add(Text(p.Name, "Text", true));
+                if (p.Risiko > 0) k.Children.Add(Marke(RisikoText(p.Risiko), p.Risiko));
+                s.Children.Add(k); s.Children.Add(Text(p.Text ?? p.Art, "Leise", false, "FsKlein"));
+                var d = p.Details == null ? null : p.Details();
+                s.Children.Add(string.IsNullOrEmpty(d) ? new Border { Height = 10 } : Kasten(d));
+            }
+            if (l.Any(p => p.K.StartsWith("p:") || p.K.StartsWith("v:"))) s.Children.Add(Hinweis("Beim Installieren stimmst du den Lizenzbedingungen der Programme zu."));
+            var punkt = new CheckBox { IsChecked = true, Content = Text("Wiederherstellungspunkt erstellen", "Text", true), HorizontalAlignment = HorizontalAlignment.Left };
+            AutomationProperties.SetName(punkt, "Wiederherstellungspunkt erstellen"); KeyboardNavigation.SetTabIndex(punkt, 1);
+            var u = new StackPanel { Margin = new Thickness(0, 14, 0, 0) }; u.Children.Add(punkt);
+            u.Children.Add(Hinweis("Damit kannst du Windows auf den jetzigen Stand zurücksetzen. Das dauert meist unter einer Minute."
+                + (Wiederherstellung.SchutzAn ? "" : " Der Systemschutz ist ausgeschaltet. Für den Punkt wird er eingeschaltet und bleibt an.")
+                + (l.Any(p => p.K.StartsWith("c:")) ? " Gelöschte Dateien holt auch der Punkt nicht zurück." : "")));
+            Decke(werkzeug ? "Das wird ausgeführt" : "Das wird geändert", s, u, new UIElement[] { Knopf("Abbrechen", () => fertig(-1)), Knopf(werkzeug ? l[0].Art : "Jetzt anwenden", () => fertig(punkt.IsChecked == true ? 1 : 0), "Haupt") });
             abbrechen = () => fertig(-1);
             return t.Task;
         }
@@ -361,16 +346,19 @@ namespace WindowsUtilityTools
                 await Task.Run(() => tu(z => Dispatcher.BeginInvoke(new Action(() => t.Text = z))));
             }
             catch (Exception x) { Protokoll.Schreib(titel + ": " + x); fehler = x.Message; }
-            finally { beschaeftigt = false; Weg(); }
+            finally { beschaeftigt = false; Weg(); Zeichne(); } // Was inzwischen geladen wurde, zeigt die Seite erst jetzt.
             if (fehler != null) await Frage("Das hat nicht geklappt", Kasten(fehler), "Schließen", null);
             return fehler == null;
         }
+
+        // Tests setzen hier etwas anderes ein, damit sie nie einen echten Punkt anlegen.
+        internal Action<string> machePunkt = name => { if (!Wiederherstellung.SchutzAn) Wiederherstellung.SchutzEinschalten(); Wiederherstellung.Erstelle(name); };
 
         internal async Task Fuehre(List<Posten> l, bool fragen)
         {
             if (beschaeftigt) return;
             var mitPunkt = false;
-            if (fragen) { var w = await FragePunkt(l); if (w < 0 || beschaeftigt) return; mitPunkt = w == 1; }
+            if (fragen) { var w = await Bestaetige(l); if (w < 0 || beschaeftigt) return; mitPunkt = w == 1; }
             beschaeftigt = true;
             var fehler = new List<string>(); int fertig = 0; bool halt = false; var geschafft = new List<Posten>();
             try
@@ -387,7 +375,7 @@ namespace WindowsUtilityTools
                     schritt.Text = "Wiederherstellungspunkt wird erstellt …"; balken.IsIndeterminate = true;
                     Decke("Wird angewendet", mitte);
                     string grund = null;
-                    try { await Task.Run(() => { if (!Wiederherstellung.SchutzAn) Wiederherstellung.SchutzEinschalten(); Wiederherstellung.Erstelle("Windows Utility Tools: vor " + (l.Count == 1 ? l[0].Name : Zahl(l.Count))); }); }
+                    try { await Task.Run(() => machePunkt("Windows Utility Tools: vor " + (l.Count == 1 ? l[0].Name : Zahl(l.Count)))); }
                     catch (Exception x) { grund = x.Message; Protokoll.Schreib("Wiederherstellungspunkt: " + grund); }
                     balken.IsIndeterminate = false;
                     if (grund != null && !await Frage("Kein Wiederherstellungspunkt", Text("Windows konnte keinen Wiederherstellungspunkt erstellen:\n" + grund + "\n\nTweaks lassen sich trotzdem über den Verlauf rückgängig machen."), "Trotzdem fortfahren")) return;

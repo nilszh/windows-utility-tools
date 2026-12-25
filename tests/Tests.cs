@@ -26,7 +26,7 @@ namespace WindowsUtilityTools
             if (a.Length > 1) { Bilder(a[0], a[1]); Console.WriteLine(a[1] + ": " + fehler + " fehlgeschlagen"); return fehler; }
             Speicher.Basis = B + @"\Speicher";
             Weg();
-            try { Listen(); Rueckgaengig(); Kleines(); Sortierung(); Deinstallieren(); Updates(); Ordner(); } finally { Weg(); }
+            try { Listen(); Rueckgaengig(); Kleines(); Sortierung(); Deinstallieren(); Updates(); Versionen(); Ordner(); } finally { Weg(); }
             Console.WriteLine(gut + " bestanden, " + fehler + " fehlgeschlagen");
             return fehler == 0 ? 0 : 1;
         }
@@ -194,6 +194,27 @@ namespace WindowsUtilityTools
             using (var beide = new System.Threading.Barrier(3)) Ist(suche(new[] { hub, tail, side }, id => { if (!beide.SignalAndWait(4000)) throw new TimeoutException(); return rel(id, "v1.0"); }) == "" && offen.Count == 0, "gleichzeitig gefragt");
         }
 
+        static GitHub.Release Rel(string tag, string datum = "2026-12-24T12:00:00Z", string digest = null, string datei = "WindowsUtilityTools.exe", bool entwurf = false, bool vorab = false)
+        {
+            return new GitHub.Release { tag_name = tag, published_at = datum, draft = entwurf, prerelease = vorab, body = "Beispieltext " + tag, assets = new[] { new GitHub.Datei { name = "SHA256.txt" }, new GitHub.Datei { name = datei, browser_download_url = "https://github.com/nilszh/windows-utility-tools/releases/download/" + tag + "/" + datei, digest = digest ?? "sha256:" + new string('a', 64) } } };
+        }
+        // Erfundene Releases, ungeordnet und mit allem, was nicht angeboten werden darf.
+        static List<GitHub.Release> Erfunden()
+        {
+            return new List<GitHub.Release> { Rel("v0.3.0"), Rel("v0.10.0"), Rel("v0.9.0", digest: ""), Rel("v0.8.0", entwurf: true), Rel("v0.7.0", vorab: true), Rel("v0.6.0", datei: "Anderes.exe"), Rel("v0.5.0-beta"), new GitHub.Release { tag_name = "v0.4.5" },
+                Rel("v0.4.0", "2026-12-23T12:00:00Z"), Rel("v0.2.0"), Rel("v0.1.0"), Rel("v0.11.0"), Rel("v0.12.0") };
+        }
+        static void Versionen()
+        {
+            var l = Aktualisierung.Aeltere(Erfunden(), new Version(0, 11, 0)); var s = string.Join("|", l.Select(r => r.tag_name));
+            Ist(s == "v0.10.0|v0.4.0|v0.3.0|v0.2.0", "ältere Versionen gefiltert und sortiert: " + s);
+            Ist(Aktualisierung.Aeltere(Erfunden(), new Version(0, 2, 0)).Count == 0, "nichts Älteres als die erste mit Selbst-Update");
+            Ist(Aktualisierung.Datum(l[1]) == "23-12-2026" && Aktualisierung.Datum(new GitHub.Release()) == "", "Datum der Version");
+            var fremd = Rel("v0.3.0"); fremd.assets[1].browser_download_url = "https://github.com/fremd/x/WindowsUtilityTools.exe"; Ist(Aktualisierung.Aeltere(new[] { fremd }, new Version(1, 0, 0)).Count == 0, "Download aus fremdem Projekt verworfen");
+            var j = Json.Lies<List<GitHub.Release>>("[{\"tag_name\":\"v0.3.0\",\"draft\":false,\"prerelease\":true,\"published_at\":\"2026-12-24T12:00:00Z\",\"id\":5,\"assets\":[{\"name\":\"a\",\"size\":1}]}]");
+            Ist(j.Count == 1 && j[0].prerelease && !j[0].draft && Aktualisierung.Datum(j[0]) == "24-12-2026", "Antwort von GitHub gelesen");
+        }
+
         static void Ordner()
         {
             var o = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "wut-" + Guid.NewGuid().ToString("N")); var ziel = o + "-ziel";
@@ -220,7 +241,7 @@ namespace WindowsUtilityTools
         static void Bilder(string ordner, string stil)
         {
             Directory.CreateDirectory(ordner); new Application(); System.Threading.SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
-            var f = new Fenster { merkeGruppen = false, Left = -6000, Top = 0, WindowStartupLocation = WindowStartupLocation.Manual, ShowInTaskbar = false, ShowActivated = false }; f.Show();
+            var f = new Fenster { merkeGruppen = false, Left = -6000, Top = 0, WindowStartupLocation = WindowStartupLocation.Manual, ShowInTaskbar = false, ShowActivated = false }; f.machePunkt = n => { throw new InvalidOperationException("Tests legen keinen Punkt an."); }; f.Show();
             var ende = DateTime.Now.AddSeconds(90); do Pumpe(300); while (!f.Bereit && DateTime.Now < ende);
             Ist(f.Bereit, "Daten geladen"); Ist(f.Title == "WUT – Windows Utility Tools" && Steht(f, "WUT"), "Kürzel in Titel und Menü");
             foreach (var s in Fenster.Stile.Keys.Where(x => x == stil)) foreach (var h in s == "technik" ? new[] { "dark" } : new[] { "light", "dark" })
@@ -229,6 +250,7 @@ namespace WindowsUtilityTools
                 foreach (var n in f.SeitenNamen) { if (h == "dark" && s != "technik" && !new[] { "Tweaks", "Programme", "Deinstallieren" }.Contains(n)) continue; f.Oeffne(n); Pumpe(120); Knips(f, System.IO.Path.Combine(ordner, s + "-" + h + "-" + n + ".png")); }
             }
             if (stil == "technik") Ablauf(f, ordner);
+            foreach (var h in stil == "technik" ? new[] { "dark" } : new[] { "light", "dark" }) { f.Stelle(stil, "Türkis", h, false); UntenLinks(f, System.IO.Path.Combine(ordner, "unten-" + stil + "-" + h)); }
             f.Close();
         }
 
@@ -241,12 +263,48 @@ namespace WindowsUtilityTools
             var b = Alle<System.Windows.Controls.Primitives.ButtonBase>(f).FirstOrDefault(x => (System.Windows.Automation.AutomationProperties.GetName(x) == name || x.Content as string == name) && x.IsVisible && x.IsEnabled);
             Ist(b != null, "Knopf " + name); if (b == null) return;
             var c = b as System.Windows.Controls.Primitives.ToggleButton; if (c != null && !(c is System.Windows.Controls.RadioButton)) c.IsChecked = c.IsChecked != true;
-            b.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Pumpe(200);
+            b.Focus(); b.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Pumpe(200);
         }
         static System.Windows.Controls.CheckBox Haken(Fenster f, string name) { return Alle<System.Windows.Controls.CheckBox>(f).FirstOrDefault(x => System.Windows.Automation.AutomationProperties.GetName(x) == name); }
         static bool Steht(Fenster f, string text) { return Alle<System.Windows.Controls.TextBlock>(f).Any(x => x.IsVisible && x.Text.Contains(text)); }
 
-        // Klickt durch die Oberfläche. Bestätigt nie „Jetzt anwenden“, ausgeführt werden nur harmlose Probe-Posten.
+        static bool Da(Fenster f, string knopf) { return Alle<System.Windows.Controls.Primitives.ButtonBase>(f).Any(x => (System.Windows.Automation.AutomationProperties.GetName(x) == knopf || x.Content as string == knopf) && x.IsVisible && x.IsEnabled); }
+        static string Fokus(Fenster f) { var e = System.Windows.Input.FocusManager.GetFocusedElement(f) as DependencyObject; if (e == null) return ""; var n = System.Windows.Automation.AutomationProperties.GetName(e); var c = e as System.Windows.Controls.ContentControl; return n != "" ? n : c == null ? "" : c.Content as string ?? ""; }
+        const string Punkthaken = "Wiederherstellungspunkt erstellen";
+
+        // Popup, Versionsmenü, Bestätigung und ältere Versionen. Alles wird abgebrochen, Releases sind erfunden.
+        static void UntenLinks(Fenster f, string bild)
+        {
+            var warte = DateTime.Now.AddSeconds(90); do Pumpe(300); while (!f.Bereit && DateTime.Now < warte);
+            f.laufend = new Version(0, 11, 0); f.neueVersion = null; f.geprueft = false; f.holeReleases = Erfunden; f.Oeffne("Tweaks"); Pumpe(200); f.AllesAuf(); Pumpe(200);
+            Ist(!Da(f, "Anwenden"), "ohne Auswahl kein Popup"); Ist(Steht(f, "Nicht geprüft"), "Stand: nicht geprüft"); f.geprueft = true; f.ZeichneUnten(); Pumpe(50); Ist(Steht(f, "Aktuell"), "Stand: aktuell");
+            Klick(f, "WUT 0.11.0, Aktuell, Menü öffnen"); Ist(Da(f, "Nach Updates suchen") && Da(f, "Ältere Version …") && !Alle<System.Windows.Controls.Button>(f).Any(x => System.Windows.Automation.AutomationProperties.GetName(x).StartsWith("Update auf")), "Menü ohne Update"); Ist(Fokus(f) == "Nach Updates suchen", "Fokus im Menü: " + Fokus(f));
+            Ist(f.Taste(System.Windows.Input.Key.Escape, false), "Esc im Menü"); Pumpe(100); Ist(!Da(f, "Ältere Version …") && Fokus(f).StartsWith("WUT 0.11.0"), "Esc schließt das Menü, Fokus zurück: " + Fokus(f));
+
+            Klick(f, "Aktivitätsverlauf ausschalten"); Klick(f, "Standort sperren"); Ist(Da(f, "Anwenden") && Steht(f, "2 Änderungen") && !Da(f, "Alle verwerfen"), "Popup erscheint zugeklappt"); Knips(f, bild + "-zu.png");
+            Klick(f, "2 Änderungen vorgemerkt"); Ist(Da(f, "Alle verwerfen") && Da(f, "Standort sperren entfernen"), "Popup aufgeklappt"); Knips(f, bild + "-auf.png");
+            Klick(f, "Aktivitätsverlauf ausschalten entfernen"); Ist(Steht(f, "1 Änderung") && !Da(f, "Aktivitätsverlauf ausschalten entfernen") && Da(f, "Standort sperren entfernen"), "einzelnen Eintrag entfernt"); Ist(Fokus(f) == "Standort sperren entfernen", "Fokus auf dem nächsten: " + Fokus(f));
+            Klick(f, "Aktivitätsverlauf ausschalten"); Ist(Steht(f, "2 Änderungen"), "Schalter und Popup stimmen überein");
+
+            Klick(f, "Anwenden"); var h = Haken(f, Punkthaken); Ist(Steht(f, "Das wird geändert") && Steht(f, "EnableActivityFeed") && Steht(f, " → ") && h != null && h.IsChecked == true, "Bestätigung mit Werten und gesetztem Haken"); Ist(Fokus(f) == "Jetzt anwenden", "Fokus in der Bestätigung: " + Fokus(f)); Ist(f.Taste(System.Windows.Input.Key.Enter, true) && !f.Taste(System.Windows.Input.Key.Enter, false), "gehaltene Eingabetaste bestätigt nicht"); Knips(f, bild + "-bestaetigung.png");
+            Klick(f, Punkthaken); Ist(h.IsChecked == false, "Haken abwählbar"); Klick(f, "Abbrechen"); Ist(!Steht(f, "Das wird geändert") && Steht(f, "2 Änderungen") && Da(f, "Standort sperren entfernen"), "Abbrechen behält die Auswahl"); Ist(Fokus(f) == "Anwenden", "Fokus zurück im Popup: " + Fokus(f));
+            Klick(f, "Anwenden"); Ist(Haken(f, Punkthaken).IsChecked == true, "Haken ist wieder gesetzt"); f.Taste(System.Windows.Input.Key.Escape, false); Pumpe(100); Ist(!Steht(f, "Das wird geändert") && Steht(f, "2 Änderungen"), "Esc bricht ab und behält die Auswahl");
+            f.Taste(System.Windows.Input.Key.Escape, false); Pumpe(100); Ist(!Da(f, "Alle verwerfen") && Da(f, "Anwenden"), "Esc klappt das Popup zu"); Klick(f, "2 Änderungen vorgemerkt"); Klick(f, "Alle verwerfen"); Ist(!Da(f, "Anwenden") && !Da(f, "Alle verwerfen"), "Popup verschwindet");
+
+            // Viele Einträge im kleinsten Fenster.
+            f.neueVersion = Rel("v0.12.0"); var b = f.Width; var g = f.Height; f.Width = f.MinWidth; f.Height = f.MinHeight; Pumpe(200); foreach (var t in Alle<System.Windows.Controls.CheckBox>(f).Where(x => x.IsVisible && x.IsEnabled).Take(12).ToList()) t.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Pumpe(200);
+            Klick(f, "12 Änderungen vorgemerkt"); Pumpe(200); Knips(f, bild + "-klein-auf.png"); var nav = Alle<System.Windows.Controls.ScrollViewer>(f).Where(x => x.IsVisible && x.ScrollableHeight > 0).ToList(); Ist(nav.Count(x => x.ActualWidth <= 232) == 2 && nav.All(x => x.ActualHeight >= 69), "Menü und Liste scrollen bei kleinem Fenster: " + string.Join("|", nav.Select(x => Math.Round(x.ActualHeight))));
+            Klick(f, "Anwenden"); Knips(f, bild + "-klein-bestaetigung.png"); Ist(Haken(f, Punkthaken) != null && Da(f, "Jetzt anwenden"), "Haken und Knöpfe bleiben sichtbar"); Klick(f, "Abbrechen");
+            Ist(Steht(f, "Update verfügbar"), "Stand: Update verfügbar"); Klick(f, "WUT 0.11.0, Update verfügbar, Menü öffnen"); Ist(Da(f, "Update auf 0.12.0 installieren"), "Menü mit Update"); Knips(f, bild + "-klein-menue.png");
+            Klick(f, "Ältere Version …"); Pumpe(400); var v = string.Join("|", Alle<System.Windows.Controls.Button>(f).Where(x => x.IsVisible).Select(x => System.Windows.Automation.AutomationProperties.GetName(x)).Where(x => x.StartsWith("Version ")));
+            Ist(v == "Version 0.10.0 vom 24-12-2026|Version 0.4.0 vom 23-12-2026|Version 0.3.0 vom 24-12-2026|Version 0.2.0 vom 24-12-2026", "Auswahl älterer Versionen: " + v); Ist(Steht(f, "kennen neuere Funktionen nicht"), "Hinweis zu älteren Versionen"); Ist(Fokus(f).StartsWith("Version 0.10.0"), "Fokus auf der neuesten: " + Fokus(f)); Knips(f, bild + "-klein-aeltere.png");
+            Klick(f, "Version 0.4.0 vom 23-12-2026"); Ist(Steht(f, "Zu Version 0.4.0 wechseln?") && Steht(f, "nicht von selbst installiert") && Steht(f, "12 Änderungen vorgemerkt"), "Bestätigung vor dem Wechsel"); Knips(f, bild + "-klein-wechsel.png"); Klick(f, "Abbrechen");
+            f.Width = b; f.Height = g; Pumpe(200); Klick(f, "WUT 0.11.0, Update verfügbar, Menü öffnen"); Knips(f, bild + "-menue.png"); Klick(f, "Update auf 0.12.0 installieren"); Ist(Steht(f, "Auf Version 0.12.0 aktualisieren?"), "Update aus dem Menü"); Klick(f, "Abbrechen");
+            f.holeReleases = () => { throw new InvalidOperationException("GitHub ist nicht erreichbar: Probe"); }; Klick(f, "WUT 0.11.0, Update verfügbar, Menü öffnen"); Klick(f, "Ältere Version …"); Pumpe(400); Ist(Steht(f, "Das hat nicht geklappt") && Steht(f, "nicht erreichbar"), "Fehler bei GitHub gemeldet"); Klick(f, "Schließen");
+            Klick(f, "Alle verwerfen"); Ist(!Da(f, "Anwenden"), "am Ende nichts vorgemerkt");
+        }
+
+        // Klickt durch die Oberfläche. Bestätigt nie echte Posten, ausgeführt werden nur harmlose Probe-Posten.
         static void Ablauf(Fenster f, string ordner)
         {
             f.Oeffne("Programme"); Pumpe(200); f.AllesAuf(); Knips(f, System.IO.Path.Combine(ordner, "ablauf-auf.png"));
@@ -255,18 +313,25 @@ namespace WindowsUtilityTools
             Klick(f, "Alle einklappen"); Ist(!Steht(f, "Discord") && !Steht(f, "Blender"), "alle eingeklappt"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-allezu.png")); Klick(f, "Alle ausklappen"); Ist(Steht(f, "Discord"), "alle ausgeklappt");
             var gross = f.Height; f.Height = 3400; Pumpe(400); Knips(f, System.IO.Path.Combine(ordner, "ablauf-lang.png")); f.Oeffne("Deinstallieren"); Pumpe(300); Knips(f, System.IO.Path.Combine(ordner, "ablauf-deinstallieren.png")); f.Oeffne("Windows-Apps"); Pumpe(300); Knips(f, System.IO.Path.Combine(ordner, "ablauf-apps.png")); f.Height = gross;
             Entfernen(f, ordner); Aktualisieren(f, ordner);
-            f.Oeffne("Tweaks"); Pumpe(200); Klick(f, "Aktivitätsverlauf ausschalten"); Klick(f, "Standort sperren"); Ist(Steht(f, "2 Änderungen vorgemerkt"), "zwei vorgemerkt");
-            f.Oeffne("Programme"); Pumpe(200); if (!Symbole.Installiert("TailRemote")) { Klick(f, "TailRemote"); Ist(Steht(f, "3 Änderungen vorgemerkt") || Steht(f, "4 Änderungen vorgemerkt"), "TailRemote bringt Tailscale mit"); } Knips(f, System.IO.Path.Combine(ordner, "ablauf-tailremote.png"));
+            f.Oeffne("Tweaks"); Pumpe(200); Klick(f, "Aktivitätsverlauf ausschalten"); Klick(f, "Standort sperren"); Ist(Steht(f, "2 Änderungen"), "zwei vorgemerkt");
+            f.Oeffne("Programme"); Pumpe(200); if (!Symbole.Installiert("TailRemote")) { Klick(f, "TailRemote"); Ist(Steht(f, "3 Änderungen") || Steht(f, "4 Änderungen"), "TailRemote bringt Tailscale mit"); } Knips(f, System.IO.Path.Combine(ordner, "ablauf-tailremote.png"));
             Klick(f, "Anwenden"); Ist(Steht(f, "Das wird geändert") && Steht(f, "EnableActivityFeed"), "Vorschau"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-vorschau.png")); Klick(f, "Abbrechen");
-            Klick(f, "Ansehen"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-ansehen.png")); Klick(f, "Alles entfernen"); Ist(Steht(f, "Noch nichts vorgemerkt"), "Auftrag leer");
-            Klick(f, "Profil laden"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-profil.png")); Klick(f, "Datenschutz"); Ist(!Steht(f, "Noch nichts vorgemerkt"), "Profil vorgemerkt");
+            Klick(f, Symbole.Installiert("TailRemote") ? "2 Änderungen vorgemerkt" : Steht(f, "3 Änderungen") ? "3 Änderungen vorgemerkt" : "4 Änderungen vorgemerkt"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-ansehen.png")); Klick(f, "Alle verwerfen"); Ist(!Da(f, "Anwenden"), "Auftrag leer");
+            Klick(f, "Profil laden"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-profil.png")); Klick(f, "Datenschutz"); Ist(Da(f, "Anwenden"), "Profil vorgemerkt");
             var t = f.Fuehre(new List<Posten> { new Posten { K = "x:1", Name = "Probe gut", Art = "Probe", Tun = z => { z("läuft"); System.Threading.Thread.Sleep(600); } }, new Posten { K = "x:2", Name = "Probe schlecht", Art = "Probe", Tun = z => { throw new InvalidOperationException("Absichtlicher Fehler."); } } }, false);
-            Pumpe(250); Ist(Steht(f, "Schritt 1 von 2"), "Fortschritt"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-laeuft.png")); Pumpe(1200);
+            Pumpe(250); Ist(Steht(f, "Schritt 1 von 2"), "Fortschritt"); Ist(!Da(f, "Anwenden") && !Alle<System.Windows.Controls.Button>(f).Any(x => x.IsEnabled && System.Windows.Automation.AutomationProperties.GetName(x).StartsWith("WUT ")), "Popup und Version gesperrt, solange etwas läuft"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-laeuft.png")); Pumpe(1200);
             Ist(Steht(f, "Nicht alles hat geklappt") && Steht(f, "Absichtlicher Fehler."), "Fehler gemeldet"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-ergebnis.png")); Klick(f, "Schließen");
-            f.Oeffne("Werkzeuge"); Pumpe(200); Klick(f, "Systemdateien prüfen: Prüfen"); Ist(Steht(f, "dism.exe"), "Rückfrage Werkzeug"); Klick(f, "Abbrechen");
+            f.Oeffne("Werkzeuge"); Pumpe(200); Klick(f, "Systemdateien prüfen: Prüfen"); Ist(Steht(f, "Das wird ausgeführt") && Steht(f, "dism.exe") && Haken(f, Punkthaken).IsChecked == true, "Rückfrage Werkzeug"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-werkzeug.png")); Klick(f, "Abbrechen");
             bool lief = false; var a1 = f.Fuehre(new List<Posten> { new Posten { K = "x:3", Name = "Probe", Art = "Probe", Tun = z => { lief = true; } } }, true); Pumpe(250);
-            Ist(Steht(f, "Vorher einen Wiederherstellungspunkt erstellen?") && !lief, "Nachfrage vor der Änderung"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-nachfrage.png")); Klick(f, "Abbrechen"); Pumpe(300); Ist(!lief, "Abbrechen ändert nichts");
-            var a2 = f.Fuehre(new List<Posten> { new Posten { K = "x:3", Name = "Probe", Art = "Probe", Tun = z => { lief = true; } } }, true); Pumpe(250); Klick(f, "Ohne Punkt fortfahren"); Pumpe(600); Ist(lief, "ohne Punkt läuft es"); Klick(f, "Schließen");
+            Ist(Haken(f, Punkthaken) != null && !lief, "Nachfrage vor der Änderung"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-nachfrage.png")); Klick(f, "Abbrechen"); Pumpe(300); Ist(!lief, "Abbrechen ändert nichts");
+            var a2 = f.Fuehre(new List<Posten> { new Posten { K = "x:3", Name = "Probe", Art = "Probe", Tun = z => { lief = true; } } }, true); Pumpe(250); Klick(f, Punkthaken); Klick(f, "Jetzt anwenden"); Pumpe(600); Ist(lief, "ohne Punkt läuft es"); Klick(f, "Schließen");
+            // Der Punkt ist hier nur nachgestellt: einmal scheitert er, einmal klappt er.
+            lief = false; string punkt = null; Func<System.Threading.Tasks.Task> probe = () => f.Fuehre(new List<Posten> { new Posten { K = "x:3", Name = "Probe", Art = "Probe", Tun = z => { lief = true; } } }, true);
+            f.machePunkt = n => { throw new InvalidOperationException("Absichtlich kein Punkt."); };
+            var a3 = probe(); Pumpe(250); Klick(f, "Jetzt anwenden"); Pumpe(400); Ist(Steht(f, "Absichtlich kein Punkt.") && !lief, "ohne Punkt wird nichts geändert"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-keinpunkt.png")); Klick(f, "Abbrechen"); Pumpe(300); Ist(!lief && a3.IsCompleted, "Abbrechen nach gescheitertem Punkt ändert nichts");
+            var a4 = probe(); Pumpe(250); Klick(f, "Jetzt anwenden"); Pumpe(400); Klick(f, "Trotzdem fortfahren"); Pumpe(600); Ist(lief, "nur mit Zustimmung geht es ohne Punkt weiter"); Klick(f, "Schließen");
+            lief = false; f.machePunkt = n => { if (!lief) punkt = n; }; var a5 = probe(); Pumpe(250); Klick(f, "Jetzt anwenden"); Pumpe(600); Ist(lief && punkt == "Windows Utility Tools: vor Probe", "Punkt kommt vor der Änderung"); Klick(f, "Schließen");
+            Klick(f, Alle<System.Windows.Controls.Primitives.ToggleButton>(f).Select(x => System.Windows.Automation.AutomationProperties.GetName(x)).First(x => x.EndsWith(" vorgemerkt"))); Klick(f, "Alle verwerfen"); Ist(!Da(f, "Anwenden"), "Profil verworfen");
             var ende = DateTime.Now.AddSeconds(60); do Pumpe(300); while (!f.Bereit && DateTime.Now < ende);
             f.punkte = new List<Punkt> { new Punkt { Nummer = 2, Name = "Windows Utility Tools: vor 3 Änderungen", Zeitpunkt = new DateTime(2026, 12, 25, 1, 2, 3) }, new Punkt { Nummer = 1, Name = "Eigener Punkt", Zeitpunkt = new DateTime(2026, 12, 24, 18, 0, 0) } }; f.OhneLadefehler();
             f.neueVersion = new GitHub.Release { tag_name = "v9.0.0", body = "Beispieltext", assets = new GitHub.Datei[0] };
@@ -283,9 +348,9 @@ namespace WindowsUtilityTools
             f.installiert = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Discord.Discord" };
             f.Oeffne("Programme"); Pumpe(200); var da = Haken(f, "Discord, installiert"); var frei = Haken(f, "Signal"); Ist(da != null && !da.IsEnabled && frei != null && frei.IsEnabled && Steht(f, "Installiert"), "Installiertes ausgegraut und gesperrt");
             f.Oeffne("Deinstallieren"); Pumpe(200); var fest = Haken(f, "Probe Fest 1.0"); Ist(fest != null && !fest.IsEnabled && Steht(f, "Nicht entfernbar"), "nicht Entfernbares gesperrt");
-            Klick(f, "Probe Zwei 2.0"); Ist(Steht(f, "1 Änderung vorgemerkt"), "Entfernen vorgemerkt"); Klick(f, "Anwenden");
+            Klick(f, "Probe Zwei 2.0"); Ist(Steht(f, "1 Änderung"), "Entfernen vorgemerkt"); Klick(f, "Anwenden");
             Ist(Steht(f, "Das wird geändert") && Steht(f, "Programm deinstallieren") && Steht(f, "WUT-Probe-2") && Steht(f, "Probe GmbH") && !Steht(f, "Lizenzbedingungen"), "Vorschau zum Entfernen"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-entfernen.png")); Klick(f, "Abbrechen");
-            Ist(Steht(f, "1 Änderung vorgemerkt") && Haken(f, "Probe Zwei 2.0").IsChecked == true, "Abbrechen lässt es vorgemerkt"); Klick(f, "Probe Zwei 2.0"); Ist(Steht(f, "Noch nichts vorgemerkt"), "wieder abgewählt");
+            Ist(Steht(f, "1 Änderung") && Haken(f, "Probe Zwei 2.0").IsChecked == true, "Abbrechen lässt es vorgemerkt"); Klick(f, "Probe Zwei 2.0"); Ist(!Da(f, "Anwenden"), "wieder abgewählt");
             f.aufDemPc = pc; f.installiert = inst;
         }
         // Echte Zeilen dieses PCs dürfen nie BatteryHub über WinGet anbieten. Danach ein erfundenes GitHub-Update bis zur Vorschau, dann Abbrechen.
@@ -297,13 +362,13 @@ namespace WindowsUtilityTools
             f.updates = new List<ProgrammUpdate> { new ProgrammUpdate { Id = Json.Lade<Dictionary<string, string[][]>>("programme.json").Values.SelectMany(x => x).First(p => p[1] == "BatteryHub")[0], Name = "BatteryHub", Alt = "1.1.5", Neu = "9.0" } }; f.updatesOffen = new List<string> { "TailRemote" };
             f.Oeffne("Programm-Updates"); Pumpe(200); Ist(Steht(f, "Auf GitHub nicht geprüft: TailRemote"), "Hinweis bei GitHub-Fehler"); Klick(f, "BatteryHub"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-programmupdate.png")); Klick(f, "Anwenden");
             Ist(Steht(f, "Das wird geändert") && Steht(f, "Von 1.1.5 auf 9.0 aktualisieren") && Steht(f, "github.com/krisgfx9/") && Steht(f, "Lizenzbedingungen"), "Vorschau GitHub-Update"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-programmupdate-vorschau.png")); Klick(f, "Abbrechen");
-            Klick(f, "BatteryHub"); Ist(Steht(f, "Noch nichts vorgemerkt"), "Update wieder abgewählt"); f.updates = echt; f.updatesOffen = offen;
+            Klick(f, "BatteryHub"); Ist(!Da(f, "Anwenden"), "Update wieder abgewählt"); f.updates = echt; f.updatesOffen = offen;
         }
         static void Pumpe(int ms) { var r = new DispatcherFrame(); var u = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(ms) }; u.Tick += (o, e) => { u.Stop(); r.Continue = false; }; u.Start(); Dispatcher.PushFrame(r); }
         static void Knips(Fenster f, string datei)
         {
             var c = (FrameworkElement)f.Content; var b = new RenderTargetBitmap((int)c.ActualWidth, (int)c.ActualHeight, 96, 96, PixelFormats.Pbgra32); var d = new DrawingVisual();
-            using (var z = d.RenderOpen()) { var r = new Rect(0, 0, c.ActualWidth, c.ActualHeight); z.DrawRectangle(f.Background, null, r); z.DrawRectangle(new VisualBrush(c), null, r); }
+            using (var z = d.RenderOpen()) { var r = new Rect(0, 0, c.ActualWidth, c.ActualHeight); z.DrawRectangle(f.Background, null, r); z.DrawRectangle(new VisualBrush(c) { ViewboxUnits = BrushMappingMode.Absolute, Viewbox = r }, null, r); }
             b.Render(d); var p = new PngBitmapEncoder(); p.Frames.Add(BitmapFrame.Create(b)); using (var s = File.Create(datei)) p.Save(s);
         }
     }

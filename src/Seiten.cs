@@ -84,7 +84,7 @@ namespace WindowsUtilityTools
         List<Muell> muell = Aufraeumen.Liste();
         List<Geraet> geraete;
         internal List<Punkt> punkte;
-        internal GitHub.Release neueVersion; string updateStand; bool updateGesucht;
+        internal GitHub.Release neueVersion; string updateStand; bool updateGesucht, sucht; internal bool geprueft;
         bool muellFertig;
         readonly Dictionary<string, string> ladefehler = new Dictionary<string, string>();
         readonly Dictionary<ImageSource, double> helligkeit = new Dictionary<ImageSource, double>();
@@ -123,7 +123,7 @@ namespace WindowsUtilityTools
         {
             var da = new HashSet<string>(AlleProgramme.Where(IstInstalliert).Select(p => "p:" + p[0]));
             var weg = aufDemPc == null || vorhandeneApps == null ? null : new HashSet<string>(Entfernbar().Select(p => p.K));
-            if (auftrag.RemoveAll(p => da.Contains(p.K) || (weg != null && p.K.StartsWith("d:") && !weg.Contains(p.K))) > 0) { ZeichneNav(); ZeichneFuss(); }
+            if (auftrag.RemoveAll(p => da.Contains(p.K) || (weg != null && p.K.StartsWith("d:") && !weg.Contains(p.K))) > 0) { ZeichneNav(); ZeichneUnten(); }
         }
         // Was auf diesem PC kein Icon hat, bekommt eins aus dem Internet.
         void LadeNetzIcons()
@@ -196,7 +196,7 @@ namespace WindowsUtilityTools
         Posten PostenAutostart(AutostartEintrag e)
         {
             var an = !e.An;
-            return new Posten { K = "s:" + e.Schluessel, Name = e.Name, Art = an ? "Autostart einschalten" : "Autostart ausschalten", VerlaufArt = an ? "Autostart eingeschaltet" : "Autostart ausgeschaltet", VerlaufSchluessel = "s:" + e.Schluessel, Tun = z => Autostart.Setze(e, an) };
+            return new Posten { K = "s:" + e.Schluessel, Name = e.Name, Art = an ? "Autostart einschalten" : "Autostart ausschalten", VerlaufArt = an ? "Autostart eingeschaltet" : "Autostart ausgeschaltet", VerlaufSchluessel = "s:" + e.Schluessel, Details = () => e.Quelle + ": " + e.Befehl + "\n" + (an ? "Aus → An" : "An → Aus"), Tun = z => Autostart.Setze(e, an) };
         }
         Posten PostenUpdate(ProgrammUpdate u) { return new Posten { K = "v:" + u.Id, Name = u.Name, Art = "Von " + u.Alt + " auf " + u.Neu + " aktualisieren", VerlaufArt = "Aktualisiert von " + u.Alt + " auf " + u.Neu, Tun = z => { if (GitHub.Ist(u.Id)) GitHub.Installiere(u.Id, z); else Winget.Aktualisiere(u.Id, z); }, Details = GitHubDetails(u.Id) }; }
         Posten PostenMuell(Muell m) { return new Posten { K = "c:" + m.Id, Name = m.Name, Art = "Löschen, " + Groesse(m.Groesse), VerlaufArt = "Gelöscht, etwa " + Groesse(m.Groesse), Risiko = m.Risiko, Tun = z => m.Loesche() }; }
@@ -380,7 +380,7 @@ namespace WindowsUtilityTools
         void SeiteUebersicht()
         {
             Kopf("Übersicht", null);
-            if (neueVersion != null) { var u = Karte(Zeile(null, "Version " + Aktualisierung.LiesVersion(neueVersion.tag_name) + " ist da", "Du benutzt Version " + Aktualisierung.Jetzige + ".", 0, true, Knopf("Jetzt aktualisieren", () => { var y = InstalliereUpdate(); }, "Haupt"))); u.Margin = new Thickness(0, 12, 0, 0); inhalt.Children.Add(u); }
+            if (neueVersion != null) { var u = Karte(Zeile(null, "Version " + Aktualisierung.LiesVersion(neueVersion.tag_name) + " ist da", "Du benutzt Version " + laufend + ".", 0, true, Knopf("Jetzt aktualisieren", () => { var y = Wechsle(neueVersion); }, "Haupt"))); u.Margin = new Thickness(0, 12, 0, 0); inhalt.Children.Add(u); }
             if (Konto.Abweichend) inhalt.Children.Add(Kasten("Das Programm läuft unter dem Konto „" + Environment.UserName + "“, angemeldet ist aber „" + Konto.Angemeldet() + "“. Persönliche Einstellungen würden im falschen Konto geändert."));
             var g = new System.Windows.Controls.Primitives.UniformGrid { Columns = 4 };
             g.SizeChanged += (o, e) => { var n = Math.Max(2, (int)(e.NewSize.Width / 215)); if (g.Columns != n) g.Columns = n; };
@@ -590,7 +590,7 @@ namespace WindowsUtilityTools
                         Details = () => string.Join("\n", UpdateTweaks.Where(u => u.id != x.id && TweakKern.Aktiv(u)).Select(u => TweakKern.Vorschau(u, false)).Concat(x.reg == null ? new string[0] : new[] { TweakKern.Vorschau(x, true) })),
                         Tun = z => { foreach (var u in UpdateTweaks.Where(u => u.id != x.id && (TweakKern.Aktiv(u) || Speicher.Hole(u.id) != null))) TweakKern.Ausschalten(u); if (x.reg != null) TweakKern.Einschalten(x); }
                     });
-                    ZeichneNav(); ZeichneFuss();
+                    ZeichneNav(); ZeichneUnten();
                 };
                 inhalt.Children.Add(r);
             }
@@ -616,9 +616,7 @@ namespace WindowsUtilityTools
                 catch (System.ComponentModel.Win32Exception x) { Melde("Ließ sich nicht öffnen: " + x.Message); }
                 return;
             }
-            var s = new StackPanel(); s.Children.Add(Text(w.text)); s.Children.Add(Kasten(w.befehl));
-            if (!await Frage(w.name, s, w.knopf)) return;
-            await Fuehre(new List<Posten> { new Posten { K = "w:" + w.id, Name = w.name, Art = w.knopf, Neustart = w.neustart ? "pc" : null, VerlaufArt = "Werkzeug ausgeführt", Tun = z => Ausfuehrer.PowerShell(w.befehl, z) } }, true);
+            await Fuehre(new List<Posten> { new Posten { K = "w:" + w.id, Name = w.name, Art = w.knopf, Text = w.text, Risiko = w.risiko, Details = () => w.befehl, Neustart = w.neustart ? "pc" : null, VerlaufArt = "Werkzeug ausgeführt", Tun = z => Ausfuehrer.PowerShell(w.befehl, z) } }, true);
         }
 
         void SeiteAufraeumen()
@@ -728,21 +726,47 @@ namespace WindowsUtilityTools
         static bool SucheBeimStart { get { return Registrierung.Lies(Einstellungen, "UpdateSuche") as string != "aus"; } }
         async Task SucheUpdate(bool melden)
         {
-            updateStand = "Es wird nach Updates gesucht …"; if (seite == "Einstellungen") Zeichne();
-            try { neueVersion = await Task.Run(new Func<GitHub.Release>(Aktualisierung.Suche)); updateStand = neueVersion == null ? "Du hast die neueste Version." : "Version " + Aktualisierung.LiesVersion(neueVersion.tag_name) + " ist verfügbar."; }
-            catch (Exception x) { Protokoll.Schreib("Update-Suche: " + x); updateStand = x is InvalidOperationException ? x.Message : "Die Suche ist fehlgeschlagen: " + x.Message; }
+            if (sucht) return;
+            sucht = true; updateStand = "Es wird nach Updates gesucht …"; ZeichneUnten(); if (seite == "Einstellungen") Zeichne();
+            try { neueVersion = await Task.Run(new Func<GitHub.Release>(Aktualisierung.Suche)); updateStand = neueVersion == null ? "Du hast die neueste Version." : "Version " + Aktualisierung.LiesVersion(neueVersion.tag_name) + " ist verfügbar."; geprueft = true; }
+            catch (Exception x) { geprueft = false; Protokoll.Schreib("Update-Suche: " + x); updateStand = x is InvalidOperationException ? x.Message : "Die Suche ist fehlgeschlagen: " + x.Message; }
+            sucht = false; ZeichneUnten();
             if (beschaeftigt) return;
             if (seite == "Einstellungen" || (seite == "Übersicht" && neueVersion != null)) Zeichne();
             if (melden) Melde(updateStand);
         }
-        async Task InstalliereUpdate()
+        // Update und ältere Version laufen über denselben Weg: laden, Prüfsumme vergleichen, austauschen, neu starten.
+        async Task Wechsle(GitHub.Release r)
         {
-            var r = neueVersion; var s = new StackPanel();
-            s.Children.Add(Text("Die neue Version wird von GitHub geladen, mit der Prüfsumme verglichen und ersetzt diese Datei. Danach startet das Programm neu."));
+            if (beschaeftigt) return;
+            var v = Aktualisierung.LiesVersion(r.tag_name); var zurueck = v < laufend; var s = new StackPanel();
+            s.Children.Add(Text((zurueck ? "Die ältere Version" : "Die neue Version") + " wird von GitHub geladen, mit der Prüfsumme verglichen und ersetzt diese Datei. Danach startet das Programm neu."));
+            if (zurueck) s.Children.Add(Hinweis("Neuere Funktionen fehlen dann. Das Update wird dir weiter angeboten, aber nicht von selbst installiert."));
             if (auftrag.Count > 0) s.Children.Add(Hinweis(Zahl(auftrag.Count) + " vorgemerkt. Der Auftrag geht beim Neustart verloren."));
             if (!string.IsNullOrWhiteSpace(r.body)) s.Children.Add(Kasten(r.body.Length > 1500 ? r.body.Substring(0, 1500) + " …" : r.body.Trim()));
-            if (!await Frage("Auf Version " + Aktualisierung.LiesVersion(r.tag_name) + " aktualisieren?", s, "Aktualisieren")) return;
-            if (await Warte("Update", "Die neue Version wird geladen …", z => Aktualisierung.Installiere(r, z))) Close();
+            if (!await Frage(zurueck ? "Zu Version " + v + " wechseln?" : "Auf Version " + v + " aktualisieren?", s, zurueck ? "Wechseln" : "Aktualisieren")) return;
+            if (await Warte(zurueck ? "Version wechseln" : "Update", "Version " + v + " wird geladen …", z => Aktualisierung.Installiere(r, z))) Close();
+        }
+        // Tests setzen erfundene Releases und eine andere laufende Version ein.
+        internal Func<List<GitHub.Release>> holeReleases = Aktualisierung.Alle;
+        internal Version laufend = Aktualisierung.Jetzige;
+        async Task AeltereVersion()
+        {
+            List<GitHub.Release> l = null;
+            if (!await Warte("Ältere Versionen", "Die Versionen werden von GitHub geholt …", z => l = Aktualisierung.Aeltere(holeReleases(), laufend))) return;
+            var s = new StackPanel(); GitHub.Release wahl = null; Button erster = null;
+            if (l.Count == 0) s.Children.Add(Text("Es gibt keine ältere Version, die sich mit Prüfsumme laden lässt."));
+            else { var h = Hinweis("Ältere Versionen kennen neuere Funktionen nicht. Du benutzt Version " + laufend + "."); ((FrameworkElement)h).Margin = new Thickness(0, 0, 0, 12); s.Children.Add(h); }
+            foreach (var x in l)
+            {
+                var r = x; var name = "Version " + Aktualisierung.LiesVersion(r.tag_name); var d = Text(Aktualisierung.Datum(r), "Leise"); d.Margin = new Thickness(24, 0, 0, 0);
+                var b = new Button { Content = Zeile(null, name, null, 0, true, d), HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(14, 9, 14, 10), Margin = new Thickness(0, 0, 0, 8) };
+                AutomationProperties.SetName(b, name + " vom " + Aktualisierung.Datum(r)); b.Click += (o, e) => { wahl = r; abbrechen(); }; s.Children.Add(b);
+                erster = erster ?? b;
+            }
+            var frage = Frage("Ältere Version", s, null, l.Count == 0 ? "Schließen" : "Abbrechen"); if (erster != null) FokusAuf(erster);
+            await frage;
+            if (wahl != null) await Wechsle(wahl);
         }
 
         void SeiteEinstellungen()
@@ -767,8 +791,8 @@ namespace WindowsUtilityTools
             if (stil == "technik") inhalt.Children.Add(Leer("Dieser Stil ist immer dunkel."));
             else { inhalt.Children.Add(wahl("hell", "Hell", null, hell == "light", null, () => Stelle(null, null, "light", true))); inhalt.Children.Add(wahl("hell", "Dunkel", null, hell == "dark", null, () => Stelle(null, null, "dark", true))); }
             inhalt.Children.Add(Titel("Updates"));
-            var knopf = neueVersion != null ? Knopf("Jetzt aktualisieren", () => { var y = InstalliereUpdate(); }, "Haupt") : Knopf("Nach Updates suchen", () => { var y = SucheUpdate(true); });
-            inhalt.Children.Add(Karte(Zeile(null, "Version " + Aktualisierung.Jetzige, updateStand ?? "Neue Versionen kommen von GitHub.", 0, true, knopf)));
+            var knopf = neueVersion != null ? Knopf("Jetzt aktualisieren", () => { var y = Wechsle(neueVersion); }, "Haupt") : Knopf("Nach Updates suchen", () => { var y = SucheUpdate(true); });
+            inhalt.Children.Add(Karte(Zeile(null, "Version " + laufend, updateStand ?? "Neue Versionen kommen von GitHub.", 0, true, knopf)));
             var auto = new CheckBox { Style = (Style)FindResource("Schalter"), IsChecked = SucheBeimStart }; AutomationProperties.SetName(auto, "Beim Start nach Updates suchen");
             auto.Click += (o, e) => Registrierung.Schreib(Einstellungen, "UpdateSuche", auto.IsChecked == true ? "an" : "aus", RegistryValueKind.String);
             inhalt.Children.Add(Karte(Zeile(null, "Beim Start nach Updates suchen", "Fragt nur die neueste Version bei GitHub ab.", 0, false, auto)));

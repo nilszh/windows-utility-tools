@@ -21,11 +21,11 @@ Das Programm braucht Administratorrechte. Die .exe ist nicht signiert, deshalb k
 - **Deinstallieren:** alle Programme auf dem PC, auch solche, die nicht in der Liste stehen
 - **Tweaks:** Datenschutz, Werbung, Explorer, Taskleiste, Spiele und System
 - **Windows-Apps, Autostart, Windows Update, Werkzeuge und Aufräumen**
-- **Wiederherstellung:** Wiederherstellungspunkte erstellen, laden und löschen. Vor jeder Änderung am System fragt das Programm, ob es einen Punkt anlegen soll.
-- **Updates:** Das Programm sucht beim Start auf GitHub nach einer neuen Version und installiert sie auf Wunsch. Die Suche lässt sich ausschalten.
+- **Wiederherstellung:** Wiederherstellungspunkte erstellen, laden und löschen. Vor jeder Änderung am System legt das Programm einen Punkt an, wenn du den Haken in der Bestätigung nicht entfernst.
+- **Updates:** Das Programm sucht beim Start auf GitHub nach einer neuen Version und installiert sie auf Wunsch. Die Suche lässt sich ausschalten. Ein Klick auf die Version unten links sucht von Hand, installiert das Update oder wechselt zu einer älteren Version (ab 0.2.0).
 - **Verlauf:** vor jedem Tweak werden die bisherigen Werte gesichert und lassen sich zurückholen
 
-Nichts wird sofort geändert. Alles sammelt sich als Auftrag und wird vor dem Anwenden mit altem und neuem Wert angezeigt. Ausnahme sind die Werkzeuge, sie starten einzeln nach einer Rückfrage.
+Nichts wird sofort geändert. Alles sammelt sich unten links als Auftrag und wird vor dem Anwenden mit altem und neuem Wert angezeigt. Ausnahme sind die Werkzeuge, sie starten einzeln nach einer Rückfrage.
 
 ## Icons
 

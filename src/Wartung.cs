@@ -15,8 +15,11 @@ namespace WindowsUtilityTools
 {
     public static class Aktualisierung
     {
+        // Einzige Stelle für das eigene GitHub-Projekt und den Namen der .exe in den Releases.
         const string Id = @"github:nilszh/windows-utility-tools#^WindowsUtilityTools\.exe$";
         public const string Schalter = "--nach-update";
+        // Ab hier kennt WUT den Schalter und das Selbst-Update. Davor gäbe es keinen Weg zurück.
+        static readonly Version Erste = new Version(0, 2, 0);
         static string Exe { get { return Assembly.GetExecutingAssembly().Location; } }
         public static Version Jetzige { get { var v = Assembly.GetExecutingAssembly().GetName().Version; return new Version(v.Major, v.Minor, v.Build); } }
 
@@ -29,17 +32,38 @@ namespace WindowsUtilityTools
         // Neuere Version oder null.
         public static GitHub.Release Suche()
         {
-            GitHub.Release r;
-            try { r = GitHub.Neueste(Id); }
+            var r = Hole(() => GitHub.Neueste(Id));
+            var v = LiesVersion(r.tag_name);
+            if (v == null) throw new InvalidOperationException("Die Version auf GitHub ist nicht lesbar: " + r.tag_name);
+            return v > Jetzige ? r : null;
+        }
+
+        static T Hole<T>(Func<T> f)
+        {
+            try { return f(); }
             catch (WebException x)
             {
                 var a = x.Response as HttpWebResponse;
                 if (a != null && a.StatusCode == HttpStatusCode.NotFound) throw new InvalidOperationException("Auf GitHub gibt es noch keine öffentliche Version.");
                 throw new InvalidOperationException("GitHub ist nicht erreichbar: " + x.Message);
             }
-            var v = LiesVersion(r.tag_name);
-            if (v == null) throw new InvalidOperationException("Die Version auf GitHub ist nicht lesbar: " + r.tag_name);
-            return v > Jetzige ? r : null;
+        }
+
+        public static List<GitHub.Release> Alle() { return Hole(() => GitHub.Alle(Id, 10000)); }
+
+        // Was älter ist als „jetzt“ und sich genauso prüfen und austauschen lässt wie ein Update. Neueste zuerst.
+        public static List<GitHub.Release> Aeltere(IEnumerable<GitHub.Release> alle, Version jetzt)
+        {
+            return alle.Where(r => !r.draft && !r.prerelease).Select(r => new { R = r, V = LiesVersion(r.tag_name) })
+                .Where(x => x.V != null && x.V < jetzt && x.V >= Erste && Ladbar(x.R)).OrderByDescending(x => x.V).Select(x => x.R).ToList();
+        }
+        static bool Ladbar(GitHub.Release r)
+        {
+            try { return r.assets != null && GitHub.Waehle(r, Id) != null; } catch (InvalidOperationException) { return false; }
+        }
+        public static string Datum(GitHub.Release r)
+        {
+            DateTime d; return DateTime.TryParse(r.published_at, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out d) ? Zeit.Datum(d) : "";
         }
 
         // Lädt, prüft, tauscht die .exe aus und startet sie. Danach muss sich das Programm beenden.
@@ -52,8 +76,8 @@ namespace WindowsUtilityTools
                 using (GitHub.LadeGeprueft(d, neu, FileShare.Read | FileShare.Delete))
                 {
                     Tausche(Exe, neu);
-                    Protokoll.Schreib("Update auf " + r.tag_name + ", " + d.digest);
-                    zeile("Die neue Version wird gestartet …");
+                    Protokoll.Schreib("Wechsel auf " + r.tag_name + ", " + d.digest);
+                    zeile("Version " + LiesVersion(r.tag_name) + " wird gestartet …");
                     try { using (Process.Start(new ProcessStartInfo(Exe, Schalter) { UseShellExecute = false })) { } }
                     catch (Exception) { File.Move(Exe, neu); File.Move(Exe + ".alt", Exe); throw; }
                 }

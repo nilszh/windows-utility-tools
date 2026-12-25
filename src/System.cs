@@ -182,7 +182,7 @@ namespace WindowsUtilityTools
     public static class GitHub
     {
         public class Datei { public string name, browser_download_url, digest; }
-        public class Release { public string tag_name, body; public Datei[] assets; }
+        public class Release { public string tag_name, body, published_at; public bool draft, prerelease; public Datei[] assets; }
         static readonly Regex Form = new Regex(@"^github:([\w.-]+/[\w.-]+)#(.+)$");
         public static bool Ist(string id) { return Form.IsMatch(id); }
         public static string Projekt(string id) { return Form.Match(id).Groups[1].Value; }
@@ -207,6 +207,12 @@ namespace WindowsUtilityTools
         public static Release Neueste(string id, int warten = 30000)
         {
             using (var l = new StreamReader(Hole("https://api.github.com/repos/" + Projekt(id) + "/releases/latest", warten), Encoding.UTF8)) return Json.Lies<Release>(l.ReadToEnd());
+        }
+
+        // Die letzten 100 Veröffentlichungen, neueste zuerst.
+        public static List<Release> Alle(string id, int warten = 30000)
+        {
+            using (var l = new StreamReader(Hole("https://api.github.com/repos/" + Projekt(id) + "/releases?per_page=100", warten), Encoding.UTF8)) return Json.Lies<List<Release>>(l.ReadToEnd());
         }
 
         // Lädt in eine Datei und prüft sie. Der zurückgegebene Zugriff verhindert, dass sie vor dem Start jemand austauscht.
