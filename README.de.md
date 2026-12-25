@@ -33,7 +33,7 @@ Nichts wird sofort geändert. Alles sammelt sich unten rechts als Auftrag und wi
 
 ## Umstieg von „Windows Utility Tools“
 
-So hieß WUT bis Version 0.3.1. Diese Versionen finden das Update auf 0.4.0 nicht selbst, lade es einmal von Hand. Einstellungen, gesicherte Werte und Verlauf übernimmt WUT beim ersten Start, die alten bleiben liegen. Versionen vor 0.4.0 gibt es nur noch von Hand über [Releases](https://github.com/nilszh/win-utility-tools/releases).
+So hieß WUT bis Version 0.3.1. Diese Versionen finden 0.4.0 und neuer nicht selbst, lade die neueste Version einmal von Hand. Einstellungen, gesicherte Werte und Verlauf übernimmt WUT beim ersten Start, die alten bleiben liegen. Versionen vor 0.4.0 gibt es nur noch von Hand über [Releases](https://github.com/nilszh/win-utility-tools/releases).
 
 ## Icons
 

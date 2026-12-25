@@ -33,7 +33,7 @@ Nothing changes right away. Everything you choose is queued in the lower right a
 
 ## Moving from “Windows Utility Tools”
 
-That was WUT's name up to version 0.3.1. Those versions can't find the update to 0.4.0 themselves, so download it manually once. WUT takes over your settings, backed-up values, and history the first time it starts and leaves the old ones in place. Versions before 0.4.0 are only available manually from [Releases](https://github.com/nilszh/win-utility-tools/releases).
+That was WUT's name up to version 0.3.1. Those versions can't find 0.4.0 or later themselves, so download the latest version manually once. WUT takes over your settings, backed-up values, and history the first time it starts and leaves the old ones in place. Versions before 0.4.0 are only available manually from [Releases](https://github.com/nilszh/win-utility-tools/releases).
 
 ## Icons
 
