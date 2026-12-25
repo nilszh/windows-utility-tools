@@ -190,7 +190,7 @@ namespace WindowsUtilityTools
         internal static Stream Hole(string url, int warten = 30000)
         {
             var a = (System.Net.HttpWebRequest)System.Net.WebRequest.Create(url);
-            a.UserAgent = "WindowsUtilityTools"; a.Timeout = warten; a.ReadWriteTimeout = 60000;
+            a.UserAgent = "WindowsUtilityTools"; a.Timeout = warten; a.ReadWriteTimeout = warten * 2; a.ServicePoint.ConnectionLimit = 8;
             return a.GetResponse().GetResponseStream();
         }
 
@@ -204,9 +204,9 @@ namespace WindowsUtilityTools
             return d;
         }
 
-        public static Release Neueste(string id)
+        public static Release Neueste(string id, int warten = 30000)
         {
-            using (var l = new StreamReader(Hole("https://api.github.com/repos/" + Projekt(id) + "/releases/latest"), Encoding.UTF8)) return Json.Lies<Release>(l.ReadToEnd());
+            using (var l = new StreamReader(Hole("https://api.github.com/repos/" + Projekt(id) + "/releases/latest", warten), Encoding.UTF8)) return Json.Lies<Release>(l.ReadToEnd());
         }
 
         // Lädt in eine Datei und prüft sie. Der zurückgegebene Zugriff verhindert, dass sie vor dem Start jemand austauscht.
@@ -244,6 +244,93 @@ namespace WindowsUtilityTools
                 }
             }
             finally { try { Directory.Delete(ordner, true); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
+        }
+    }
+
+    // Updates für die Programme mit GitHub-Kennung. WinGet kennt sie nicht und ordnet sie teils nur nach dem Namen einem fremden Paket zu.
+    public static class GitHubUpdates
+    {
+        // Woran der Installer eines Projekts zu erkennen ist: Name des Uninstall-Schlüssels, wenn er eindeutig ist, und Hersteller, wenn er einen einträgt.
+        // Der Hersteller muss genau stimmen: "Battery Hub contributors" ist das fremde Battery Hub.
+        static readonly Dictionary<string, string[]> Kennzeichen = new Dictionary<string, string[]>
+        {
+            { "krisgfx9/Wireless-Device-Battery-Monitor", new[] { "{7E0B5C2A-3F4D-4C8E-9B61-2D5A8F1C4E93}_is1", "BatteryHub contributors" } },
+            { "LewisOrton/tailremote", new[] { null, "TailRemote" } },
+            { "PilzNagel/Sidekick-Monitor", new[] { "aae8d241-3176-5e88-b5ce-91816d5c40f7", null } }
+        };
+        public static bool Bekannt(string id) { return Kennzeichen.ContainsKey(GitHub.Projekt(id)); }
+
+        // true: der Eintrag gehört zu diesem Programm, false: er gehört nicht dazu, null: gleicher Name ohne Hersteller, also unklar.
+        public static bool? Gehoert(ArpEintrag e, string[] p)
+        {
+            var k = Kennzeichen[GitHub.Projekt(p[0])];
+            if (k[0] != null && e.Arp.EndsWith("\\" + k[0], StringComparison.OrdinalIgnoreCase)) return true;
+            if (!e.Name.StartsWith(p[1], StringComparison.OrdinalIgnoreCase)) return false;
+            if (string.IsNullOrEmpty(e.Hersteller)) return null;
+            return k[1] != null && e.Hersteller.Equals(k[1], StringComparison.OrdinalIgnoreCase);
+        }
+
+        // Verwirft WinGet-Zeilen, die eines dieser Programme meinen. WinGet nennt Namen und Version des installierten Eintrags.
+        // Heißt ein fremdes Programm genauso, zählt die Version. Ist auch sie gleich oder unbekannt, bleibt die Zeile weg.
+        public static List<ProgrammUpdate> Bereinige(IEnumerable<ProgrammUpdate> winget, IEnumerable<ArpEintrag> alle, IEnumerable<string[]> programme)
+        {
+            var eigene = programme.Where(p => GitHub.Ist(p[0])).ToList(); var da = alle.Where(e => e.Name != "" && !e.Versteckt).ToList();
+            return winget.Where(u =>
+            {
+                var gekuerzt = u.Name.EndsWith("…"); var name = u.Name.TrimEnd('…', ' ');
+                var gleich = da.Where(e => gekuerzt ? e.Name.StartsWith(name, StringComparison.OrdinalIgnoreCase) : e.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).ToLookup(e => eigene.Any(p => Gehoert(e, p) != false));
+                return !gleich[true].Any() || (gleich[false].Any(e => Vergleiche(e.Version, u.Alt) == 0) && !gleich[true].Any(e => Vergleiche(e.Version, u.Alt) == 0));
+            }).ToList();
+        }
+
+        // Vergleicht Zahl für Zahl, fehlende Stellen zählen als 0. null, wenn eine Version nicht lesbar ist.
+        public static int? Vergleiche(string a, string b)
+        {
+            var x = Zahlen(a); var y = Zahlen(b); if (x == null || y == null) return null;
+            for (int i = 0; i < Math.Max(x.Length, y.Length); i++)
+            {
+                var c = (i < x.Length ? x[i] : 0).CompareTo(i < y.Length ? y[i] : 0); if (c != 0) return c;
+            }
+            return 0;
+        }
+        static int[] Zahlen(string s)
+        {
+            var m = Regex.Match((s ?? "").Trim(), @"^v?([0-9]{1,9}(\.[0-9]{1,9})*)\z", RegexOptions.IgnoreCase);
+            return m.Success ? m.Groups[1].Value.Split('.').Select(int.Parse).ToArray() : null;
+        }
+
+        // Fragt nur für installierte Programme nach, alle gleichzeitig. Was nicht klappt oder zu lange dauert, landet in „offen“.
+        public static List<ProgrammUpdate> Suche(IEnumerable<ArpEintrag> alle, IEnumerable<string[]> programme, Func<string, GitHub.Release> neueste, int warten, List<string> offen)
+        {
+            var da = alle.ToList();
+            var l = programme.Where(p => GitHub.Ist(p[0])).Select(p => new { P = p, Alt = da.Where(e => Gehoert(e, p) == true).Select(e => e.Version).Aggregate((string)null, (a, b) => a == null || Vergleiche(b, a) > 0 ? b : a) })
+                .Where(x => x.Alt != null).Select(x => new { x.P, Frage = System.Threading.Tasks.Task.Run(() => Pruefe(x.P, x.Alt, neueste)) }).ToList();
+            System.Threading.Tasks.Task.WaitAll(l.Select(x => (System.Threading.Tasks.Task)x.Frage).ToArray(), warten);
+            var gut = new List<ProgrammUpdate>();
+            foreach (var x in l) if (!x.Frage.IsCompleted || !x.Frage.Result.Item1) offen.Add(x.P[1]); else if (x.Frage.Result.Item2 != null) gut.Add(x.Frage.Result.Item2);
+            return gut;
+        }
+        static Tuple<bool, ProgrammUpdate> Pruefe(string[] p, string alt, Func<string, GitHub.Release> neueste)
+        {
+            try
+            {
+                var r = neueste(p[0]); var c = Vergleiche(r.tag_name, alt);
+                if (c == null) throw new InvalidOperationException("Version nicht lesbar: " + alt + " und " + r.tag_name);
+                if (c <= 0) return Tuple.Create(true, (ProgrammUpdate)null);
+                GitHub.Waehle(r, p[0]);
+                return Tuple.Create(true, new ProgrammUpdate { Id = p[0], Name = p[1], Alt = alt, Neu = r.tag_name.Trim().TrimStart('v', 'V') });
+            }
+            // Ein Fehler hier darf die übrige Liste nie verhindern.
+            catch (Exception x) { Protokoll.Schreib("GitHub-Update " + p[1] + ": " + x.Message); return Tuple.Create(false, (ProgrammUpdate)null); }
+        }
+
+        // Alles für die Seite „Programm-Updates“. GitHub wird gefragt, während WinGet noch sucht.
+        public static List<ProgrammUpdate> Alle(IEnumerable<string[]> programme, List<string> offen)
+        {
+            var da = Installierte.Alle(); var liste = programme.ToList();
+            var g = System.Threading.Tasks.Task.Run(() => Suche(da, liste, id => GitHub.Neueste(id, 8000), 12000, offen));
+            var w = Bereinige(Winget.Updates(), da, liste);
+            return w.Concat(g.Result).OrderBy(u => u.Name, AbisZ.Regel).ToList();
         }
     }
 

@@ -26,7 +26,7 @@ namespace WindowsUtilityTools
             if (a.Length > 1) { Bilder(a[0], a[1]); Console.WriteLine(a[1] + ": " + fehler + " fehlgeschlagen"); return fehler; }
             Speicher.Basis = B + @"\Speicher";
             Weg();
-            try { Listen(); Rueckgaengig(); Kleines(); Sortierung(); Deinstallieren(); Ordner(); } finally { Weg(); }
+            try { Listen(); Rueckgaengig(); Kleines(); Sortierung(); Deinstallieren(); Updates(); Ordner(); } finally { Weg(); }
             Console.WriteLine(gut + " bestanden, " + fehler + " fehlgeschlagen");
             return fehler == 0 ? 0 : 1;
         }
@@ -162,6 +162,38 @@ namespace WindowsUtilityTools
             foreach (var p in echt.Where(p => p.Fest)) Console.WriteLine("nicht entfernbar: " + p.Name);
         }
 
+        // Ohne Netz: WinGet-Zeilen, Einträge und GitHub-Antworten sind vorgegeben.
+        static void Updates()
+        {
+            var pr = Json.Lade<Dictionary<string, string[][]>>("programme.json").Values.SelectMany(x => x).ToList();
+            foreach (var p in pr.Where(p => GitHub.Ist(p[0]))) Ist(GitHubUpdates.Bekannt(p[0]), "Kennzeichen fehlt: " + p[1]);
+            Func<string, string, string, string, ArpEintrag> e = (k, n, v, h) => new ArpEintrag { Arp = @"ARP\Machine\X64\" + k, Name = n, Version = v, Hersteller = h };
+            var hub = e("{7E0B5C2A-3F4D-4C8E-9B61-2D5A8F1C4E93}_is1", "BatteryHub", "1.1.5", "BatteryHub contributors");
+            var side = e("aae8d241-3176-5e88-b5ce-91816d5c40f7", "Sidekick Monitor 1.0.11", "1.0.11", ""); var tail = e("TailRemote", "TailRemote", "2.4.0", "TailRemote");
+            Func<string, string, string, ArpEintrag[], bool> bleibt = (n, v, id, da) => GitHubUpdates.Bereinige(new[] { new ProgrammUpdate { Name = n, Id = id, Alt = v, Neu = "9.0" } }, da, pr).Count == 1;
+            const string fremdId = "DORON177.BatteryHub"; Func<string, string, ArpEintrag> fremd = (n, v) => e("3dbe5c54-f0bc-5ecd-8ed5-c18e28514bdd", n, v, "Battery Hub contributors");
+            Ist(!bleibt("BatteryHub", "1.1.5", fremdId, new[] { hub }), "falsche Zuordnung verworfen"); Ist(!bleibt("BatteryHub", "< 2.0", fremdId, new[] { hub }) && !bleibt("Battery…", "1.1.5", fremdId, new[] { hub }), "auch mit anderer Versionsangabe oder gekürztem Namen");
+            Ist(!bleibt("Sidekick Monitor 1.0.11", "1.0.11", "X.Y", new[] { side }) && !bleibt("TailRemote", "2.4.0", "X.Y", new[] { tail }), "Sidekick Monitor und TailRemote verworfen");
+            Ist(bleibt("Battery Hub 2.1.1", "2.1.1", fremdId, new[] { fremd("Battery Hub 2.1.1", "2.1.1") }) && bleibt("BatteryHub", "2.1.1", fremdId, new[] { fremd("BatteryHub", "2.1.1") }), "echtes fremdes Programm bleibt");
+            Ist(bleibt("Battery Hub 2.1.1", "2.1.1", fremdId, new[] { hub, fremd("Battery Hub 2.1.1", "2.1.1") }) && bleibt("BatteryHub", "2.1.1", fremdId, new[] { hub, fremd("BatteryHub", "2.1.1") }), "fremdes bleibt, wenn beide installiert sind");
+            Ist(!bleibt("BatteryHub", "1.1.5", fremdId, new[] { hub, fremd("BatteryHub", "2.1.1") }) && !bleibt("BatteryHub", "1.1.5", fremdId, new[] { hub, fremd("BatteryHub", "1.1.5") }) && !bleibt("BatteryHub", "Unknown", fremdId, new[] { hub, fremd("BatteryHub", "2.1.1") }), "im Zweifel kein Update");
+            Ist(!bleibt("BatteryHub", "1.1.5", fremdId, new[] { e("x", "BatteryHub", "1.1.5", "") }), "ohne Hersteller kein Update"); Ist(bleibt("Probe", "1.0", "Firma.Probe", new[] { hub, tail, side }), "andere Programme bleiben");
+
+            foreach (var t in new[] { "1.1.5|v1.1.5|0", "1.1.5|1.1.5.0|0", "1.2|1.2.0|0", "1.10|1.9.9|1", "V2|1.9|1", "1.1.4|v1.1.5|-1", "1.1.5|1.1.5.1|-1" }) { var x = t.Split('|'); var c = GitHubUpdates.Vergleiche(x[0], x[1]); Ist(c != null && Math.Sign(c.Value) == int.Parse(x[2]), "Versionsvergleich " + t); }
+            foreach (var t in new[] { null, "", "Unknown", "< 1.0", "v1.2-beta", "1..2", "99999999999" }) Ist(GitHubUpdates.Vergleiche(t, "1.0") == null, "Version nicht lesbar: " + t);
+
+            var gefragt = new System.Collections.Concurrent.ConcurrentBag<string>(); var offen = new List<string>();
+            Func<string, string, GitHub.Release> rel = (id, tag) => new GitHub.Release { tag_name = tag, assets = new[] { "BatteryHub-Setup-x.exe", "TailRemote-windows-x64-setup.exe", "Sidekick.Monitor.Setup.x.exe" }.Select(n => new GitHub.Datei { name = n, browser_download_url = "https://github.com/" + GitHub.Projekt(id) + "/x", digest = "sha256:" + new string('a', 64) }).ToArray() };
+            Func<ArpEintrag[], Func<string, GitHub.Release>, string> suche = (da, f) => { offen.Clear(); return string.Join("|", GitHubUpdates.Suche(da, pr, id => { gefragt.Add(id); return f(id); }, 5000, offen).Select(u => u.Name + " " + u.Alt + ">" + u.Neu)); };
+            Ist(suche(new[] { hub }, id => rel(id, "v1.1.5")) == "" && offen.Count == 0 && gefragt.Count == 1 && gefragt.First().Contains("krisgfx9"), "aktuell: kein Update, nur Installiertes gefragt");
+            Ist(suche(new[] { hub }, id => rel(id, "v1.2.0")) == "BatteryHub 1.1.5>1.2.0" && suche(new[] { hub }, id => rel(id, "v1.1.4")) == "", "nur neuere Version angezeigt"); gefragt = new System.Collections.Concurrent.ConcurrentBag<string>();
+            Ist(suche(new[] { fremd("BatteryHub", "1.0"), e("x", "BatteryHub", "1.0", "") }, id => rel(id, "v9")) == "" && gefragt.IsEmpty, "fremdes Programm nicht auf GitHub gefragt");
+            Ist(suche(new[] { hub, tail, side }, id => { if (id.Contains("krisgfx9")) throw new System.Net.WebException("Limit"); return rel(id, "v9.0"); }) == "TailRemote 2.4.0>9.0|Sidekick Monitor 1.0.11>9.0" && offen.SequenceEqual(new[] { "BatteryHub" }), "Fehler bei GitHub lässt den Rest stehen");
+            Ist(suche(new[] { hub }, id => rel(id, "neu")) == "" && offen.Count == 1 && suche(new[] { hub }, id => new GitHub.Release { tag_name = "v9", assets = new GitHub.Datei[0] }) == "" && offen.Count == 1, "unlesbare Version oder kein Installer: kein Update");
+            offen.Clear(); var uhr = System.Diagnostics.Stopwatch.StartNew(); Ist(GitHubUpdates.Suche(new[] { hub }, pr, id => { System.Threading.Thread.Sleep(3000); return rel(id, "v9"); }, 200, offen).Count == 0 && offen.Count == 1 && uhr.ElapsedMilliseconds < 2000, "Zeitlimit hält");
+            using (var beide = new System.Threading.Barrier(3)) Ist(suche(new[] { hub, tail, side }, id => { if (!beide.SignalAndWait(4000)) throw new TimeoutException(); return rel(id, "v1.0"); }) == "" && offen.Count == 0, "gleichzeitig gefragt");
+        }
+
         static void Ordner()
         {
             var o = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "wut-" + Guid.NewGuid().ToString("N")); var ziel = o + "-ziel";
@@ -222,7 +254,7 @@ namespace WindowsUtilityTools
             Klick(f, "Browser"); Ist(!Steht(f, "LibreWolf") && Steht(f, "Discord"), "Browser eingeklappt"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-zu.png")); Klick(f, "Browser"); Ist(Steht(f, "LibreWolf"), "Browser ausgeklappt");
             Klick(f, "Alle einklappen"); Ist(!Steht(f, "Discord") && !Steht(f, "Blender"), "alle eingeklappt"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-allezu.png")); Klick(f, "Alle ausklappen"); Ist(Steht(f, "Discord"), "alle ausgeklappt");
             var gross = f.Height; f.Height = 3400; Pumpe(400); Knips(f, System.IO.Path.Combine(ordner, "ablauf-lang.png")); f.Oeffne("Deinstallieren"); Pumpe(300); Knips(f, System.IO.Path.Combine(ordner, "ablauf-deinstallieren.png")); f.Oeffne("Windows-Apps"); Pumpe(300); Knips(f, System.IO.Path.Combine(ordner, "ablauf-apps.png")); f.Height = gross;
-            Entfernen(f, ordner);
+            Entfernen(f, ordner); Aktualisieren(f, ordner);
             f.Oeffne("Tweaks"); Pumpe(200); Klick(f, "Aktivitätsverlauf ausschalten"); Klick(f, "Standort sperren"); Ist(Steht(f, "2 Änderungen vorgemerkt"), "zwei vorgemerkt");
             f.Oeffne("Programme"); Pumpe(200); if (!Symbole.Installiert("TailRemote")) { Klick(f, "TailRemote"); Ist(Steht(f, "3 Änderungen vorgemerkt") || Steht(f, "4 Änderungen vorgemerkt"), "TailRemote bringt Tailscale mit"); } Knips(f, System.IO.Path.Combine(ordner, "ablauf-tailremote.png"));
             Klick(f, "Anwenden"); Ist(Steht(f, "Das wird geändert") && Steht(f, "EnableActivityFeed"), "Vorschau"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-vorschau.png")); Klick(f, "Abbrechen");
@@ -255,6 +287,17 @@ namespace WindowsUtilityTools
             Ist(Steht(f, "Das wird geändert") && Steht(f, "Programm deinstallieren") && Steht(f, "WUT-Probe-2") && Steht(f, "Probe GmbH") && !Steht(f, "Lizenzbedingungen"), "Vorschau zum Entfernen"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-entfernen.png")); Klick(f, "Abbrechen");
             Ist(Steht(f, "1 Änderung vorgemerkt") && Haken(f, "Probe Zwei 2.0").IsChecked == true, "Abbrechen lässt es vorgemerkt"); Klick(f, "Probe Zwei 2.0"); Ist(Steht(f, "Noch nichts vorgemerkt"), "wieder abgewählt");
             f.aufDemPc = pc; f.installiert = inst;
+        }
+        // Echte Zeilen dieses PCs dürfen nie BatteryHub über WinGet anbieten. Danach ein erfundenes GitHub-Update bis zur Vorschau, dann Abbrechen.
+        static void Aktualisieren(Fenster f, string ordner)
+        {
+            var echt = f.updates; var offen = f.updatesOffen; Ist(echt != null, "Updates geladen"); if (echt == null) return;
+            if (Installierte.Alle().Any(e => e.Hersteller == "BatteryHub contributors")) Ist(!echt.Any(u => u.Id == "DORON177.BatteryHub" && u.Name == "BatteryHub"), "BatteryHub nicht über WinGet angeboten");
+            Console.WriteLine("BatteryHub in der echten Liste: " + echt.Count(u => u.Name.StartsWith("BatteryHub")) + ", auf GitHub nicht geprüft: " + offen.Count);
+            f.updates = new List<ProgrammUpdate> { new ProgrammUpdate { Id = Json.Lade<Dictionary<string, string[][]>>("programme.json").Values.SelectMany(x => x).First(p => p[1] == "BatteryHub")[0], Name = "BatteryHub", Alt = "1.1.5", Neu = "9.0" } }; f.updatesOffen = new List<string> { "TailRemote" };
+            f.Oeffne("Programm-Updates"); Pumpe(200); Ist(Steht(f, "Auf GitHub nicht geprüft: TailRemote"), "Hinweis bei GitHub-Fehler"); Klick(f, "BatteryHub"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-programmupdate.png")); Klick(f, "Anwenden");
+            Ist(Steht(f, "Das wird geändert") && Steht(f, "Von 1.1.5 auf 9.0 aktualisieren") && Steht(f, "github.com/krisgfx9/") && Steht(f, "Lizenzbedingungen"), "Vorschau GitHub-Update"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-programmupdate-vorschau.png")); Klick(f, "Abbrechen");
+            Klick(f, "BatteryHub"); Ist(Steht(f, "Noch nichts vorgemerkt"), "Update wieder abgewählt"); f.updates = echt; f.updatesOffen = offen;
         }
         static void Pumpe(int ms) { var r = new DispatcherFrame(); var u = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(ms) }; u.Tick += (o, e) => { u.Stop(); r.Continue = false; }; u.Start(); Dispatcher.PushFrame(r); }
         static void Knips(Fenster f, string datei)

@@ -79,7 +79,7 @@ namespace WindowsUtilityTools
         readonly HashSet<string> offen = new HashSet<string>();
         internal HashSet<string> installiert; HashSet<string> vorhandeneApps;
         internal List<Installiertes> aufDemPc;
-        List<ProgrammUpdate> updates;
+        internal List<ProgrammUpdate> updates; internal List<string> updatesOffen = new List<string>();
         List<AutostartEintrag> autostart = new List<AutostartEintrag>();
         List<Muell> muell = Aufraeumen.Liste();
         List<Geraet> geraete;
@@ -102,8 +102,8 @@ namespace WindowsUtilityTools
             Lade("Programme", () => { var i = Winget.Installiert(); foreach (var p in AlleProgramme) if (Symbole.Installiert(p[1], !GitHub.Ist(p[0]))) i.Add(p[0]); return i; }, x => { installiert = x; Bereinige(); }, "Übersicht", "Deinstallieren");
             Lade("Deinstallieren", () => { var l = Installierte.Liste(Installierte.Alle()); return Tuple.Create(l, l.ToDictionary(p => p.K, p => Symbole.Lade(p.Icon))); },
                 x => { aufDemPc = x.Item1; foreach (var b in x.Item2) if (b.Value != null) bilder[b.Key] = b.Value; Bereinige(); });
-            Lade("Programm-Updates", () => { var l = Winget.Updates(); return Tuple.Create(l, l.ToDictionary(u => u, u => Symbole.Lade(Symbole.PfadFuer(u.Name.TrimEnd('…', ' '))))); },
-                x => { updates = x.Item1; ImageSource b; foreach (var u in x.Item2) if (u.Value != null && !(bilder.TryGetValue("p:" + u.Key.Id, out b) && b != null)) bilder["p:" + u.Key.Id] = u.Value; }, "Übersicht");
+            Lade("Programm-Updates", () => { var offen = new List<string>(); var l = GitHubUpdates.Alle(AlleProgramme, offen); return Tuple.Create(l, l.ToDictionary(u => u, u => Symbole.Lade(Symbole.PfadFuer(u.Name.TrimEnd('…', ' ')))), offen); },
+                x => { updates = x.Item1; updatesOffen = x.Item3; ImageSource b; foreach (var u in x.Item2) if (u.Value != null && !(bilder.TryGetValue("p:" + u.Key.Id, out b) && b != null)) bilder["p:" + u.Key.Id] = u.Value; }, "Übersicht");
             Lade("Windows-Apps", () => WindowsApps.Vorhanden(Admin()), x => { vorhandeneApps = x; Bereinige(); }, "Programme", "Deinstallieren");
             Lade("Aufräumen", () => { foreach (var m in muell) m.Groesse = m.Messe(); return true; }, x => muellFertig = true, "Übersicht");
             Lade("Wiederherstellung", Wiederherstellung.Liste, x => punkte = x);
@@ -177,8 +177,9 @@ namespace WindowsUtilityTools
         Posten PostenProgramm(string[] p)
         {
             var id = p[0];
-            return new Posten { K = "p:" + id, Name = p[1], Art = "Programm installieren", VerlaufArt = "Programm installiert", Tun = z => { if (GitHub.Ist(id)) GitHub.Installiere(id, z); else Winget.Installiere(id, z); }, Details = !GitHub.Ist(id) ? (Func<string>)null : () => "Installer von github.com/" + GitHub.Projekt(id) + "\nWird mit der Prüfsumme von GitHub verglichen und öffnet ein eigenes Fenster." };
+            return new Posten { K = "p:" + id, Name = p[1], Art = "Programm installieren", VerlaufArt = "Programm installiert", Tun = z => { if (GitHub.Ist(id)) GitHub.Installiere(id, z); else Winget.Installiere(id, z); }, Details = GitHubDetails(id) };
         }
+        static Func<string> GitHubDetails(string id) { return !GitHub.Ist(id) ? (Func<string>)null : () => "Installer von github.com/" + GitHub.Projekt(id) + "\nWird mit der Prüfsumme von GitHub verglichen und öffnet ein eigenes Fenster."; }
         // Manche Programme brauchen ein zweites. Das kommt zuerst in den Auftrag.
         void MerkeProgramm(string[] p)
         {
@@ -197,7 +198,7 @@ namespace WindowsUtilityTools
             var an = !e.An;
             return new Posten { K = "s:" + e.Schluessel, Name = e.Name, Art = an ? "Autostart einschalten" : "Autostart ausschalten", VerlaufArt = an ? "Autostart eingeschaltet" : "Autostart ausgeschaltet", VerlaufSchluessel = "s:" + e.Schluessel, Tun = z => Autostart.Setze(e, an) };
         }
-        Posten PostenUpdate(ProgrammUpdate u) { return new Posten { K = "v:" + u.Id, Name = u.Name, Art = "Von " + u.Alt + " auf " + u.Neu + " aktualisieren", VerlaufArt = "Aktualisiert von " + u.Alt + " auf " + u.Neu, Tun = z => Winget.Aktualisiere(u.Id, z) }; }
+        Posten PostenUpdate(ProgrammUpdate u) { return new Posten { K = "v:" + u.Id, Name = u.Name, Art = "Von " + u.Alt + " auf " + u.Neu + " aktualisieren", VerlaufArt = "Aktualisiert von " + u.Alt + " auf " + u.Neu, Tun = z => { if (GitHub.Ist(u.Id)) GitHub.Installiere(u.Id, z); else Winget.Aktualisiere(u.Id, z); }, Details = GitHubDetails(u.Id) }; }
         Posten PostenMuell(Muell m) { return new Posten { K = "c:" + m.Id, Name = m.Name, Art = "Löschen, " + Groesse(m.Groesse), VerlaufArt = "Gelöscht, etwa " + Groesse(m.Groesse), Risiko = m.Risiko, Tun = z => m.Loesche() }; }
 
         // ---------- Zeilen ----------
@@ -518,9 +519,10 @@ namespace WindowsUtilityTools
 
         void SeiteUpdates()
         {
-            Kopf("Programm-Updates", "Neue Versionen für Programme, die WinGet kennt.");
+            Kopf("Programm-Updates", "Neue Versionen für Programme, die WinGet kennt oder die von GitHub kommen.");
             if (!Zustand(inhalt, "Programm-Updates", updates != null, "Es wird nach Updates gesucht …")) return;
-            if (updates.Count == 0) { inhalt.Children.Add(Leer("Alle Programme sind auf dem neuesten Stand.")); return; }
+            if (updatesOffen.Count > 0) inhalt.Children.Add(Kasten("Auf GitHub nicht geprüft: " + string.Join(", ", updatesOffen) + ". Versuche es später noch einmal."));
+            if (updates.Count == 0) { inhalt.Children.Add(Leer(updatesOffen.Count > 0 ? "Sonst sind alle Programme auf dem neuesten Stand." : "Alle Programme sind auf dem neuesten Stand.")); return; }
             var k = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
             var alle = Knopf("Alle auswählen", () => { foreach (var u in updates) Merke(PostenUpdate(u)); Zeichne(); }, "Haupt"); alle.Margin = new Thickness(0); k.Children.Add(alle);
             k.Children.Add(Knopf("Neu suchen", LadeAlles)); inhalt.Children.Add(k);
