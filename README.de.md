@@ -24,11 +24,12 @@ WUT startet auf Englisch. Für Deutsch öffnest du **Settings** und wählst ganz
 - **Programme:** installieren und aktualisieren über WinGet oder den Microsoft Store, einige direkt von GitHub oder vom Hersteller. Auswahl als Datei speichern und laden. Was schon installiert ist, ist ausgegraut.
 - **Deinstallieren:** alle Programme auf dem PC, auch solche, die nicht in der Liste stehen
 - **Tweaks:** Datenschutz, Werbung, Explorer, Taskleiste, Spiele und System
-- **Windows-Apps, Autostart, Windows Update, Werkzeuge und Aufräumen**
+- **Autostart:** festlegen, was mit Windows startet. Defekte Einträge, deren Programm zum Beispiel fehlt, sind markiert und lassen sich zusammen aufräumen. Jeden Eintrag kannst du löschen und über den Verlauf zurückholen.
+- **Windows-Apps, Windows Update, Werkzeuge und Aufräumen**
 - **Windows-ISO:** aus einer Original-ISO ein eigenes Installationsmedium für Windows 11 erstellen: ohne vorinstallierte Apps, mit den Treibern dieses PCs oder mit deinen vorgemerkten Tweaks. Mehr dazu [weiter unten](#windows-iso).
 - **Wiederherstellung:** Wiederherstellungspunkte erstellen, laden und löschen. Vor jeder Änderung am System legt das Programm einen Punkt an, wenn du den Haken in der Bestätigung nicht entfernst.
 - **Updates:** Das Programm sucht beim Start auf GitHub nach einer neuen Version und installiert sie auf Wunsch. Die Suche lässt sich ausschalten. Ein Klick auf die Version unten links sucht von Hand, installiert das Update oder wechselt zu einer älteren Version (ab 0.4.0). Darunter führen drei Symbole zum GitHub-Projekt, zur Webseite und zu Ko-Fi.
-- **Verlauf:** vor jedem Tweak werden die bisherigen Werte gesichert und lassen sich zurückholen
+- **Verlauf:** vor jedem Tweak werden die bisherigen Werte gesichert und lassen sich zurückholen, ebenso gelöschte Autostart-Einträge
 
 Nichts wird sofort geändert. Alles sammelt sich unten rechts als Auftrag und wird vor dem Anwenden mit altem und neuem Wert angezeigt. Ausnahme sind die Werkzeuge, sie starten einzeln nach einer Rückfrage.
 

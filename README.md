@@ -24,11 +24,12 @@ WUT starts in English. To switch to German, open **Settings** and choose **Deuts
 - **Programs:** install and update through WinGet or the Microsoft Store, a few directly from GitHub or the manufacturer. Save your selection to a file and load it again. Programs you already have are grayed out.
 - **Uninstall:** every program on your PC, including those that are not in the list
 - **Tweaks:** privacy, ads, File Explorer, taskbar, games, and system
-- **Windows apps, Startup, Windows Update, Tools, and Cleanup**
+- **Startup:** choose what starts with Windows. Broken entries, for example ones whose program is gone, are marked and can be cleaned up together. You can delete any entry and bring it back from the history.
+- **Windows apps, Windows Update, Tools, and Cleanup**
 - **Windows ISO:** make your own Windows 11 installation medium from an original ISO: without preinstalled apps, with the drivers of this PC, or with the tweaks you queued. See [below](#windows-iso).
 - **Restore:** create, load, and delete restore points. The program creates one before every change to the system, unless you clear the check box in the confirmation.
 - **Updates:** at startup, the program checks GitHub for a new version and installs it if you want. You can turn this check off. Click the version in the lower left to check manually, install the update, or switch to an older version (0.4.0 or later). The three icons below it lead to the GitHub project, the website, and Ko-fi.
-- **History:** your previous values are backed up before every tweak, and you can restore them
+- **History:** your previous values are backed up before every tweak, and you can restore them. The same goes for deleted startup entries.
 
 Nothing changes right away. Everything you choose is queued in the lower right and shown with its old and new value before you apply it. Tools are the exception: each one starts on its own after you confirm.
 
