@@ -5,6 +5,8 @@
   ["Google.Chrome","Google Chrome","Browser von Google"],
   ["Vivaldi.Vivaldi","Vivaldi","Browser mit vielen Einstellungen"],
   ["Opera.OperaGX","Opera GX","Browser für Spieler"],
+  ["Opera.Opera","Opera","Browser mit Seitenleiste und Werbeblocker"],
+  ["TorProject.TorBrowser","Tor Browser","Anonymer surfen über das Tor-Netzwerk"],
   ["LibreWolf.LibreWolf","LibreWolf","Firefox-Ableger mit strengem Datenschutz"]
 ],
 "Kommunikation":[
@@ -13,6 +15,7 @@
   ["Mozilla.Thunderbird","Thunderbird","E-Mail und Kalender"],
   ["Telegram.TelegramDesktop","Telegram","Messenger mit Cloud-Speicher"],
   ["TeamSpeakSystems.TeamSpeakClient","TeamSpeak 3","Sprachchat über eigene Server"],
+  ["TeamSpeakSystems.TeamSpeakClient.Beta.6","TeamSpeak 6","Nachfolger von TeamSpeak 3, noch Beta"],
   ["Zoom.Zoom","Zoom","Videokonferenzen"],
   ["Element.Element","Element","Chat über das Matrix-Netzwerk"]
 ],
@@ -29,7 +32,6 @@
   ["RockstarGames.Launcher","Rockstar Games Launcher","Spiele von Rockstar"],
   ["Modrinth.ModrinthApp","Modrinth","Minecraft-Mods und Modpacks"],
   ["Overwolf.CurseForge","CurseForge","Mods für Minecraft und andere Spiele"],
-  ["Gibbed.SteamAchievementManager","Steam Achievement Manager","Steam-Erfolge selbst verwalten, auf eigenes Risiko"],
   ["RiotGames.Valorant.EU","Valorant","Taktik-Shooter von Riot",null,null,"Spiele"],
   ["RiotGames.LeagueOfLegends.EUW","League of Legends","MOBA von Riot",null,null,"Spiele"]
 ],
@@ -83,6 +85,8 @@
   ["Tailscale.Tailscale","Tailscale","VPN ohne eigene Server-Einrichtung"],
   ["Microsoft.Office","Microsoft 365 (Office)","Word, Excel und mehr, braucht eine eigene Lizenz"],
   ["NZXT.CAM","NZXT CAM","Steuert Kühlung und Licht von NZXT"],
+  ["Wagnardsoft.DisplayDriverUninstaller","Display Driver Uninstaller (DDU)","Entfernt Grafiktreiber vollständig"],
+  ["Gibbed.SteamAchievementManager","Steam Achievement Manager","Steam-Erfolge selbst verwalten, auf eigenes Risiko"],
   ["github:krisgfx9/Wireless-Device-Battery-Monitor#^BatteryHub-Setup.*\\.exe$","BatteryHub","Akkustand kabelloser Geräte in der Taskleiste"],
   ["github:LewisOrton/tailremote#^TailRemote-windows-x64-setup\\.exe$","TailRemote","Fernsteuerung im Browser, zusammen mit Tailscale",null,"Tailscale.Tailscale"],
   ["github:PilzNagel/Sidekick-Monitor#Setup.*\\.exe$","Sidekick Monitor","Dashboard für den zweiten Bildschirm"]
@@ -115,7 +119,6 @@
 "Runtimes & Treiber":[
   ["https://www.nvidia.com/de-de/software/nvidia-app/","NVIDIA App","Treiber und Einstellungen für GeForce-Karten"],
   ["https://www.amd.com/de/products/software/adrenalin.html","AMD Software (Adrenalin)","Treiber und Einstellungen für Radeon-Karten"],
-  ["Wagnardsoft.DisplayDriverUninstaller","Display Driver Uninstaller (DDU)","Entfernt Grafiktreiber vollständig"],
   ["Microsoft.VCRedist.2015+.x64","Visual C++ 2015 bis 2026 (x64)","Laufzeit für 64-Bit-Programme"],
   ["Microsoft.VCRedist.2015+.x86","Visual C++ 2015 bis 2026 (x86)","Laufzeit für 32-Bit-Programme"],
   ["Microsoft.VCRedist.2013.x64","Visual C++ 2013 (x64)","Laufzeit für 64-Bit-Programme"],
