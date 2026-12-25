@@ -66,4 +66,4 @@ Ein Tag wie `v1.0.0` baut die .exe auf GitHub und legt sie als Release ab.
 
 WUT ist ein privates Projekt und gehört nicht zu Microsoft. Windows ist eine Marke von Microsoft.
 
-Alle Rechte vorbehalten, siehe [LICENSE](LICENSE). Namen und Marken der aufgeführten Programme gehören ihren Herstellern.
+Alle Rechte vorbehalten, siehe [LICENSE](LICENSE) (auf Englisch). Namen und Marken der aufgeführten Programme gehören ihren Herstellern.

@@ -66,4 +66,4 @@ A tag such as `v1.0.0` builds the .exe on GitHub and publishes it as a release.
 
 WUT is a private project and is not affiliated with Microsoft. Windows is a trademark of Microsoft.
 
-All rights reserved, see [LICENSE](LICENSE) (in German). The names and trademarks of the listed programs belong to their owners.
+All rights reserved, see [LICENSE](LICENSE). The names and trademarks of the listed programs belong to their owners.
