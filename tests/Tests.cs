@@ -598,23 +598,41 @@ namespace WinUtilityTools
             Fenster.Einstellungen = @"HKCU\Software\" + wurzel + @"\Einstellungen"; Speicher.Basis = @"HKCU\Software\" + wurzel + @"\Speicher";
             // Einstellungen wie aus einer älteren Version: ohne Sprache. Nur der deutsche Lauf hat eine gespeicherte Wahl.
             Registrierung.Schreib(Fenster.Einstellungen, "Stil", stil, RegistryValueKind.String); Registrierung.Schreib(Fenster.Einstellungen, "UpdateSuche", "aus", RegistryValueKind.String); /* sonst ist das Limit von GitHub schnell erreicht */ if (de) Registrierung.Schreib(Fenster.Einstellungen, "Sprache", "de", RegistryValueKind.String); Sprache.Deutsch = !de; System.Threading.SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
-            var f = new Fenster { merkeGruppen = false, Left = -6000, Top = 0, WindowStartupLocation = WindowStartupLocation.Manual, ShowInTaskbar = false, ShowActivated = false }; f.machePunkt = n => { throw new InvalidOperationException("Tests legen keinen Punkt an."); }; f.oeffne = z => Ist(false, "Test wollte öffnen: " + z); f.Show();
+            var f = new Fenster { merkeGruppen = false, Left = -6000, Top = 0, WindowStartupLocation = WindowStartupLocation.Manual, ShowInTaskbar = false, ShowActivated = false }; Fenster.Bewegung = () => false; /* sonst zeigt ein Bild einen halb eingeblendeten Dialog */ f.machePunkt = n => { throw new InvalidOperationException("Tests legen keinen Punkt an."); }; f.oeffne = z => Ist(false, "Test wollte öffnen: " + z); f.Show();
             var ende = DateTime.Now.AddSeconds(90); do Pumpe(300); while (!f.Bereit && DateTime.Now < ende);
             Ist(f.Bereit, "Daten geladen"); Ist(Sprache.Deutsch == de, "Sprache aus den Einstellungen, sonst Englisch"); Ist(f.Title == "WUT – Win Utility Tools" && Steht(f, "WUT"), "Kürzel in Titel und Menü");
             if (ablauf) { Ablauf(f, ordner); f.Close(); Ist(echte.Select(Registrierung.Gibt).SequenceEqual(vorher), "Ablauf hat an den echten Schlüsseln nichts angelegt"); return; }
             foreach (var s in Fenster.Stile.Keys.Where(x => x == stil)) foreach (var h in s == "technik" ? new[] { "dark" } : new[] { "light", "dark" })
             {
+                foreach (var a in Fenster.Akzente.Keys) { f.Stelle(s, a, h, false); Kontrast(f, s + ", " + h + ", " + a); }
                 f.Stelle(s, "Türkis", h, false);
                 foreach (var n in f.SeitenNamen) { if (h == "dark" && s != "technik" && !new[] { "Tweaks", "Programme", "Deinstallieren" }.Contains(n)) continue; f.Oeffne(n); Pumpe(120); Knips(f, System.IO.Path.Combine(ordner, s + "-" + h + "-" + n + ".png")); }
             }
             // Jede Seite im kleinsten Fenster.
             f.Width = f.MinWidth; f.Height = f.MinHeight; foreach (var n in f.SeitenNamen) { f.Oeffne(n); Pumpe(120); Knips(f, System.IO.Path.Combine(ordner, "klein-" + n + ".png")); } f.Width = 1240; f.Height = 800;
             f.Oeffne("Einstellungen"); Pumpe(100); Ist(Steht(f, T("not affiliated with Microsoft", "gehört nicht zu Microsoft")), "Hinweis zu Microsoft"); f.Height = 1300; Pumpe(200); Knips(f, System.IO.Path.Combine(ordner, "einstellungen-" + stil + ".png")); f.Height = 800; Pumpe(100);
-            Umschalten(f, de);
+            Bewegt(); Umschalten(f, de);
             Reihenfolge(f, System.IO.Path.Combine(ordner, "reihenfolge-" + stil));
             foreach (var h in stil == "technik" ? new[] { "dark" } : new[] { "light", "dark" }) { f.Stelle(stil, "Türkis", h, false); UntenLinks(f, System.IO.Path.Combine(ordner, "unten-" + stil + "-" + h)); }
             f.Close();
             Ist(echte.Select(Registrierung.Gibt).SequenceEqual(vorher), "Fenster hat an den echten Schlüsseln nichts angelegt");
+        }
+
+        // Text braucht auf jeder Fläche, auf der er stehen kann, mindestens 4,5:1. Kästchen, Schalter und Fokusrahmen brauchen 3:1.
+        static void Kontrast(Fenster f, string wo)
+        {
+            Func<string, Color> c = k => ((SolidColorBrush)f.Resources[k]).Color; Func<byte, double> l = b => { var x = b / 255.0; return x <= .04045 ? x / 12.92 : Math.Pow((x + .055) / 1.055, 2.4); };
+            Func<string, double> hell = k => .2126 * l(c(k).R) + .7152 * l(c(k).G) + .0722 * l(c(k).B);
+            Action<string, double, string> pruefe = (vorn, soll, hinten) => { foreach (var h in hinten.Split(' ')) { var a = hell(vorn); var b = hell(h); var w = (Math.Max(a, b) + .05) / (Math.Min(a, b) + .05); Ist(w >= soll, "Kontrast " + wo + ": " + vorn + " auf " + h + " " + w.ToString("0.00")); } };
+            pruefe("Text", 4.5, "Bg Fl Fl2 Hoch Kn KnHover KnDruck Hover Zart NavHier NavHover"); pruefe("Leise", 4.5, "Bg Fl Hoch Kn KnHover KnDruck Hover Zart");
+            pruefe("Ak", 4.5, "Bg Fl Hoch Hover Zart NavHier"); pruefe("AufAk", 4.5, "Ak AkHover"); pruefe("Gelb", 4.5, "GelbZ"); pruefe("Rot", 4.5, "RotZ"); pruefe("Ak", 3, "Kn KnHover KnDruck");
+        }
+        // Eingeblendet wird nur, wenn Windows Animationen zulässt, und danach ist alles voll sichtbar.
+        static void Bewegt()
+        {
+            var alt = Fenster.Bewegung; var e = new System.Windows.Controls.Border(); var b = new System.Windows.Controls.ProgressBar();
+            Fenster.Bewegung = () => false; Fenster.Blende(e); Fenster.Endlos(b, true); Ist(!e.HasAnimatedProperties && !b.HasAnimatedProperties && b.IsIndeterminate, "ohne Animationen in Windows bewegt sich nichts"); Fenster.Endlos(b, false); Ist(b.Opacity == 1 && !b.IsIndeterminate, "Balken danach voll sichtbar");
+            Fenster.Bewegung = () => true; Fenster.Blende(e); Fenster.Endlos(b, true); Ist(e.HasAnimatedProperties && b.HasAnimatedProperties, "mit Animationen wird eingeblendet"); Pumpe(400); Ist(e.Opacity == 1, "Einblenden endet voll sichtbar"); Fenster.Endlos(b, false); Ist(b.Opacity == 1, "Balken hält an"); Fenster.Bewegung = alt;
         }
 
         static IEnumerable<T> Alle<T>(DependencyObject o) where T : DependencyObject

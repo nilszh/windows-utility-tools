@@ -16,8 +16,8 @@ namespace WinUtilityTools
     public partial class Fenster
     {
         const double Spalte = 232, PopupBreite = 310;
-        readonly Border popup = new Border { BorderThickness = new Thickness(1), Padding = new Thickness(14, 10, 12, 10) };
-        // Der Schatten liegt auf einer eigenen Fläche dahinter, sonst würde die Schrift unscharf. Rechts bleibt die Bildlaufleiste frei.
+        Border popup;
+        // Rechts bleibt die Bildlaufleiste frei.
         readonly Grid schwebe = new Grid { Width = PopupBreite, Margin = new Thickness(0, 0, 26, 20), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Visibility = Visibility.Collapsed };
         readonly ScrollViewer popupRolle = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
         readonly StackPanel popupListe = new StackPanel { Margin = new Thickness(0, 0, 4, 0) }, popupMehr = new StackPanel { Visibility = Visibility.Collapsed };
@@ -29,19 +29,17 @@ namespace WinUtilityTools
 
         void BaueUnten()
         {
-            var schatten = new Border { Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 22, ShadowDepth = 4, Direction = 270, Opacity = .45 } };
-            Farbe(schatten, Border.BackgroundProperty, "Fl"); schatten.SetResourceReference(Border.CornerRadiusProperty, "R"); schwebe.Children.Add(schatten); schwebe.Children.Add(popup);
-            Farbe(popup, Border.BackgroundProperty, "Fl"); Farbe(popup, Border.BorderBrushProperty, "Ak"); popup.SetResourceReference(Border.CornerRadiusProperty, "R");
             popupZahl = Text("", "Text", true); AutomationProperties.SetLiveSetting(popupZahl, AutomationLiveSetting.Polite);
             popupKopf = new ToggleButton { Style = (Style)FindResource("Gruppe"), Content = popupZahl };
             popupKopf.Click += (o, e) => ZeichneUnten();
             popupRolle.Content = popupListe; popupMehr.Children.Add(popupRolle);
-            popupLeeren = Knopf("", () => { auftrag.Clear(); Zeichne(); FokusAuf(navHier); }, "Link"); popupLeeren.HorizontalAlignment = HorizontalAlignment.Left; popupLeeren.Margin = new Thickness(-6, 4, 0, 8);
+            popupLeeren = Knopf("", () => { auftrag.Clear(); Zeichne(); FokusAuf(navHier); }, "Link"); popupLeeren.HorizontalAlignment = HorizontalAlignment.Left; popupLeeren.Margin = new Thickness(-9, 4, 0, 8);
             popupMehr.Children.Add(popupLeeren);
             popupAn = Knopf("", () => { var x = Anwenden(); }, "Haupt"); DockPanel.SetDock(popupAn, Dock.Right);
             // Die Liste klappt nach oben auf, Anzahl und „Anwenden“ bleiben an ihrem Platz.
             var zeile = new DockPanel(); zeile.Children.Add(popupAn); zeile.Children.Add(popupKopf);
-            var s = new StackPanel(); s.Children.Add(popupMehr); s.Children.Add(zeile); popup.Child = s;
+            var s = new StackPanel(); s.Children.Add(popupMehr); s.Children.Add(zeile);
+            popup = Schwebend(s, new Thickness(16, 12, 14, 12), "AkRand"); schwebe.Children.Add(Schatten()); schwebe.Children.Add(popup);
 
             versionStand = Text("", "Leise", false, "FsKlein");
             var t = new StackPanel(); t.Children.Add(versionName = Text("", "Text", true)); t.Children.Add(versionStand);
@@ -86,6 +84,7 @@ namespace WinUtilityTools
             popupAn.Content = Sprache.T("Apply", "Anwenden"); popupLeeren.Content = Sprache.T("Discard all", "Alle verwerfen");
             if (auftrag.Count == 0) popupKopf.IsChecked = false;
             var auf = popupKopf.IsChecked == true;
+            if (auftrag.Count > 0 && schwebe.Visibility != Visibility.Visible) Blende(schwebe);
             schwebe.Visibility = auftrag.Count > 0 ? Visibility.Visible : Visibility.Collapsed; popup.IsEnabled = !beschaeftigt;
             popupMehr.Visibility = auf ? Visibility.Visible : Visibility.Collapsed;
             popupZahl.Text = Zahl(auftrag.Count); AutomationProperties.SetName(popupKopf, Zahl(auftrag.Count) + Sprache.T(" queued", " vorgemerkt")); popupKopf.ToolTip = auf ? Sprache.T("Collapse", "Zuklappen") : Sprache.T("Show all changes", "Alle Änderungen zeigen");
@@ -123,8 +122,8 @@ namespace WinUtilityTools
             if (neueVersion != null) dazu(Sprache.T("Install update to " + Aktualisierung.LiesVersion(neueVersion.tag_name), "Update auf " + Aktualisierung.LiesVersion(neueVersion.tag_name) + " installieren"), () => { var x = Wechsle(neueVersion); }, !sucht, true);
             dazu(Sprache.T("Check for updates", "Nach Updates suchen"), () => { var x = SucheUpdate(true); }, !sucht, false);
             dazu(Sprache.T("Older version …", "Ältere Version …"), () => { var x = AeltereVersion(); }, true, false);
-            var r = new Border { Child = s, BorderThickness = new Thickness(1), Padding = new Thickness(4), MinWidth = Spalte - 16, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(8, 8, 8, fuss.ActualHeight + 4) };
-            Farbe(r, Border.BackgroundProperty, "Fl"); Farbe(r, Border.BorderBrushProperty, "Leise"); r.SetResourceReference(Border.CornerRadiusProperty, "R");
+            var r = new Grid { MinWidth = Spalte - 16, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(8, 8, 8, fuss.ActualHeight + 4) };
+            r.Children.Add(Schatten()); r.Children.Add(Schwebend(s, new Thickness(5), "KnRand")); Blende(r);
             r.MouseLeftButtonDown += (o, e) => e.Handled = true;
             menue.Children.Clear(); menue.Children.Add(r); menue.Visibility = Visibility.Visible;
             KeyboardNavigation.SetTabNavigation(flaeche, KeyboardNavigationMode.None); abbrechen = MenueZu;

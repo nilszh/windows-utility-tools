@@ -12,6 +12,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Markup;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using Microsoft.Win32;
@@ -32,14 +33,15 @@ namespace WinUtilityTools
     public partial class Fenster : Window
     {
         internal static string Einstellungen = @"HKCU\Software\" + Projekt.Name;
-        static readonly string[] Farben = { "Bg", "Fl", "Fl2", "Rand", "Text", "Leise", "Gelb", "GelbZ", "Rot", "RotZ" };
+        // Hoch: Fläche von Popup, Menü, Dialog und Hinweis. Kn…: Knöpfe. Hover: Zeile unter der Maus.
+        static readonly string[] Farben = { "Bg", "Fl", "Fl2", "Rand", "Text", "Leise", "Gelb", "GelbZ", "Rot", "RotZ", "Hoch", "Kn", "KnRand", "KnHover", "KnDruck", "Hover" };
         static readonly Dictionary<string, string> Paletten = new Dictionary<string, string>
         {
-            { "technik-dark", "#0d0f12 #15181d #20252c #2b313a #edf0f3 #9da8b4 #ffd35c #382e13 #ff8d86 #411f20" },
-            { "win-light", "#f3f3f3 #fdfdfd #eaeaea #dedede #1b1b1b #5d5d5d #835400 #fff1ce #b3261e #fde7e5" },
-            { "win-dark", "#202020 #2b2b2b #383838 #3d3d3d #ffffff #c2c2c2 #fcd975 #433519 #ffa79f #4a2523" },
-            { "kompakt-light", "#ffffff #ffffff #efefef #dcdcdc #111111 #5c5c5c #835400 #fff1ce #b3261e #fde7e5" },
-            { "kompakt-dark", "#181818 #181818 #2a2a2a #363636 #eeeeee #adadad #fcd975 #433519 #ffa79f #4a2523" }
+            { "technik-dark", "#0d0f12 #161a20 #242a33 #2a313a #edf0f3 #9da8b4 #ffd35c #382e13 #ff8d86 #411f20 #1a1f26 #232932 #2f3742 #2d3540 #1d222a #1e242c" },
+            { "win-light", "#f3f3f3 #fdfdfd #eaeaea #dedede #1b1b1b #5d5d5d #835400 #fff1ce #b3261e #fde7e5 #ffffff #fdfdfd #d3d3d3 #f4f4f4 #eaeaea #f7f7f7" },
+            { "win-dark", "#202020 #2b2b2b #363636 #3d3d3d #ffffff #c2c2c2 #fcd975 #433519 #ffa79f #4a2523 #2c2c2c #363636 #454545 #404040 #303030 #323232" },
+            { "kompakt-light", "#ffffff #ffffff #efefef #dcdcdc #111111 #5c5c5c #835400 #fff1ce #b3261e #fde7e5 #ffffff #f7f7f7 #dcdcdc #eeeeee #e4e4e4 #f5f5f5" },
+            { "kompakt-dark", "#181818 #181818 #2a2a2a #363636 #eeeeee #adadad #fcd975 #433519 #ffa79f #4a2523 #202020 #242424 #3a3a3a #2e2e2e #1e1e1e #212121" }
         };
         public static readonly Dictionary<string, Func<string>> Stile = new Dictionary<string, Func<string>> { { "technik", () => Sprache.T("Dark and technical", "Dunkel und technisch") }, { "win", () => Sprache.T("Windows 11", "Windows 11") }, { "kompakt", () => Sprache.T("Compact", "Kompakt") } };
         // Gespeicherter Schlüssel: Farbe auf dunklem Grund, Farbe auf hellem Grund, Name englisch und deutsch
@@ -58,7 +60,7 @@ namespace WinUtilityTools
         readonly ScrollViewer rolle = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false };
         readonly DockPanel flaeche = new DockPanel();
         readonly Grid decke = new Grid { Visibility = Visibility.Collapsed };
-        readonly Border meldung = new Border { Visibility = Visibility.Collapsed, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(Spalte + 16, 0, 16, 24), Padding = new Thickness(16, 9, 16, 9), MaxWidth = 700 };
+        readonly Grid meldung = new Grid { Visibility = Visibility.Collapsed, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(Spalte + 16, 0, 16, 24), MaxWidth = 700 };
         readonly TextBlock meldungText = new TextBlock { TextWrapping = TextWrapping.Wrap };
         readonly DispatcherTimer meldungUhr = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
         readonly List<Posten> auftrag = new List<Posten>();
@@ -92,7 +94,7 @@ namespace WinUtilityTools
             Action platz = () => rahmen.Padding = new Thickness(26, 18, 26, 36 + (schwebe.IsVisible ? schwebe.ActualHeight : 0));
             schwebe.SizeChanged += (o, e) => platz(); schwebe.IsVisibleChanged += (o, e) => platz();
             flaeche.Children.Add(n); flaeche.Children.Add(rechts);
-            meldung.Child = meldungText;
+            meldung.Children.Add(Schatten()); meldung.Children.Add(Schwebend(meldungText, new Thickness(16, 10, 16, 10), "AkRand"));
             AutomationProperties.SetLiveSetting(meldungText, AutomationLiveSetting.Polite);
             meldungUhr.Tick += (o, e) => { meldungUhr.Stop(); meldung.Visibility = Visibility.Collapsed; };
             decke.Background = new SolidColorBrush(Color.FromArgb(150, 0, 0, 0));
@@ -101,7 +103,7 @@ namespace WinUtilityTools
             Content = alles;
             Farbe(this, BackgroundProperty, "Bg"); Farbe(this, ForegroundProperty, "Text");
             SetResourceReference(FontFamilyProperty, "Schrift"); SetResourceReference(FontSizeProperty, "Fs");
-            Farbe(meldung, Border.BackgroundProperty, "Text"); Farbe(meldungText, TextBlock.ForegroundProperty, "Bg"); meldung.SetResourceReference(Border.CornerRadiusProperty, "R");
+            Farbe(meldungText, TextBlock.ForegroundProperty, "Text");
 
             stil = Gemerkt("Stil", "technik", Stile.Keys); akzent = Gemerkt("Akzent", "Türkis", Akzente.Keys);
             var l = Registrierung.Lies(@"HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme");
@@ -151,17 +153,26 @@ namespace WinUtilityTools
             var ak = Kompakt ? p[4] : C(Akzente[akzent][Dunkel ? 0 : 1]);
             // GitHub erlaubt sein Zeichen nur in reinem Schwarz oder Weiß, die beiden daneben passen sich an.
             f("Zeichen", Dunkel ? Colors.White : Colors.Black);
-            f("Ak", ak); f("AufAk", Dunkel ? C("#0a1214") : Colors.White); f("Zart", Misch(ak, p[1], Dunkel ? .16 : .11));
-            var t = stil == "technik"; double r = t ? 2 : Kompakt ? 3 : 7;
-            Resources["R"] = new CornerRadius(r);
-            Resources["Rz"] = new CornerRadius(stil == "win" ? 7 : 0);
-            Resources["Rs"] = new CornerRadius(t ? 2 : 10.5); Resources["Rk"] = new CornerRadius(t ? 1 : 5.5);
+            f("Ak", ak); f("AufAk", Dunkel ? C("#0a1214") : Colors.White); f("Zart", Misch(ak, p[1], stil == "technik" ? .16 : .11));
+            f("AkHover", Misch(ak, Dunkel == Kompakt ? Colors.Black : Colors.White, Dunkel ? .84 : .82)); f("AkRand", Misch(ak, p[10], .55));
+            // „technik“: Zeilen liegen ohne Rahmen auf einer runden Fläche. „win“: jede Zeile ist eine Karte. „kompakt“: nur eine feine Linie.
+            var t = stil == "technik"; var win = stil == "win";
+            f("ZeFl", t ? Colors.Transparent : p[1]); f("ZeRand", p[3]); f("KaRand", t ? Colors.Transparent : p[3]);
+            f("NavHier", t ? Misch(ak, p[1], .16) : p[2]); f("NavHover", win ? p[2] : p[15]); f("NavStrich", win ? ak : Colors.Transparent);
+            // Die drei Stufen für runde Ecken: klein, mittel, groß.
+            double r1 = t ? 5 : 4, r2 = t ? 8 : Kompakt ? 5 : 7, r3 = t ? 13 : Kompakt ? 8 : 10;
+            Resources["R1"] = new CornerRadius(r1); Resources["R2"] = new CornerRadius(r2); Resources["R3"] = new CornerRadius(r3);
+            Resources["Rz"] = new CornerRadius(win ? r3 : Kompakt ? 0 : r2); Resources["Rzi"] = new CornerRadius(win ? r3 - 1 : r2);
+            Resources["Rf"] = r2 + 4; Resources["D2"] = r2; Resources["D3"] = r3; Resources["Dz"] = win ? r3 : r2;
             Resources["Fs"] = Kompakt ? 13.0 : 14.0; Resources["FsKlein"] = Kompakt ? 12.0 : 13.0;
             Resources["Kp"] = Kompakt ? new Thickness(9, 3, 9, 4) : new Thickness(14, 6, 14, 7);
+            Resources["KpH"] = Kompakt ? new Thickness(10, 4, 10, 5) : new Thickness(15, 7, 15, 8);
             Resources["Np"] = Kompakt ? new Thickness(12, 3, 12, 4) : new Thickness(12, 7, 12, 7);
-            Resources["Zp"] = Kompakt ? new Thickness(2, 5, 2, 5) : t ? new Thickness(14, 10, 14, 10) : new Thickness(16, 12, 16, 12);
-            Resources["Zr"] = Kompakt ? new Thickness(0, 0, 0, 1) : new Thickness(1);
-            Resources["Zm"] = Kompakt ? new Thickness(0) : t ? new Thickness(0, 0, 0, -1) : new Thickness(0, 0, 0, 4);
+            Resources["Kap"] = Kompakt ? new Thickness(8, 5, 8, 5) : t ? new Thickness(12, 10, 12, 10) : new Thickness(16, 12, 16, 12);
+            Resources["Zi"] = Kompakt ? new Thickness(0, 1, 0, 1) : new Thickness(0);
+            Resources["Zp"] = Kompakt ? new Thickness(8, 4, 8, 4) : t ? new Thickness(12, 10, 12, 10) : new Thickness(16, 12, 16, 12);
+            Resources["Zr"] = Kompakt ? new Thickness(0, 0, 0, 1) : new Thickness(t ? 0 : 1);
+            Resources["Zm"] = Kompakt ? new Thickness(0) : new Thickness(0, 0, 0, t ? 2 : 4);
             Resources["Schrift"] = new FontFamily(t ? "Bahnschrift, Segoe UI" : "Segoe UI Variable Text, Segoe UI");
             Titelleiste(); Zeichne();
         }
@@ -194,10 +205,33 @@ namespace WinUtilityTools
         {
             var t = Text(s, risiko == 2 ? "Rot" : "Gelb", true); t.FontSize = 12;
             var b = new Border { Child = t, Padding = new Thickness(7, 0, 7, 1), Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-            Farbe(b, Border.BackgroundProperty, risiko == 2 ? "RotZ" : "GelbZ"); b.SetResourceReference(Border.CornerRadiusProperty, "R");
+            Farbe(b, Border.BackgroundProperty, risiko == 2 ? "RotZ" : "GelbZ"); b.SetResourceReference(Border.CornerRadiusProperty, "R1");
             return b;
         }
         static string RisikoText(int r) { return r == 2 ? Sprache.T("Risky", "Riskant") : Sprache.T("Has side effects", "Mit Nebenwirkung"); }
+
+        // Was über der Seite schwebt: Popup, Versionsmenü, Dialog und Hinweis. Der Schatten liegt auf einer eigenen Fläche dahinter, sonst würde die Schrift unscharf.
+        static Border Schwebend(UIElement x, Thickness innen, string rand)
+        {
+            var b = new Border { Child = x, Padding = innen, BorderThickness = new Thickness(1) };
+            Farbe(b, Border.BackgroundProperty, "Hoch"); Farbe(b, Border.BorderBrushProperty, rand); b.SetResourceReference(Border.CornerRadiusProperty, "R3");
+            return b;
+        }
+        static Border Schatten()
+        {
+            var b = new Border { Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 24, ShadowDepth = 4, Direction = 270, Opacity = .35 } };
+            Farbe(b, Border.BackgroundProperty, "Hoch"); b.SetResourceReference(Border.CornerRadiusProperty, "R3"); return b;
+        }
+
+        // Kurzes Einblenden. Wer Animationen in Windows ausgeschaltet hat, bekommt keine. Tests setzen hier etwas anderes ein.
+        internal static Func<bool> Bewegung = () => SystemParameters.ClientAreaAnimation;
+        internal static void Blende(UIElement e) { if (Bewegung()) e.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(120)) { FillBehavior = FillBehavior.Stop }); }
+        // Balken ohne bekanntes Ende: ruhiges Auf und Ab, ohne Animationen ein halb heller Balken.
+        internal static void Endlos(ProgressBar b, bool an)
+        {
+            b.IsIndeterminate = an; b.BeginAnimation(OpacityProperty, null); b.Opacity = an ? .5 : 1;
+            if (an && Bewegung()) b.BeginAnimation(OpacityProperty, new DoubleAnimation(1, .35, TimeSpan.FromMilliseconds(900)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever });
+        }
 
         static Path Bild(string daten, double groesse)
         {
@@ -257,7 +291,7 @@ namespace WinUtilityTools
             d.Children.Add(Text(Seite(s), farbe, hier));
             var b = new Button { Content = d, Style = (Style)FindResource("Nav"), HorizontalContentAlignment = HorizontalAlignment.Stretch };
             if (hier) navHier = b;
-            if (hier) Farbe(b, BackgroundProperty, stil == "technik" ? "Zart" : "Fl2");
+            if (hier) b.Tag = "hier";
             AutomationProperties.SetName(b, Seite(s) + (n > 0 ? ", " + n + Sprache.T(" queued", " vorgemerkt") : ""));
             b.Click += (o, e) => Gehe(s);
             return b;
@@ -267,6 +301,7 @@ namespace WinUtilityTools
 
         void Melde(string s)
         {
+            if (meldung.Visibility != Visibility.Visible) Blende(meldung);
             meldungText.Text = s; meldung.Visibility = Visibility.Visible; meldungUhr.Stop(); meldungUhr.Start();
         }
 
@@ -291,8 +326,8 @@ namespace WinUtilityTools
             // Was nicht ganz hineinpasst, lässt sich mit Tab ansteuern und mit den Pfeiltasten rollen.
             var r = new ScrollViewer { Content = mitte, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, FocusVisualStyle = (Style)FindResource("Fokus") };
             KeyboardNavigation.SetTabIndex(r, 0); r.ScrollChanged += (o, e) => r.Focusable = r.ScrollableHeight > 0; s.Children.Add(r);
-            var b = new Border { Child = s, Padding = new Thickness(24, 20, 24, 20), BorderThickness = new Thickness(1), MaxWidth = 680, Margin = new Thickness(24), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, MinWidth = 460 };
-            Farbe(b, Border.BackgroundProperty, "Fl"); Farbe(b, Border.BorderBrushProperty, "Rand"); b.SetResourceReference(Border.CornerRadiusProperty, "R");
+            var b = new Grid { MaxWidth = 680, Margin = new Thickness(24), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, MinWidth = 460 };
+            b.Children.Add(Schatten()); b.Children.Add(Schwebend(s, new Thickness(24, 20, 24, 20), "KnRand")); if (decke.Visibility != Visibility.Visible) Blende(decke);
             decke.Children.Clear(); decke.Children.Add(b); decke.Visibility = Visibility.Visible;
             KeyboardNavigation.SetTabNavigation(flaeche, KeyboardNavigationMode.None);
             Dispatcher.BeginInvoke(new Action(() => decke.MoveFocus(new TraversalRequest(FocusNavigationDirection.Last))), DispatcherPriority.Input);
@@ -316,7 +351,7 @@ namespace WinUtilityTools
         {
             var t = Text(s, "Text", false, "FsKlein"); t.FontFamily = new FontFamily("Cascadia Mono, Consolas");
             var b = new Border { Child = t, Padding = new Thickness(12, 8, 12, 8), Margin = new Thickness(0, 5, 0, 5) };
-            Farbe(b, Border.BackgroundProperty, "Fl2"); b.SetResourceReference(Border.CornerRadiusProperty, "R");
+            Farbe(b, Border.BackgroundProperty, "Fl2"); b.SetResourceReference(Border.CornerRadiusProperty, "R2");
             return b;
         }
 
@@ -359,7 +394,7 @@ namespace WinUtilityTools
             try
             {
                 var t = Text(text); AutomationProperties.SetLiveSetting(t, AutomationLiveSetting.Polite);
-                var s = new StackPanel { Width = 480 }; s.Children.Add(new ProgressBar { IsIndeterminate = true, Margin = new Thickness(0, 4, 0, 12) }); s.Children.Add(t);
+                var s = new StackPanel { Width = 480 }; var balken = new ProgressBar { Margin = new Thickness(0, 4, 0, 12) }; Endlos(balken, true); s.Children.Add(balken); s.Children.Add(t);
                 Decke(titel, s);
                 await Task.Run(() => tu(z => Dispatcher.BeginInvoke(new Action(() => t.Text = z))));
             }
@@ -390,12 +425,12 @@ namespace WinUtilityTools
                 Action<string> zeile = z => Dispatcher.BeginInvoke(new Action(() => ausgabe.Text = z));
                 if (mitPunkt)
                 {
-                    schritt.Text = Sprache.T("Creating a restore point …", "Wiederherstellungspunkt wird erstellt …"); balken.IsIndeterminate = true;
+                    schritt.Text = Sprache.T("Creating a restore point …", "Wiederherstellungspunkt wird erstellt …"); Endlos(balken, true);
                     Decke(Sprache.T("Applying changes", "Wird angewendet"), mitte);
                     string grund = null;
                     try { await Task.Run(() => machePunkt(Projekt.Name + Sprache.T(": before ", ": vor ") + (l.Count == 1 ? l[0].Name() : Zahl(l.Count)))); }
                     catch (Exception x) { grund = x.Message; Protokoll.Schreib(Sprache.T("Restore point: ", "Wiederherstellungspunkt: ") + grund); }
-                    balken.IsIndeterminate = false;
+                    Endlos(balken, false);
                     if (grund != null && !await Frage(Sprache.T("No restore point", "Kein Wiederherstellungspunkt"), Text(Sprache.T("Windows could not create a restore point:\n", "Windows konnte keinen Wiederherstellungspunkt erstellen:\n") + grund + Sprache.T("\n\nYou can still undo tweaks from the history.", "\n\nTweaks lassen sich trotzdem über den Verlauf rückgängig machen.")), Sprache.T("Continue anyway", "Trotzdem fortfahren"))) return;
                     var eltern = mitte.Parent as ScrollViewer; if (eltern != null) eltern.Content = null;
                 }

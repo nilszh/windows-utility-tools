@@ -225,20 +225,28 @@ namespace WinUtilityTools
             var x = Text(u, "Leise"); x.MaxWidth = 720; x.HorizontalAlignment = HorizontalAlignment.Left; x.Margin = new Thickness(0, 0, 0, 14); inhalt.Children.Add(x);
         }
 
-        UIElement Titel(string s, UIElement rechts = null)
+        UIElement Titel(string s)
         {
             var t = Text(s, "Text", true); AutomationProperties.SetHeadingLevel(t, AutomationHeadingLevel.Level2);
-            var d = new DockPanel(); if (rechts != null) { DockPanel.SetDock(rechts, Dock.Right); d.Children.Add(rechts); }
-            d.Children.Add(t);
-            return Rahmen(d);
+            return Rahmen(t);
         }
-        Border Rahmen(UIElement d)
+        Border Rahmen(UIElement d) { return new Border { Child = d, Margin = new Thickness(0, Kompakt ? 14 : 22, 0, Kompakt ? 3 : 8) }; }
+        // Hier hinein kommen die Zeilen einer Liste. Im Stil „technik“ liegen sie zusammen auf einer runden Fläche. Deren Innenabstand hält sie von den Ecken fern.
+        StackPanel Liste(Panel p, double oben = 0)
         {
-            var b = new Border { Child = d, Margin = new Thickness(0, Kompakt ? 14 : 22, 0, Kompakt ? 3 : 8) };
-            if (stil != "technik") return b;
-            b.Margin = new Thickness(0, 22, 0, 0); b.Padding = new Thickness(12, 7, 12, 7); b.BorderThickness = new Thickness(3, 0, 0, 0);
-            Farbe(b, Border.BackgroundProperty, "Fl2"); Farbe(b, Border.BorderBrushProperty, "Ak");
-            return b;
+            var i = new StackPanel(); if (stil == "technik") p.Children.Add(Flaeche(i, oben)); else { i.Margin = new Thickness(0, oben, 0, 0); p.Children.Add(i); }
+            return i;
+        }
+        static Border Flaeche(UIElement x, double oben)
+        {
+            var b = new Border { Child = x, Padding = new Thickness(5, 5, 5, 3), Margin = new Thickness(0, oben, 0, 0) };
+            Farbe(b, Border.BackgroundProperty, "Fl"); b.SetResourceReference(Border.CornerRadiusProperty, "R3"); return b;
+        }
+        // Überschrift mit Liste. Bei „technik“ steht die Überschrift mit auf der Fläche.
+        StackPanel Abschnitt(Panel p, string s)
+        {
+            if (stil != "technik") { p.Children.Add(Titel(s)); return Liste(p); }
+            var i = Liste(p, 14); var t = Text(s, "Text", true); t.Margin = new Thickness(12, 8, 12, 7); AutomationProperties.SetHeadingLevel(t, AutomationHeadingLevel.Level2); i.Children.Add(t); return i;
         }
 
         // Überschrift zum Auf- und Zuklappen. „gruppe“ ist der Schlüssel aus den Listen.
@@ -251,8 +259,9 @@ namespace WinUtilityTools
             var s = new StackPanel { Orientation = Orientation.Horizontal }; s.Children.Add(t); s.Children.Add(z);
             var b = new System.Windows.Controls.Primitives.ToggleButton { Style = (Style)FindResource("Gruppe"), Content = s, IsChecked = auf, IsEnabled = suche == "" }; AutomationProperties.SetName(b, name);
             var d = new DockPanel(); if (rechts != null && auf) { DockPanel.SetDock(rechts, Dock.Right); d.Children.Add(rechts); }
-            d.Children.Add(b); p.Children.Add(Rahmen(d));
-            var i = new StackPanel(); p.Children.Add(i); if (auf) fuelleSie(i);
+            d.Children.Add(b); var i = new StackPanel();
+            if (stil == "technik") { d.Margin = new Thickness(12, 6, 9, 7); var h = Liste(p, 14); h.Children.Add(d); h.Children.Add(i); } else { p.Children.Add(Rahmen(d)); p.Children.Add(i); }
+            if (auf) fuelleSie(i);
             b.Click += (o, e) =>
             {
                 if (b.IsChecked == true) { zugeklappt.Remove(k); i.Children.Clear(); fuelleSie(i); } else { zugeklappt.Add(k); i.Children.Clear(); }
@@ -285,12 +294,12 @@ namespace WinUtilityTools
                 if (l < 0 || (Dunkel ? l > 55 : l < 225)) return i;
                 i.Margin = new Thickness(0); i.Width = i.Height = g * .78;
                 var u = new Border { Child = i, Width = g, Height = g, Margin = new Thickness(0, 0, 12, 0), Background = Dunkel ? Brushes.White : new SolidColorBrush(C("#2b3038")), VerticalAlignment = VerticalAlignment.Center };
-                u.SetResourceReference(Border.CornerRadiusProperty, "R"); return u;
+                u.SetResourceReference(Border.CornerRadiusProperty, Kompakt ? "R1" : "R2"); return u;
             }
             int h = 7; foreach (var c in name) h = unchecked(h * 31 + c); h = ((h % 360) + 360) % 360;
             var t = new TextBlock { Text = name.Substring(0, 1).ToUpper(Sprache.Kultur), Foreground = Brushes.White, FontWeight = FontWeights.SemiBold, FontSize = g * .47, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             var r = new Border { Child = t, Width = g, Height = g, Margin = new Thickness(0, 0, 12, 0), Background = new SolidColorBrush(Farbton(h)), VerticalAlignment = VerticalAlignment.Center };
-            r.SetResourceReference(Border.CornerRadiusProperty, "R");
+            r.SetResourceReference(Border.CornerRadiusProperty, Kompakt ? "R1" : "R2");
             return r;
         }
         static Color Farbton(double h)
@@ -325,8 +334,8 @@ namespace WinUtilityTools
         Border Karte(UIElement x)
         {
             var b = new Border { Child = x };
-            Farbe(b, Border.BackgroundProperty, "Fl"); Farbe(b, Border.BorderBrushProperty, "Rand");
-            b.SetResourceReference(Border.BorderThicknessProperty, "Zr"); b.SetResourceReference(Border.PaddingProperty, "Zp"); b.SetResourceReference(Border.MarginProperty, "Zm"); b.SetResourceReference(Border.CornerRadiusProperty, "Rz");
+            Farbe(b, Border.BackgroundProperty, "ZeFl"); Farbe(b, Border.BorderBrushProperty, "ZeRand");
+            b.SetResourceReference(Border.BorderThicknessProperty, "Zr"); b.SetResourceReference(Border.PaddingProperty, "Kap"); b.SetResourceReference(Border.MarginProperty, "Zm"); b.SetResourceReference(Border.CornerRadiusProperty, "Rz");
             return b;
         }
 
@@ -352,30 +361,32 @@ namespace WinUtilityTools
 
         Panel Gitter(IEnumerable<UIElement> l)
         {
-            if (Kompakt) return GitterKompakt(l);
-            var g = new System.Windows.Controls.Primitives.UniformGrid { VerticalAlignment = VerticalAlignment.Top, Columns = 3 };
-            foreach (var x in l) { g.Children.Add(x); var f = x as FrameworkElement; if (f != null) f.Margin = stil == "technik" ? new Thickness(0, 0, -1, -1) : new Thickness(0, 0, 4, 4); }
+            // Rechts steht der Abstand der letzten Spalte über, damit alles mit dem Suchfeld abschließt.
+            double a = Kompakt ? 20 : stil == "technik" ? 2 : 4; var rand = new Thickness(0, 0, -a, 0);
+            if (Kompakt) { var k = GitterFrei(l, 340, 1, 2); k.Margin = rand; foreach (FrameworkElement f in k.Children) f.Margin = new Thickness(0, 0, a, 0); return k; }
+            var g = new System.Windows.Controls.Primitives.UniformGrid { VerticalAlignment = VerticalAlignment.Top, Columns = 3, Margin = rand };
+            foreach (var x in l) { g.Children.Add(x); var f = x as FrameworkElement; if (f != null) f.Margin = new Thickness(0, 0, a, a); }
             g.SizeChanged += (o, e) => { var n = Math.Max(1, (int)(e.NewSize.Width / 275)); if (g.Columns != n) g.Columns = n; };
             return g;
         }
 
         // Hier hat jede Zeile ihre eigene Höhe, damit eine lange Beschreibung nicht alle anderen streckt.
-        static Panel GitterKompakt(IEnumerable<UIElement> l)
+        static Panel GitterFrei(IEnumerable<UIElement> l, double breite, int mindestens, int zuerst)
         {
             var g = new Grid { VerticalAlignment = VerticalAlignment.Top };
-            foreach (var x in l) { g.Children.Add(x); g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); var f = x as FrameworkElement; if (f != null) f.Margin = new Thickness(0, 0, 20, 0); }
+            foreach (var x in l) { g.Children.Add(x); g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); }
             Action<int> lege = n =>
             {
                 if (g.ColumnDefinitions.Count == n) return;
                 g.ColumnDefinitions.Clear(); for (int i = 0; i < n; i++) g.ColumnDefinitions.Add(new ColumnDefinition());
                 for (int i = 0; i < g.Children.Count; i++) { Grid.SetColumn(g.Children[i], i % n); Grid.SetRow(g.Children[i], i / n); }
             };
-            lege(2); g.SizeChanged += (o, e) => lege(Math.Max(1, (int)(e.NewSize.Width / 340)));
+            lege(zuerst); g.SizeChanged += (o, e) => lege(Math.Max(mindestens, (int)(e.NewSize.Width / breite)));
             return g;
         }
 
         // Trennt Abschnitte innerhalb einer Kategorie.
-        UIElement Strich() { var b = new Border { Height = 2, Margin = new Thickness(0, 14, 0, 14) }; Farbe(b, Border.BackgroundProperty, "Rand"); return b; }
+        UIElement Strich() { var b = new Border { Height = 1, Margin = stil == "technik" ? new Thickness(12, 8, 12, 10) : new Thickness(0, 12, 0, 14) }; Farbe(b, Border.BackgroundProperty, "Rand"); return b; }
 
         UIElement Leer(string s) { var t = Text(s, "Leise"); t.Margin = new Thickness(0, 10, 0, 10); return t; }
 
@@ -430,37 +441,37 @@ namespace WinUtilityTools
         void SeiteUebersicht()
         {
             Kopf(Seite("Übersicht"), null);
-            if (neueVersion != null) { var u = Karte(Zeile(null, Sprache.T("Version " + Aktualisierung.LiesVersion(neueVersion.tag_name) + " is here", "Version " + Aktualisierung.LiesVersion(neueVersion.tag_name) + " ist da"), Sprache.T("You are using version ", "Du benutzt Version ") + laufend + ".", 0, true, Knopf(Sprache.T("Update now", "Jetzt aktualisieren"), () => { var y = Wechsle(neueVersion); }, "Haupt"))); u.Margin = new Thickness(0, 12, 0, 0); inhalt.Children.Add(u); }
+            if (neueVersion != null) { var u = Karte(Zeile(null, Sprache.T("Version " + Aktualisierung.LiesVersion(neueVersion.tag_name) + " is here", "Version " + Aktualisierung.LiesVersion(neueVersion.tag_name) + " ist da"), Sprache.T("You are using version ", "Du benutzt Version ") + laufend + ".", 0, true, Knopf(Sprache.T("Update now", "Jetzt aktualisieren"), () => { var y = Wechsle(neueVersion); }, "Haupt"))); Liste(inhalt, 12).Children.Add(u); }
             if (Konto.Abweichend) inhalt.Children.Add(Kasten(Sprache.T("The program is running as “" + Environment.UserName + "”, but “" + Konto.Angemeldet() + "” is signed in. Personal settings would be changed in the wrong account.",
                 "Das Programm läuft unter dem Konto „" + Environment.UserName + "“, angemeldet ist aber „" + Konto.Angemeldet() + "“. Persönliche Einstellungen würden im falschen Konto geändert.")));
-            var g = new System.Windows.Controls.Primitives.UniformGrid { Columns = 4 };
-            g.SizeChanged += (o, e) => { var n = Math.Max(2, (int)(e.NewSize.Width / 215)); if (g.Columns != n) g.Columns = n; };
-            var k = new Border { Padding = new Thickness(18, 14, 4, 4), BorderThickness = new Thickness(1), Margin = new Thickness(0, 12, 0, 0) };
-            Farbe(k, Border.BackgroundProperty, "Fl"); Farbe(k, Border.BorderBrushProperty, "Rand"); k.SetResourceReference(Border.CornerRadiusProperty, "R");
+            var k = new Border { Padding = new Thickness(19, 15, 5, 3), BorderThickness = new Thickness(1), Margin = new Thickness(0, 12, 0, 0) };
+            Farbe(k, Border.BackgroundProperty, "Fl"); Farbe(k, Border.BorderBrushProperty, "KaRand"); k.SetResourceReference(Border.CornerRadiusProperty, "R3");
             inhalt.Children.Add(k);
             var warte = new StackPanel();
             if (!Zustand(warte, "Hardware", geraete != null, Sprache.T("Reading hardware …", "Hardware wird gelesen …"))) k.Child = warte;
             else
             {
-                k.Child = g;
+                var g = new List<UIElement>();
                 foreach (var x in geraete.Where(x => !x.Fehlt))
                 {
                     var s = new StackPanel { Margin = new Thickness(0, 0, 14, 12) };
                     s.Children.Add(Text(x.Art(), "Leise", false, "FsKlein"));
                     var m = Text(x.Titel, stil == "technik" ? "Ak" : "Text", true); s.Children.Add(m);
                     if (x.Angaben() != "") s.Children.Add(Text(x.Angaben(), "Leise", false, "FsKlein"));
-                    g.Children.Add(s);
+                    g.Add(s);
                 }
+                // Jede Zeile ist nur so hoch wie nötig, sonst bleibt unten eine leere Fläche.
+                k.Child = GitterFrei(g, 215, 2, 4);
             }
             inhalt.Children.Add(Titel(Sprache.T("At a glance", "Auf einen Blick")));
             var l = new List<UIElement>();
             foreach (var n in new[] { "Programm-Updates", "Hardware", "Autostart", "Aufräumen", "Windows Update" })
             {
                 var s = n; var i = Bild(Info[s].Icon, 22); Farbe(i, Shape.StrokeProperty, "Ak"); i.Margin = new Thickness(0, 0, 13, 0);
-                var b = new Button { Content = Zeile(i, Seite(s), ladefehler.ContainsKey(s) ? Sprache.T("Loading failed", "Laden fehlgeschlagen") : Info[s].Kurz(), 0, true), HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(15, 12, 15, 12), VerticalAlignment = VerticalAlignment.Stretch };
+                var b = new Button { Content = Zeile(i, Seite(s), ladefehler.ContainsKey(s) ? Sprache.T("Loading failed", "Laden fehlgeschlagen") : Info[s].Kurz(), 0, true), Style = (Style)FindResource("Kachel"), HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(15, 12, 15, 12), VerticalAlignment = VerticalAlignment.Stretch };
                 AutomationProperties.SetName(b, Seite(s) + ": " + Info[s].Kurz()); b.Click += (o, e) => Gehe(s); l.Add(b);
             }
-            var gi = Gitter(l); if (stil == "technik") gi.Margin = new Thickness(0, 10, 0, 0); foreach (FrameworkElement f in gi.Children) f.Margin = new Thickness(0, 0, 9, 9);
+            var gi = Gitter(l); gi.Margin = new Thickness(0, 0, -9, 0); foreach (FrameworkElement f in gi.Children) f.Margin = new Thickness(0, 0, 9, 9);
             inhalt.Children.Add(gi);
         }
 
@@ -500,7 +511,7 @@ namespace WinUtilityTools
             foreach (var p in profile)
             {
                 var q = p; var namen = q.Value.Select(NameVon).Where(x => x != null);
-                var b = new Button { Content = Zeile(null, Sprache.Name(q.Key), string.Join(", ", namen), 0, true), HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(14, 9, 14, 10), Margin = new Thickness(0, 0, 0, 8) };
+                var b = new Button { Content = Zeile(null, Sprache.Name(q.Key), string.Join(", ", namen), 0, true), Style = (Style)FindResource("Option"), HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(14, 9, 14, 10), Margin = new Thickness(0, 0, 0, 8) };
                 AutomationProperties.SetName(b, Sprache.Name(q.Key)); b.Click += (o, e) => { wahl = q.Key; abbrechen(); }; s.Children.Add(b);
             }
             await Frage(Sprache.T("Load profile", "Profil laden"), s, null);
@@ -565,14 +576,14 @@ namespace WinUtilityTools
             Suche(p =>
             {
                 if (!Zustand(p, "Deinstallieren", aufDemPc != null, Sprache.T("Reading installed programs …", "Installierte Programme werden gelesen …"))) return;
-                var i = new StackPanel { Margin = new Thickness(0, Kompakt ? 8 : 14, 0, 0) };
-                foreach (var y in Entfernbar().Where(y => Passt(y.Name, y.Version)))
+                var l = Entfernbar().Where(y => Passt(y.Name, y.Version)).ToList(); if (l.Count == 0) return;
+                var i = Liste(p, Kompakt ? 8 : 14);
+                foreach (var y in l)
                 {
                     var x = y; var v = Text(x.Fest ? Sprache.T("Can't be removed", "Nicht entfernbar") : x.Version ?? "", stil == "technik" && !x.Fest ? "Ak" : "Leise", false, "FsKlein"); v.Margin = new Thickness(12, 0, 0, 0);
                     var z = Zeile(Symbol(x.Symbol ?? x.K, x.Name), x.Name, null, 0, false, v); var c = Haken(x.K, (x.Name + " " + x.Version).Trim(), z, () => PostenEntfernen(x));
                     if (x.Fest) { c.IsEnabled = false; Graue(z); } i.Children.Add(c);
                 }
-                if (i.Children.Count > 0) p.Children.Add(i);
             });
         }
 
@@ -586,10 +597,11 @@ namespace WinUtilityTools
             var k = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
             var alle = Knopf(Sprache.T("Select all", "Alle auswählen"), () => { foreach (var u in updates) Merke(PostenUpdate(u)); Zeichne(); }, "Haupt"); alle.Margin = new Thickness(0); k.Children.Add(alle);
             k.Children.Add(neu); inhalt.Children.Add(k);
+            var liste = Liste(inhalt);
             foreach (var u in updates)
             {
                 var x = u; var v = Text(x.Alt + " → " + x.Neu, stil == "technik" ? "Ak" : "Leise"); v.Margin = new Thickness(12, 0, 0, 0);
-                inhalt.Children.Add(Haken("v:" + x.Id, x.Name, Zeile(Symbol("p:" + x.Id, x.Name), x.Name, null, 0, false, v), () => PostenUpdate(x)));
+                liste.Children.Add(Haken("v:" + x.Id, x.Name, Zeile(Symbol("p:" + x.Id, x.Name), x.Name, null, 0, false, v), () => PostenUpdate(x)));
             }
         }
 
@@ -600,7 +612,7 @@ namespace WinUtilityTools
             {
                 if (!Zustand(p, "Windows-Apps", vorhandeneApps != null, Sprache.T("Looking for installed apps …", "Vorhandene Apps werden gesucht …"))) return;
                 var l = apps.Where(a => vorhandeneApps.Contains(a[0]) && Passt(Eintrag.AppName(a), Eintrag.AppText(a))).ToList(); if (l.Count == 0) return;
-                var g = Gitter(l.Select(a => (UIElement)Haken("a:" + a[0], Eintrag.AppName(a), Zeile(Symbol("a:" + a[0], Eintrag.AppName(a)), Eintrag.AppName(a), Eintrag.AppText(a), 0, false), () => PostenApp(a)))); g.Margin = new Thickness(0, 14, 0, 0); p.Children.Add(g);
+                var g = Gitter(l.Select(a => (UIElement)Haken("a:" + a[0], Eintrag.AppName(a), Zeile(Symbol("a:" + a[0], Eintrag.AppName(a)), Eintrag.AppName(a), Eintrag.AppText(a), 0, false), () => PostenApp(a)))); Liste(p, 14).Children.Add(g);
             });
         }
 
@@ -608,7 +620,7 @@ namespace WinUtilityTools
         {
             Kopf(Seite("Autostart"), Sprache.T("What starts together with Windows. Programs you turn off stay installed and open normally.", "Was zusammen mit Windows startet. Ausgeschaltete Programme bleiben installiert und lassen sich normal öffnen."));
             if (autostart.Count == 0) inhalt.Children.Add(Leer(Sprache.T("Nothing starts on its own.", "Es startet nichts von selbst.")));
-            foreach (var a in autostart) { var e = a; var k = "s:" + e.Schluessel; inhalt.Children.Add(Schaltzeile(k, e.An, Symbol(k, e.Name), e.Name, e.Quelle() + ": " + e.Befehl, 0, () => PostenAutostart(e))); }
+            else { var i = Liste(inhalt); foreach (var a in autostart) { var e = a; var k = "s:" + e.Schluessel; i.Children.Add(Schaltzeile(k, e.An, Symbol(k, e.Name), e.Name, e.Quelle() + ": " + e.Befehl, 0, () => PostenAutostart(e))); } }
         }
 
         void SeiteTweaks()
@@ -622,7 +634,7 @@ namespace WinUtilityTools
                     Gruppe(p, g.Key, l.Count, null, i => { foreach (var x in l)
                     {
                         var t = x; var an = TweakKern.Aktiv(t); var platz = new Border();
-                        Action zeig = () => platz.Child = offen.Contains(t.id) ? Kasten(TweakKern.Vorschau(t, !an)) : null;
+                        Action zeig = () => { platz.Child = offen.Contains(t.id) ? Kasten(TweakKern.Vorschau(t, !an)) : null; platz.Margin = platz.Child == null ? new Thickness(0) : stil == "technik" ? new Thickness(12, 0, 12, 8) : new Thickness(0, 0, 0, 4); };
                         var b = Knopf(Sprache.T("Details", "Details"), () => { if (!offen.Remove(t.id)) offen.Add(t.id); zeig(); }, "Link"); AutomationProperties.SetName(b, Sprache.T("Details about ", "Details zu ") + t.Name);
                         i.Children.Add(Schaltzeile("t:" + t.id, an, null, t.Name, t.Text, t.risiko, () => PostenTweak(t), b)); i.Children.Add(platz); zeig();
                     } });
@@ -637,6 +649,7 @@ namespace WinUtilityTools
         {
             Kopf(Seite("Windows Update"), Sprache.T("Choose how your PC gets updates.", "Lege fest, wie dein PC Updates bekommt."));
             var jetzt = UpdateModus().id; var vor = auftrag.FirstOrDefault(p => p.K.StartsWith("u:")); var wahl = vor == null ? jetzt : vor.K.Substring(2);
+            var liste = Liste(inhalt);
             foreach (var t in new[] { UpdateStandard }.Concat(UpdateTweaks))
             {
                 var x = t; UIElement a = null; if (x.id == jetzt) { var s = Text(Sprache.T("Current", "Aktuell"), "Ak", true, "FsKlein"); s.Margin = new Thickness(12, 0, 0, 0); a = s; }
@@ -653,7 +666,7 @@ namespace WinUtilityTools
                     });
                     ZeichneNav(); ZeichneUnten();
                 };
-                inhalt.Children.Add(r);
+                liste.Children.Add(r);
             }
         }
 
@@ -688,7 +701,8 @@ namespace WinUtilityTools
             var l = muell.Where(m => m.Groesse > 0).ToList(); if (l.Count == 0) { inhalt.Children.Add(Leer(Sprache.T("There is nothing to clean up here.", "Hier gibt es nichts aufzuräumen."))); return; }
             var s = Text("", "Text", true); s.Margin = new Thickness(0, 14, 0, 0);
             Action summe = () => s.Text = Groesse(l.Where(m => Vorgemerkt("c:" + m.Id)).Sum(m => m.Groesse)) + Sprache.T(" selected", " ausgewählt");
-            foreach (var x in l) { var m = x; var g = Text(Groesse(m.Groesse), stil == "technik" ? "Ak" : "Leise"); g.Margin = new Thickness(12, 0, 0, 0); inhalt.Children.Add(Haken("c:" + m.Id, m.Name(), Zeile(null, m.Name(), m.Text(), m.Risiko, false, g), () => PostenMuell(m), summe)); }
+            var liste = Liste(inhalt);
+            foreach (var x in l) { var m = x; var g = Text(Groesse(m.Groesse), stil == "technik" ? "Ak" : "Leise"); g.Margin = new Thickness(12, 0, 0, 0); liste.Children.Add(Haken("c:" + m.Id, m.Name(), Zeile(null, m.Name(), m.Text(), m.Risiko, false, g), () => PostenMuell(m), summe)); }
             summe(); inhalt.Children.Add(s);
         }
 
@@ -701,13 +715,13 @@ namespace WinUtilityTools
                 foreach (var teil in new[] { true, false })
                 {
                     var l = geraete.Where(g => g.Fehlt == teil && Passt(g.Art(), g.Titel, g.Angaben())).ToList(); if (l.Count == 0) continue;
-                    p.Children.Add(Titel(teil ? Sprache.T("Without a driver", "Ohne Treiber") : Sprache.T("Detected devices", "Erkannte Geräte")));
+                    var i = Abschnitt(p, teil ? Sprache.T("Without a driver", "Ohne Treiber") : Sprache.T("Detected devices", "Erkannte Geräte"));
                     foreach (var x in l)
                     {
                         var g = x; Button b = null;
                         if (g.Url != null) { b = Knopf(g.Fehlt ? Sprache.T("Search at Microsoft", "Bei Microsoft suchen") : (g.Laufwerk ? Sprache.T("Firmware from ", "Firmware bei ") : Sprache.T("Drivers from ", "Treiber bei ")) + g.Hersteller, () => Ausfuehrer.Oeffne(Sprache.Setze(g.Url))); AutomationProperties.SetName(b, b.Content + ", " + g.Titel); }
                         var t = string.Join("\n", new[] { g.Art() + (g.Angaben() == "" ? "" : ", " + g.Angaben()), g.Treiber == null ? null : g.Treiber() }.Where(s => !string.IsNullOrEmpty(s)));
-                        p.Children.Add(Karte(Zeile(null, g.Titel, t, 0, true, g.Fehlt ? Marke(Sprache.T("Driver missing", "Treiber fehlt"), 1) : null, b)));
+                        i.Children.Add(Karte(Zeile(null, g.Titel, t, 0, true, g.Fehlt ? Marke(Sprache.T("Driver missing", "Treiber fehlt"), 1) : null, b)));
                     }
                 }
             }, Knopf(Sprache.T("Copy all", "Alles kopieren"), () =>
@@ -721,7 +735,8 @@ namespace WinUtilityTools
         void SeiteVerlauf()
         {
             Kopf(Seite("Verlauf"), Sprache.T("Your previous values are backed up before every tweak. You can restore them here.", "Vor jedem Tweak werden deine bisherigen Werte gesichert. Hier stellst du sie wieder her."));
-            var l = Speicher.Verlauf(); if (l.Count == 0) inhalt.Children.Add(Leer(Sprache.T("No changes yet.", "Noch keine Änderungen.")));
+            var l = Speicher.Verlauf(); if (l.Count == 0) { inhalt.Children.Add(Leer(Sprache.T("No changes yet.", "Noch keine Änderungen."))); return; }
+            var i = Liste(inhalt);
             var gesehen = new HashSet<string>();
             foreach (var x in l)
             {
@@ -733,7 +748,7 @@ namespace WinUtilityTools
                     else { var a = autostart.FirstOrDefault(y => y.Schluessel == id); if (a != null && !a.An) zurueck = () => PostenAutostart(a); }
                 }
                 if (zurueck != null) { b = Knopf(Sprache.T("Undo", "Rückgängig"), () => { var y = Fuehre(new List<Posten> { zurueck() }, true); }); AutomationProperties.SetName(b, Sprache.T("Undo: " + v.Name, v.Name + " rückgängig machen")); }
-                inhalt.Children.Add(Karte(Zeile(null, v.Name, v.Art + ", " + v.Zeit, 0, false, b)));
+                i.Children.Add(Karte(Zeile(null, v.Name, v.Art + ", " + v.Zeit, 0, false, b)));
             }
         }
 
@@ -748,13 +763,14 @@ namespace WinUtilityTools
             }
             else { var neu = Knopf(Sprache.T("Create restore point", "Punkt erstellen"), () => { var y = PunktErstellen(); }, "Haupt"); neu.Margin = new Thickness(0); k.Children.Add(neu); }
             if (!Zustand(inhalt, "Wiederherstellung", punkte != null, Sprache.T("Reading restore points …", "Wiederherstellungspunkte werden gelesen …"))) return;
-            if (punkte.Count == 0) inhalt.Children.Add(Leer(Sprache.T("There are no restore points yet.", "Es gibt noch keine Wiederherstellungspunkte.")));
+            if (punkte.Count == 0) { inhalt.Children.Add(Leer(Sprache.T("There are no restore points yet.", "Es gibt noch keine Wiederherstellungspunkte."))); return; }
+            var i = Liste(inhalt);
             foreach (var x in punkte)
             {
                 var p = x; var zeit = Zeit.Voll(p.Zeitpunkt);
                 var laden = Knopf(Sprache.T("Restore", "Laden"), () => { var y = PunktLaden(p, zeit); }); AutomationProperties.SetName(laden, Sprache.T("Restore " + p.Name + " from " + zeit, p.Name + " vom " + zeit + " laden"));
                 var weg = Knopf(Sprache.T("Delete", "Löschen"), () => { var y = PunktLoeschen(p, zeit); }); AutomationProperties.SetName(weg, Sprache.T("Delete " + p.Name + " from " + zeit, p.Name + " vom " + zeit + " löschen"));
-                inhalt.Children.Add(Karte(Zeile(null, p.Name, zeit, 0, false, laden, weg)));
+                i.Children.Add(Karte(Zeile(null, p.Name, zeit, 0, false, laden, weg)));
             }
         }
         async Task PunktArbeit(string titel, string text, Action tu)
@@ -825,7 +841,7 @@ namespace WinUtilityTools
             foreach (var x in l)
             {
                 var r = x; var name = "Version " + Aktualisierung.LiesVersion(r.tag_name); var d = Text(Aktualisierung.Datum(r), "Leise"); d.Margin = new Thickness(24, 0, 0, 0);
-                var b = new Button { Content = Zeile(null, name, null, 0, true, d), HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(14, 9, 14, 10), Margin = new Thickness(0, 0, 0, 8) };
+                var b = new Button { Content = Zeile(null, name, null, 0, true, d), Style = (Style)FindResource("Option"), HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(14, 9, 14, 10), Margin = new Thickness(0, 0, 0, 8) };
                 AutomationProperties.SetName(b, name + Sprache.T(" from ", " vom ") + Aktualisierung.Datum(r)); b.Click += (o, e) => { wahl = r; abbrechen(); }; s.Children.Add(b);
                 erster = erster ?? b;
             }
@@ -846,29 +862,28 @@ namespace WinUtilityTools
                 AutomationProperties.SetName(r, n); r.Click += (o, e) => tu(); return r;
             };
             // Beide Sprachen stehen immer in ihrer eigenen Sprache da, damit jeder zurückfindet.
-            inhalt.Children.Add(Titel("Language / Sprache"));
-            inhalt.Children.Add(Gitter(new UIElement[] { wahl("sprache", "English", null, !Sprache.Deutsch, null, () => Sprich(false, true)), wahl("sprache", "Deutsch", null, Sprache.Deutsch, null, () => Sprich(true, true)) }));
-            inhalt.Children.Add(Titel(Sprache.T("Style", "Stil")));
-            foreach (var s in Stile) { var k = s.Key; inhalt.Children.Add(wahl("stil", s.Value(), texte[k], stil == k, null, () => Stelle(k, null, null, true))); }
-            inhalt.Children.Add(Titel(Sprache.T("Accent color", "Akzentfarbe")));
-            if (Kompakt) inhalt.Children.Add(Leer(Sprache.T("The compact style has no accent color.", "Der kompakte Stil kommt ohne Akzentfarbe aus.")));
-            else inhalt.Children.Add(Gitter(Akzente.Select(a =>
+            Func<string, UIElement> dazu = s => { var t = Leer(s); if (stil == "technik") ((FrameworkElement)t).Margin = new Thickness(12, 0, 12, 11); return t; };
+            Abschnitt(inhalt, "Language / Sprache").Children.Add(Gitter(new UIElement[] { wahl("sprache", "English", null, !Sprache.Deutsch, null, () => Sprich(false, true)), wahl("sprache", "Deutsch", null, Sprache.Deutsch, null, () => Sprich(true, true)) }));
+            var i = Abschnitt(inhalt, Sprache.T("Style", "Stil"));
+            foreach (var s in Stile) { var k = s.Key; i.Children.Add(wahl("stil", s.Value(), texte[k], stil == k, null, () => Stelle(k, null, null, true))); }
+            i = Abschnitt(inhalt, Sprache.T("Accent color", "Akzentfarbe"));
+            if (Kompakt) i.Children.Add(dazu(Sprache.T("The compact style has no accent color.", "Der kompakte Stil kommt ohne Akzentfarbe aus.")));
+            else i.Children.Add(Gitter(Akzente.Select(a =>
             {
                 var k = a.Key; var f = new Ellipse { Width = 18, Height = 18, Fill = new SolidColorBrush(C(a.Value[Dunkel ? 0 : 1])), Margin = new Thickness(0, 0, 10, 0) };
                 return (UIElement)wahl("akzent", Sprache.T(a.Value[2], a.Value[3]), null, akzent == k, f, () => Stelle(null, k, null, true));
             })));
-            inhalt.Children.Add(Titel(Sprache.T("Brightness", "Helligkeit")));
-            if (stil == "technik") inhalt.Children.Add(Leer(Sprache.T("This style is always dark.", "Dieser Stil ist immer dunkel.")));
-            else { inhalt.Children.Add(wahl("hell", Sprache.T("Light", "Hell"), null, hell == "light", null, () => Stelle(null, null, "light", true))); inhalt.Children.Add(wahl("hell", Sprache.T("Dark", "Dunkel"), null, hell == "dark", null, () => Stelle(null, null, "dark", true))); }
-            inhalt.Children.Add(Titel(Sprache.T("Updates", "Updates")));
+            i = Abschnitt(inhalt, Sprache.T("Brightness", "Helligkeit"));
+            if (stil == "technik") i.Children.Add(dazu(Sprache.T("This style is always dark.", "Dieser Stil ist immer dunkel.")));
+            else { i.Children.Add(wahl("hell", Sprache.T("Light", "Hell"), null, hell == "light", null, () => Stelle(null, null, "light", true))); i.Children.Add(wahl("hell", Sprache.T("Dark", "Dunkel"), null, hell == "dark", null, () => Stelle(null, null, "dark", true))); }
+            i = Abschnitt(inhalt, Sprache.T("Updates", "Updates"));
             var knopf = neueVersion != null ? Knopf(Sprache.T("Update now", "Jetzt aktualisieren"), () => { var y = Wechsle(neueVersion); }, "Haupt") : Knopf(Sprache.T("Check for updates", "Nach Updates suchen"), () => { var y = SucheUpdate(true); });
-            inhalt.Children.Add(Karte(Zeile(null, "Version " + laufend, updateStand != null ? updateStand() : Sprache.T("New versions come from GitHub.", "Neue Versionen kommen von GitHub."), 0, true, knopf)));
+            i.Children.Add(Karte(Zeile(null, "Version " + laufend, updateStand != null ? updateStand() : Sprache.T("New versions come from GitHub.", "Neue Versionen kommen von GitHub."), 0, true, knopf)));
             var auto = new CheckBox { Style = (Style)FindResource("Schalter"), IsChecked = SucheBeimStart }; AutomationProperties.SetName(auto, Sprache.T("Check for updates at startup", "Beim Start nach Updates suchen"));
             auto.Click += (o, e) => Registrierung.Schreib(Einstellungen, "UpdateSuche", auto.IsChecked == true ? "an" : "aus", RegistryValueKind.String);
-            inhalt.Children.Add(Karte(Zeile(null, Sprache.T("Check for updates at startup", "Beim Start nach Updates suchen"), Sprache.T("Only asks GitHub for the latest version.", "Fragt nur die neueste Version bei GitHub ab."), 0, false, auto)));
+            i.Children.Add(Karte(Zeile(null, Sprache.T("Check for updates at startup", "Beim Start nach Updates suchen"), Sprache.T("Only asks GitHub for the latest version.", "Fragt nur die neueste Version bei GitHub ab."), 0, false, auto)));
             inhalt.Children.Add(Hinweis(Sprache.T("WUT is a private project and is not affiliated with Microsoft. Windows is a trademark of Microsoft.", "WUT ist ein privates Projekt und gehört nicht zu Microsoft. Windows ist eine Marke von Microsoft.")));
-            inhalt.Children.Add(Titel(Sprache.T("Logs", "Protokolle")));
-            inhalt.Children.Add(Karte(Zeile(null, Sprache.T("Logs", "Protokolle"), Protokoll.Ordner, 0, true, Knopf(Sprache.T("Open folder", "Ordner öffnen"), () => { Directory.CreateDirectory(Protokoll.Ordner); Ausfuehrer.Oeffne(Protokoll.Ordner); }))));
+            Abschnitt(inhalt, Sprache.T("Logs", "Protokolle")).Children.Add(Karte(Zeile(null, Sprache.T("Logs", "Protokolle"), Protokoll.Ordner, 0, true, Knopf(Sprache.T("Open folder", "Ordner öffnen"), () => { Directory.CreateDirectory(Protokoll.Ordner); Ausfuehrer.Oeffne(Protokoll.Ordner); }))));
         }
     }
 }
