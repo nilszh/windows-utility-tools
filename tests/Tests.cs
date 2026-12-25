@@ -34,7 +34,7 @@ namespace WinUtilityTools
             {
                 Sprachwahl(); Texte(); Quelltext();
                 // Alles in beiden Sprachen: Die Logik darf nicht davon abhängen.
-                foreach (var de in new[] { false, true }) { Sprache.Deutsch = de; Listen(); Rueckgaengig(); Skripte(); Kleines(); Umzug(); Sortierung(); Deinstallieren(); Updates(); Versionen(); Abfragen(); Ordner(); Isos(); Weg(); }
+                foreach (var de in new[] { false, true }) { Sprache.Deutsch = de; Listen(); Rueckgaengig(); Skripte(); Kleines(); Umzug(); Sortierung(); Deinstallieren(); Knopftexte(); Updates(); Versionen(); Abfragen(); Ordner(); Isos(); Weg(); }
             }
             finally { Weg(); }
             Console.WriteLine(gut + " bestanden, " + fehler + " fehlgeschlagen");
@@ -407,6 +407,14 @@ namespace WinUtilityTools
             var echt = Installierte.Liste(Installierte.Alle()); Ist(AufSteigend(echt.Select(p => p.Name)) && echt.SelectMany(p => p.Arp).All(Installierte.Gibt), "Einträge dieses PCs lesbar"); Ist(echt.Select(p => p.K).Distinct().Count() == echt.Count, "Kennungen eindeutig");
             Ist(!Installierte.Gibt(@"ARP\User\X64\WUT-gibt-es-nicht"), "fehlender Eintrag erkannt");
             foreach (var p in echt.Where(p => p.Fest)) Console.WriteLine("nicht entfernbar: " + p.Name);
+        }
+
+        // Der Knopf im Popup nennt die Anzahl nur, wenn ausschließlich entfernt wird.
+        static void Knopftexte()
+        {
+            Func<string, string> text = l => Fenster.AnwendenText(l.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).Select(k => new Posten { K = k }).ToList());
+            foreach (var x in new[] { new[] { "a:x", "Remove 1 app", "1 App entfernen" }, new[] { "a:x a:y", "Remove 2 apps", "2 Apps entfernen" }, new[] { "d:x", "Remove 1 program", "1 Programm entfernen" }, new[] { "d:x d:y d:z", "Remove 3 programs", "3 Programme entfernen" }, new[] { "a:x d:y", "Remove 2 entries", "2 Einträge entfernen" },
+                new[] { "", "Apply", "Anwenden" }, new[] { "p:x", "Apply", "Anwenden" }, new[] { "a:x p:y", "Apply", "Anwenden" }, new[] { "d:x t:y", "Apply", "Anwenden" }, new[] { "c:x", "Apply", "Anwenden" } }) Ist(text(x[0]) == T(x[1], x[2]), "Knopf bei „" + x[0] + "“: " + text(x[0]));
         }
 
         // Ohne Netz: WinGet-Zeilen, Einträge und GitHub-Antworten sind vorgegeben.
@@ -786,6 +794,7 @@ namespace WinUtilityTools
             // Jede Seite im kleinsten Fenster.
             f.Width = f.MinWidth; f.Height = f.MinHeight; foreach (var n in f.SeitenNamen) { f.Oeffne(n); Pumpe(120); Knips(f, System.IO.Path.Combine(ordner, "klein-" + n + ".png")); } f.Width = 1240; f.Height = 800;
             f.Oeffne("Einstellungen"); Pumpe(100); Ist(Steht(f, T("not affiliated with Microsoft", "gehört nicht zu Microsoft")), "Hinweis zu Microsoft"); f.Height = 1300; Pumpe(200); Knips(f, System.IO.Path.Combine(ordner, "einstellungen-" + stil + ".png")); f.Height = 800; Pumpe(100);
+            foreach (var h in stil == "technik" ? new[] { "dark" } : new[] { "light", "dark" }) { f.Stelle(stil, "Türkis", h, false); Boxen(f, System.IO.Path.Combine(ordner, "boxen-" + stil + "-" + h)); }
             Bewegt(); Umschalten(f, de);
             Reihenfolge(f, System.IO.Path.Combine(ordner, "reihenfolge-" + stil));
             foreach (var h in stil == "technik" ? new[] { "dark" } : new[] { "light", "dark" }) { f.Stelle(stil, "Türkis", h, false); UntenLinks(f, System.IO.Path.Combine(ordner, "unten-" + stil + "-" + h)); }
@@ -799,9 +808,90 @@ namespace WinUtilityTools
             Func<string, Color> c = k => ((SolidColorBrush)f.Resources[k]).Color; Func<byte, double> l = b => { var x = b / 255.0; return x <= .04045 ? x / 12.92 : Math.Pow((x + .055) / 1.055, 2.4); };
             Func<string, double> hell = k => .2126 * l(c(k).R) + .7152 * l(c(k).G) + .0722 * l(c(k).B);
             Action<string, double, string> pruefe = (vorn, soll, hinten) => { foreach (var h in hinten.Split(' ')) { var a = hell(vorn); var b = hell(h); var w = (Math.Max(a, b) + .05) / (Math.Min(a, b) + .05); Ist(w >= soll, "Kontrast " + wo + ": " + vorn + " auf " + h + " " + w.ToString("0.00")); } };
-            pruefe("Text", 4.5, "Bg Fl Fl2 Hoch Kn KnHover KnDruck Hover Zart NavHier NavHover"); pruefe("Leise", 4.5, "Bg Fl Hoch Kn KnHover KnDruck Hover Zart");
-            pruefe("Ak", 4.5, "Bg Fl Hoch Hover Zart NavHier"); pruefe("AufAk", 4.5, "Ak AkHover"); pruefe("Gelb", 4.5, "GelbZ"); pruefe("Rot", 4.5, "RotZ"); pruefe("Ak", 3, "Kn KnHover KnDruck");
+            pruefe("Text", 4.5, "Bg Fl Fl2 Hoch Kn KnHover KnDruck Hover Zart NavHier NavHover ZeFl RotZ RotZart"); pruefe("Leise", 4.5, "Bg Fl Hoch Kn KnHover KnDruck Hover Zart ZeFl RotZart");
+            pruefe("Ak", 4.5, "Bg Fl Hoch Hover Zart NavHier ZeFl"); pruefe("AufAk", 4.5, "Ak AkHover Rot RotHover"); pruefe("Gelb", 4.5, "GelbZ"); pruefe("Rot", 4.5, "RotZ RotZart Hoch Bg Hover NavHover"); pruefe("Ak", 3, "Kn KnHover KnDruck RotZart");
         }
+        // Den Fokusrahmen legt Windows über das Fenster, auf den anderen Bildern fehlt er. Hier wird er über die Zeilen gezeichnet.
+        static void Fokusbild(Fenster f, string[] zeilen, string datei)
+        {
+            var d = new DrawingVisual(); double y = 0, breite = 0;
+            using (var z = d.RenderOpen()) foreach (var n in zeilen)
+            {
+                var p = n.Split('|'); var c = Haken(f, T(p[0], p.Last())); Ist(c != null && c.FocusVisualStyle == f.FindResource("FokusInnen"), "Zeile mit Fokusrahmen: " + n); if (c == null) continue; var r = new Rect(0, y, c.ActualWidth, c.ActualHeight); y += r.Height + 6; breite = Math.Max(breite, r.Width);
+                var k = new System.Windows.Controls.Control(); k.Resources.MergedDictionaries.Add(f.Resources); k.Style = c.FocusVisualStyle; k.Measure(r.Size); k.Arrange(new Rect(r.Size)); k.UpdateLayout(); var rahmen = Alle<System.Windows.Shapes.Rectangle>(k).Single(); Ist(rahmen.Margin.Left >= 2 && rahmen.StrokeThickness == 2 && Farbton(rahmen.Stroke) == Farbton((Brush)f.Resources["Ak"]), "Fokusrahmen liegt frei innerhalb der Box");
+                foreach (var v in new Visual[] { c, k }) z.DrawRectangle(new VisualBrush(v) { ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new Rect(r.Size) }, null, r);
+            }
+            var b = new RenderTargetBitmap((int)breite, (int)y, 96, 96, PixelFormats.Pbgra32); b.Render(d); var e = new PngBitmapEncoder(); e.Frames.Add(BitmapFrame.Create(b)); using (var s = File.Create(datei)) e.Save(s);
+        }
+        static Color Farbton(Brush b) { return ((SolidColorBrush)b).Color; }
+        // Die Boxen aller Listen: runder Rahmen, gleiche Höhe je Reihe, Kennzeichnung von Vorgemerktem und von Entfernungen. Alle Einträge sind erfunden oder stehen in den Listen.
+        static void Boxen(Fenster f, string bild)
+        {
+            var warte = DateTime.Now.AddSeconds(90); do Pumpe(300); while (!f.Bereit && DateTime.Now < warte);
+            var pc = f.aufDemPc; var inst = f.installiert; var da = f.vorhandeneApps; var up = f.updates; var auto = f.autostart; f.OhneLadefehler();
+            Func<string, Color> farbe = k => Farbton((Brush)f.Resources[k]);
+            Func<List<System.Windows.Controls.Border>> boxen = () => Alle<System.Windows.Controls.Border>(f).Where(x => x.IsVisible && !(x.TemplatedParent is System.Windows.Controls.Button) && x.CornerRadius == (CornerRadius)f.Resources["Rz"] && x.BorderThickness == new Thickness(1) && x.Padding == (Thickness)f.Resources["Zp"]).ToList();
+            Func<string, System.Windows.Controls.Border> box = name => { DependencyObject o = Haken(f, name); var h = o as System.Windows.Controls.CheckBox; if (h != null && h.Style == f.FindResource("ZeileHaken")) return Alle<System.Windows.Controls.Border>(h).First(); while (!(o is System.Windows.Controls.Border) || ((FrameworkElement)o).Style != f.FindResource("Zeile")) o = VisualTreeHelper.GetParent(o); return (System.Windows.Controls.Border)o; };
+            Action<string, bool, string> zustand = (name, an, rot) =>
+            {
+                Pumpe(80); var b = box(name); var c = Haken(f, name); var wo = bild.Substring(bild.LastIndexOf('\\') + 1) + ", " + name + (an ? ", an" : ", aus"); var text = rot != null ? T("Will be removed", "Wird entfernt") : T("Queued", "Vorgemerkt");
+                Ist(Farbton(b.BorderBrush) == farbe(!an ? "Rand" : rot ?? "Ak") && Farbton(b.Background) == farbe(!an ? "ZeFl" : rot != null ? "RotZart" : "Zart"), "Rahmen und Tönung: " + wo);
+                Ist(Alle<System.Windows.Controls.TextBlock>(b).Any(x => x.IsVisible && x.Text == text) == an, "Text dazu: " + wo);
+                Ist(System.Windows.Automation.AutomationProperties.GetItemStatus(c) == (an ? text : "") && System.Windows.Automation.AutomationProperties.GetHelpText(c) == (an ? text : rot != null ? T("Check to remove", "Zum Entfernen anhaken") : ""), "für Vorleseprogramme: " + wo);
+            };
+            Action<string> kreuz = name => { var c = Haken(f, name); var p = Alle<System.Windows.Shapes.Path>(c).First(x => x.Name == "h"); Ist(p.IsVisible && Math.Abs(p.Data.Bounds.Width - p.Data.Bounds.Height) < .01 && Farbton(((System.Windows.Controls.Border)VisualTreeHelper.GetParent(p)).Background) == farbe("Rot"), "rotes Kreuz statt Haken: " + name); };
+            Func<string, System.Windows.Controls.Button> popup = text => Alle<System.Windows.Controls.Button>(f).FirstOrDefault(x => x.IsVisible && x.Content as string == text);
+            Action<string, bool> knopf = (text, rot) => { var b = popup(text); Ist(b != null && Farbton(b.Background) == farbe(rot ? "Rot" : "Ak"), "Knopf im Popup: " + text); };
+            Func<string, bool> warnung = text => Steht(f, T("This page uninstalls, it doesn't install.", "Hier wird deinstalliert, nicht installiert.")) && Steht(f, text);
+
+            var apps = Json.Lade<string[][]>("windows-apps.json"); f.vorhandeneApps = new HashSet<string>(apps.Select(a => a[0]), StringComparer.OrdinalIgnoreCase); f.installiert = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Discord.Discord", "Brave.Brave" };
+            f.aufDemPc = new[] { "7-Zip 26.01|26.01", "Audacity|3.7.7", "Blender|5.0.1", "GIMP|3.0.6", "Inkscape|1.4.3", "KeePassXC|2.7.11", "Krita|5.2.14", "LibreOffice|25.8.4", "Notepad++|8.9", "OBS Studio|32.0.4", "VLC media player|3.0.22", "WinSCP|6.5.5" }.Select(x => x.Split('|')).Select(x => new Installiertes { Name = x[0], Version = x[1], Arp = new[] { @"ARP\Machine\X64\WUT-Probe-" + x[0] } }).ToList(); f.aufDemPc[0].Fest = true;
+            f.updates = new List<ProgrammUpdate> { new ProgrammUpdate { Id = "Probe.A", Name = "Probe A", Alt = "1.0", Neu = "2.0" }, new ProgrammUpdate { Id = "Probe.B", Name = "Probe B", Alt = "1.0", Neu = "1.1" } };
+            f.autostart = new List<AutostartEintrag> { new AutostartEintrag { Name = "Probe A", Befehl = @"C:\Probe\a.exe", Exe = @"C:\Probe\a.exe", An = true, Freigabe = "Probe", Quelle = () => "Probe" }, new AutostartEintrag { Name = "Probe B", Befehl = @"C:\Probe\b.exe", Exe = @"C:\Probe\b.exe", Freigabe = "Probe", Quelle = () => "Probe" } };
+
+            // Jede Zeile jeder Liste hat denselben Rahmen, in Kacheln je Reihe gleich hoch.
+            foreach (var seite in new[] { "Programme", "Deinstallieren", "Programm-Updates", "Windows-Apps", "Autostart", "Tweaks", "Windows Update", "Werkzeuge" })
+            {
+                f.Oeffne(seite); Pumpe(150); f.AllesAuf(); Pumpe(150); var l = boxen(); var zeilen = Alle<System.Windows.Controls.Primitives.ToggleButton>(f).Count(x => x.IsVisible && (x is System.Windows.Controls.RadioButton || x is System.Windows.Controls.CheckBox));
+                Ist(l.Count >= Math.Max(2, zeilen) && l.All(x => Farbton(x.BorderBrush) != farbe("Bg") && x.ActualHeight > 15), "Rahmen um jeden Eintrag: " + seite + " " + l.Count + " bei " + zeilen);
+                var orte = l.Select(x => Ort(f, x)).ToList(); Ist(orte.GroupBy(o => Math.Round(o.Top)).All(g => g.Max(o => o.Height) - g.Min(o => o.Height) < 1.1), "Reihe gleich hoch: " + seite);
+                Ist(orte.All(o => !orte.Any(p => p != o && p.IntersectsWith(o))), "Abstand zwischen den Boxen: " + seite);
+            }
+            // Ohne eigene Rahmen im Rahmen: ein einzelner Eintrag auf einer Fläche.
+            f.Oeffne("Windows-ISO"); Pumpe(150); Ist(boxen().Count == (bild.Contains("technik") ? 3 : 5), "kein doppelter Rahmen um einzelne Karten");
+
+            // Windows-Apps
+            f.Oeffne("Windows-Apps"); Pumpe(200); Ist(Steht(f, T("Remove Windows apps", "Windows-Apps entfernen")) && warnung(T("removed for all users. You can get them back from the Microsoft Store.", "für alle Benutzer entfernt. Über den Microsoft Store bekommst du sie zurück.")), "Windows-Apps als Entfernen gekennzeichnet");
+            const string clip = "Clipchamp"; var zweite = Eintrag.AppName(apps.First(a => a[0] == "Microsoft.Copilot")); zustand(clip, false, "Rot"); var hoch = box(clip).ActualHeight;
+            Klick(f, clip); zustand(clip, true, "Rot"); kreuz(clip); knopf(T("Remove 1 app", "1 App entfernen"), true); Ist(Math.Abs(box(clip).ActualHeight - hoch) < .1, "Box springt beim Anhaken nicht");
+            Klick(f, zweite); zustand(zweite, true, "Rot"); knopf(T("Remove 2 apps", "2 Apps entfernen"), true); Klick(f, T("2 changes queued", "2 Änderungen vorgemerkt")); Pumpe(100); Knips(f, bild + "-apps.png");
+            var art = Alle<System.Windows.Controls.TextBlock>(f).Where(x => x.IsVisible && x.Text == T("Remove Windows app for all users", "Windows-App für alle Benutzer entfernen")).ToList(); Ist(art.Count == 2 && art.All(x => Farbton(x.Foreground) == farbe("Rot")), "Entfernungen im Popup rot und als Text");
+            Fokusbild(f, new[] { clip, "Camera|Kamera" }, bild + "-fokus.png");
+            // Die Nachfrage bleibt.
+            Klick(f, T("Remove 2 apps", "2 Apps entfernen")); Ist(Steht(f, T("This will be changed", "Das wird geändert")) && Da(f, T("Apply now", "Jetzt anwenden")), "Nachfrage vor dem Entfernen"); Knips(f, bild + "-nachfrage.png"); Klick(f, T("Cancel", "Abbrechen"));
+
+            // Dazu ein Programm zum Entfernen, dann eines zum Installieren.
+            f.Oeffne("Deinstallieren"); Pumpe(200); Ist(warnung(T("you have to install it again", "wenn du sie neu installierst")) && !Steht(f, "Microsoft Store"), "Deinstallieren gekennzeichnet, ohne Hinweis auf den Store"); Ist(!Haken(f, "7-Zip 26.01 26.01").IsEnabled, "nicht Entfernbares gesperrt");
+            Klick(f, "Audacity 3.7.7"); zustand("Audacity 3.7.7", true, "Rot"); kreuz("Audacity 3.7.7"); knopf(T("Remove 3 entries", "3 Einträge entfernen"), true);
+            f.Oeffne("Programme"); Pumpe(200); zustand("Signal", false, null); hoch = box("Signal").ActualHeight; Klick(f, "Signal"); zustand("Signal", true, null); Ist(Math.Abs(box("Signal").ActualHeight - hoch) < .1, "Kachel springt nicht"); knopf(T("Apply", "Anwenden"), false); Ist(popup(T("Remove 3 entries", "3 Einträge entfernen")) == null, "gemischt heißt der Knopf Anwenden");
+            var weg = Alle<System.Windows.Controls.TextBlock>(f).Where(x => x.IsVisible && (x.Text == T("Uninstall program", "Programm deinstallieren") || x.Text == T("Remove Windows app for all users", "Windows-App für alle Benutzer entfernen"))).ToList(); var dazu = Alle<System.Windows.Controls.TextBlock>(f).Where(x => x.IsVisible && x.Text == T("Install program", "Programm installieren")).ToList();
+            Ist(weg.Count == 3 && weg.All(x => Farbton(x.Foreground) == farbe("Rot")) && dazu.Count == 1 && Farbton(dazu[0].Foreground) == farbe("Leise"), "gemischt: nur Entfernungen rot"); Knips(f, bild + "-gemischt.png");
+            var grau = Haken(f, T("Discord, installed", "Discord, installiert")); Ist(!grau.IsEnabled && Farbton(Alle<System.Windows.Controls.Border>(grau).First().Background).A == 0, "Installiertes ohne Fläche, also klar anders"); Klick(f, T("Discard all", "Alle verwerfen")); zustand("Signal", false, null);
+
+            // Bilder der Seiten mit Auswahl, normal und im kleinsten Fenster. Im kleinen Fenster auch zweistellig.
+            foreach (var klein in new[] { false, true })
+            {
+                var b = f.Width; var h = f.Height; if (klein) { f.Width = f.MinWidth; f.Height = f.MinHeight; } Pumpe(150); Action<string, string[], string> knips = (seite, l, name) => { f.Oeffne(seite); Pumpe(150); foreach (var x in l) Klick(f, x); Pumpe(100); Knips(f, bild + (klein ? "-klein-" : "-") + name + ".png"); };
+                Action leeren = () => { Klick(f, Alle<System.Windows.Controls.Primitives.ToggleButton>(f).Select(x => System.Windows.Automation.AutomationProperties.GetName(x)).First(x => x.EndsWith(T(" queued", " vorgemerkt")))); Klick(f, T("Discard all", "Alle verwerfen")); };
+                knips("Programme", new[] { "Floorp", "LibreWolf", "Element" }, "programme"); leeren(); knips("Deinstallieren", new[] { "Blender 5.0.1", "GIMP 3.0.6" }, "deinstallieren"); knopf(T("Remove 2 programs", "2 Programme entfernen"), true); leeren(); knips("Windows-Apps", new[] { clip, zweite }, "apps-zu"); leeren();
+                knips("Tweaks", new[] { T("Turn off activity history", "Aktivitätsverlauf ausschalten"), T("Block location", "Standort sperren") }, "tweaks"); zustand(T("Block location", "Standort sperren"), true, null); leeren(); zustand(T("Block location", "Standort sperren"), false, null);
+                knips("Programm-Updates", new[] { "Probe A" }, "updates"); zustand("Probe A", true, null); leeren(); knips("Autostart", new[] { "Probe B" }, "autostart"); zustand("Probe B", true, null); leeren(); knips("Werkzeuge", new string[0], "werkzeuge"); knips("Windows Update", new string[0], "windowsupdate");
+                if (klein) { f.Oeffne("Deinstallieren"); Pumpe(150); foreach (var x in f.aufDemPc.Where(p => !p.Fest)) Klick(f, x.Name + " " + x.Version); knopf(T("Remove 11 programs", "11 Programme entfernen"), true); Knips(f, bild + "-klein-elf.png"); leeren(); }
+                f.Width = b; f.Height = h; Pumpe(150);
+            }
+            f.aufDemPc = pc; f.installiert = inst; f.vorhandeneApps = da; f.updates = up; f.autostart = auto; f.Oeffne("Übersicht"); Pumpe(100);
+        }
+
         // Eingeblendet wird nur, wenn Windows Animationen zulässt, und danach ist alles voll sichtbar.
         static void Bewegt()
         {
@@ -866,12 +956,12 @@ namespace WinUtilityTools
             Ist(f.Taste(System.Windows.Input.Key.Escape, false), "Esc im Menü"); Pumpe(100); Ist(!Da(f, T("Older version …", "Ältere Version …")) && Fokus(f).StartsWith("WUT 0.11.0"), "Esc schließt das Menü, Fokus zurück: " + Fokus(f));
 
             Klick(f, T("Turn off activity history", "Aktivitätsverlauf ausschalten")); Klick(f, T("Block location", "Standort sperren")); Ist(Da(f, T("Apply", "Anwenden")) && Steht(f, T("2 changes", "2 Änderungen")) && !Da(f, T("Discard all", "Alle verwerfen")), "Popup erscheint zugeklappt"); Schwebt(f); Knips(f, bild + "-zu.png");
-            Klick(f, T("2 changes queued", "2 Änderungen vorgemerkt")); Ist(Da(f, T("Discard all", "Alle verwerfen")) && Da(f, T("Remove: Block location", "Standort sperren entfernen")), "Popup aufgeklappt"); Knips(f, bild + "-auf.png");
-            Klick(f, T("Remove: Turn off activity history", "Aktivitätsverlauf ausschalten entfernen")); Ist(Steht(f, T("1 change", "1 Änderung")) && !Da(f, T("Remove: Turn off activity history", "Aktivitätsverlauf ausschalten entfernen")) && Da(f, T("Remove: Block location", "Standort sperren entfernen")), "einzelnen Eintrag entfernt"); Ist(Fokus(f) == T("Remove: Block location", "Standort sperren entfernen"), "Fokus auf dem nächsten: " + Fokus(f));
+            Klick(f, T("2 changes queued", "2 Änderungen vorgemerkt")); Ist(Da(f, T("Discard all", "Alle verwerfen")) && Da(f, T("Discard: Block location", "Standort sperren verwerfen")), "Popup aufgeklappt"); Knips(f, bild + "-auf.png");
+            Klick(f, T("Discard: Turn off activity history", "Aktivitätsverlauf ausschalten verwerfen")); Ist(Steht(f, T("1 change", "1 Änderung")) && !Da(f, T("Discard: Turn off activity history", "Aktivitätsverlauf ausschalten verwerfen")) && Da(f, T("Discard: Block location", "Standort sperren verwerfen")), "einzelnen Eintrag entfernt"); Ist(Fokus(f) == T("Discard: Block location", "Standort sperren verwerfen"), "Fokus auf dem nächsten: " + Fokus(f));
             Klick(f, T("Turn off activity history", "Aktivitätsverlauf ausschalten")); Ist(Steht(f, T("2 changes", "2 Änderungen")), "Schalter und Popup stimmen überein");
 
             Klick(f, T("Apply", "Anwenden")); var h = Haken(f, Punkthaken); Ist(Steht(f, T("This will be changed", "Das wird geändert")) && Steht(f, "EnableActivityFeed") && Steht(f, " → ") && h != null && h.IsChecked == true, "Bestätigung mit Werten und gesetztem Haken"); Ist(Fokus(f) == T("Apply now", "Jetzt anwenden"), "Fokus in der Bestätigung: " + Fokus(f)); Ist(f.Taste(System.Windows.Input.Key.Enter, true) && !f.Taste(System.Windows.Input.Key.Enter, false), "gehaltene Eingabetaste bestätigt nicht"); Knips(f, bild + "-bestaetigung.png");
-            Klick(f, Punkthaken); Ist(h.IsChecked == false, "Haken abwählbar"); Klick(f, T("Cancel", "Abbrechen")); Ist(!Steht(f, T("This will be changed", "Das wird geändert")) && Steht(f, T("2 changes", "2 Änderungen")) && Da(f, T("Remove: Block location", "Standort sperren entfernen")), "Abbrechen behält die Auswahl"); Ist(Fokus(f) == T("Apply", "Anwenden"), "Fokus zurück im Popup: " + Fokus(f));
+            Klick(f, Punkthaken); Ist(h.IsChecked == false, "Haken abwählbar"); Klick(f, T("Cancel", "Abbrechen")); Ist(!Steht(f, T("This will be changed", "Das wird geändert")) && Steht(f, T("2 changes", "2 Änderungen")) && Da(f, T("Discard: Block location", "Standort sperren verwerfen")), "Abbrechen behält die Auswahl"); Ist(Fokus(f) == T("Apply", "Anwenden"), "Fokus zurück im Popup: " + Fokus(f));
             Klick(f, T("Apply", "Anwenden")); Ist(Haken(f, Punkthaken).IsChecked == true, "Haken ist wieder gesetzt"); f.Taste(System.Windows.Input.Key.Escape, false); Pumpe(100); Ist(!Steht(f, T("This will be changed", "Das wird geändert")) && Steht(f, T("2 changes", "2 Änderungen")), "Esc bricht ab und behält die Auswahl");
             f.Taste(System.Windows.Input.Key.Escape, false); Pumpe(100); Ist(!Da(f, T("Discard all", "Alle verwerfen")) && Da(f, T("Apply", "Anwenden")), "Esc klappt das Popup zu"); Klick(f, T("2 changes queued", "2 Änderungen vorgemerkt")); Klick(f, T("Discard all", "Alle verwerfen")); Ist(!Da(f, T("Apply", "Anwenden")) && !Da(f, T("Discard all", "Alle verwerfen")), "Popup verschwindet"); Ist(Math.Abs(hoehe() - vorher) < 1, "zusätzlicher Platz wieder weg: " + vorher + " und " + hoehe());
 
@@ -958,9 +1048,9 @@ namespace WinUtilityTools
             f.installiert = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Discord.Discord" };
             f.Oeffne("Programme"); Pumpe(200); var da = Haken(f, T("Discord, installed", "Discord, installiert")); var frei = Haken(f, "Signal"); Ist(da != null && !da.IsEnabled && frei != null && frei.IsEnabled && Steht(f, T("Installed", "Installiert")), "Installiertes ausgegraut und gesperrt");
             f.Oeffne("Deinstallieren"); Pumpe(200); var fest = Haken(f, "Probe Fest 1.0"); Ist(fest != null && !fest.IsEnabled && Steht(f, T("Can't be removed", "Nicht entfernbar")), "nicht Entfernbares gesperrt");
-            Klick(f, "Probe Zwei 2.0"); Ist(Steht(f, T("1 change", "1 Änderung")), "Entfernen vorgemerkt"); Klick(f, T("Apply", "Anwenden"));
+            Klick(f, "Probe Zwei 2.0"); Ist(Steht(f, T("1 change", "1 Änderung")), "Entfernen vorgemerkt"); Klick(f, T("Remove 1 program", "1 Programm entfernen"));
             Ist(Steht(f, T("This will be changed", "Das wird geändert")) && Steht(f, T("Uninstall program", "Programm deinstallieren")) && Steht(f, "WUT-Probe-2") && Steht(f, "Probe GmbH") && !Steht(f, T("license terms", "Lizenzbedingungen")), "Vorschau zum Entfernen"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-entfernen.png")); Klick(f, T("Cancel", "Abbrechen"));
-            Ist(Steht(f, T("1 change", "1 Änderung")) && Haken(f, "Probe Zwei 2.0").IsChecked == true, "Abbrechen lässt es vorgemerkt"); Klick(f, "Probe Zwei 2.0"); Ist(!Da(f, T("Apply", "Anwenden")), "wieder abgewählt");
+            Ist(Steht(f, T("1 change", "1 Änderung")) && Haken(f, "Probe Zwei 2.0").IsChecked == true, "Abbrechen lässt es vorgemerkt"); Klick(f, "Probe Zwei 2.0"); Ist(!Da(f, T("Apply", "Anwenden")) && !Da(f, T("Remove 1 program", "1 Programm entfernen")), "wieder abgewählt");
             f.aufDemPc = pc; f.installiert = inst;
         }
         // Was auf der Seite Programme steht, je Kategorie von oben nach unten. Installiertes trägt ein *.
@@ -1030,7 +1120,7 @@ namespace WinUtilityTools
             foreach (var w in new[] { !de, de })
             {
                 f.Sprich(w, false); Pumpe(200); seite(w, "Seite bleibt beim Umschalten"); Ist(string.Join("|", f.Ausfuhr()) == ein, "Auftrag bleibt");
-                Ist(Da(f, T("Remove: Block location", "Standort sperren entfernen")) && Da(f, T("Discard all", "Alle verwerfen")) && Da(f, T("Apply", "Anwenden")) && Da(f, T("Open website", "Webseite öffnen")), "Popup und Verweise folgen der Sprache"); Ist(Haken(f, T("Block location", "Standort sperren")).IsChecked == true, "Schalter bleibt umgelegt"); Lesbar(f, "umgeschaltet");
+                Ist(Da(f, T("Discard: Block location", "Standort sperren verwerfen")) && Da(f, T("Discard all", "Alle verwerfen")) && Da(f, T("Apply", "Anwenden")) && Da(f, T("Open website", "Webseite öffnen")), "Popup und Verweise folgen der Sprache"); Ist(Haken(f, T("Block location", "Standort sperren")).IsChecked == true, "Schalter bleibt umgelegt"); Lesbar(f, "umgeschaltet");
             }
             Ist(gespeichert() == (de ? "de" : null), "Umschalten ohne Merken speichert nichts"); Klick(f, T("Discard all", "Alle verwerfen")); Ist(f.Ausfuhr().Count == 0, "Auftrag leer");
             // In der einen Sprache exportiert, in der anderen importiert.

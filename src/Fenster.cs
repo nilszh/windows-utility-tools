@@ -25,6 +25,7 @@ namespace WinUtilityTools
         public string K, Neustart, VerlaufSchluessel;
         public Func<string> Name, Art, Text, VerlaufArt; // folgen der Sprache, auch wenn schon vorgemerkt
         public int Risiko;
+        public bool Weg { get { return K.StartsWith("a:") || K.StartsWith("d:"); } } // entfernt eine App oder ein Programm
         public bool Ausfuhr; // gehört in eine exportierte Auswahl
         public Func<string> Details;
         public Action<Action<string>> Tun;
@@ -54,6 +55,7 @@ namespace WinUtilityTools
         string stil, hell, akzent, seite = "Übersicht", suche = "";
         bool Dunkel { get { return stil == "technik" || hell == "dark"; } }
         bool Kompakt { get { return stil == "kompakt"; } }
+        double Luft { get { return Kompakt ? 3 : stil == "technik" ? 6 : 4; } } // Abstand zwischen zwei Boxen
 
         readonly StackPanel nav = new StackPanel { Margin = new Thickness(8, 10, 8, 12) };
         readonly StackPanel inhalt = new StackPanel { MaxWidth = 1120, HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -155,24 +157,22 @@ namespace WinUtilityTools
             f("Zeichen", Dunkel ? Colors.White : Colors.Black);
             f("Ak", ak); f("AufAk", Dunkel ? C("#0a1214") : Colors.White); f("Zart", Misch(ak, p[1], stil == "technik" ? .16 : .11));
             f("AkHover", Misch(ak, Dunkel == Kompakt ? Colors.Black : Colors.White, Dunkel ? .84 : .82)); f("AkRand", Misch(ak, p[10], .55));
-            // „technik“: Zeilen liegen ohne Rahmen auf einer runden Fläche. „win“: jede Zeile ist eine Karte. „kompakt“: nur eine feine Linie.
+            f("RotZart", Misch(p[8], p[1], .15)); f("RotRand", Misch(p[8], p[10], .5)); f("RotHover", Misch(p[8], Dunkel == Kompakt ? Colors.Black : Colors.White, Dunkel ? .84 : .82)); f("RandHover", Misch(p[5], p[3], .3));
+            // Jede Zeile ist eine Box mit feinem Rahmen. „technik“: Boxen liegen zusammen auf einer runden Fläche. „win“: große, helle Karten. „kompakt“: flache Boxen, dicht beieinander.
             var t = stil == "technik"; var win = stil == "win";
-            f("ZeFl", t ? Colors.Transparent : p[1]); f("ZeRand", p[3]); f("KaRand", t ? Colors.Transparent : p[3]);
-            f("NavHier", t ? Misch(ak, p[1], .16) : p[2]); f("NavHover", win ? p[2] : p[15]); f("NavStrich", win ? ak : Colors.Transparent);
+            f("ZeFl", t ? C("#191e25") : p[1]); f("KaRand", t ? Colors.Transparent : p[3]);
+            f("NavHier", t ? Misch(ak, p[1], .16) : p[2]); f("NavHover", win ? p[2] : p[15]); f("NavStrich", win ? ak : Colors.Transparent); f("NavStrichWeg", win ? p[8] : Colors.Transparent);
             // Die drei Stufen für runde Ecken: klein, mittel, groß.
             double r1 = t ? 5 : 4, r2 = t ? 8 : Kompakt ? 5 : 7, r3 = t ? 13 : Kompakt ? 8 : 10;
             Resources["R1"] = new CornerRadius(r1); Resources["R2"] = new CornerRadius(r2); Resources["R3"] = new CornerRadius(r3);
-            Resources["Rz"] = new CornerRadius(win ? r3 : Kompakt ? 0 : r2); Resources["Rzi"] = new CornerRadius(win ? r3 - 1 : r2);
-            Resources["Rf"] = r2 + 4; Resources["D2"] = r2; Resources["D3"] = r3; Resources["Dz"] = win ? r3 : r2;
+            Resources["Rz"] = new CornerRadius(win ? r3 : r2);
+            Resources["Rf"] = r2 + 4; Resources["D2"] = r2; Resources["D3"] = r3; Resources["Dz"] = (win ? r3 : r2) - 2;
             Resources["Fs"] = Kompakt ? 13.0 : 14.0; Resources["FsKlein"] = Kompakt ? 12.0 : 13.0;
             Resources["Kp"] = Kompakt ? new Thickness(9, 3, 9, 4) : new Thickness(14, 6, 14, 7);
             Resources["KpH"] = Kompakt ? new Thickness(10, 4, 10, 5) : new Thickness(15, 7, 15, 8);
             Resources["Np"] = Kompakt ? new Thickness(12, 3, 12, 4) : new Thickness(12, 7, 12, 7);
-            Resources["Kap"] = Kompakt ? new Thickness(8, 5, 8, 5) : t ? new Thickness(12, 10, 12, 10) : new Thickness(16, 12, 16, 12);
-            Resources["Zi"] = Kompakt ? new Thickness(0, 1, 0, 1) : new Thickness(0);
-            Resources["Zp"] = Kompakt ? new Thickness(8, 4, 8, 4) : t ? new Thickness(12, 10, 12, 10) : new Thickness(16, 12, 16, 12);
-            Resources["Zr"] = Kompakt ? new Thickness(0, 0, 0, 1) : new Thickness(t ? 0 : 1);
-            Resources["Zm"] = Kompakt ? new Thickness(0) : new Thickness(0, 0, 0, t ? 2 : 4);
+            Resources["Zp"] = Kompakt ? new Thickness(8, 3, 8, 3) : t ? new Thickness(12, 10, 12, 10) : new Thickness(16, 12, 16, 12);
+            Resources["Zm"] = new Thickness(0, 0, 0, Luft);
             Resources["Schrift"] = new FontFamily(t ? "Bahnschrift, Segoe UI" : "Segoe UI Variable Text, Segoe UI");
             Titelleiste(); Zeichne();
         }
@@ -283,19 +283,22 @@ namespace WinUtilityTools
 
         Button NavKnopf(string s)
         {
-            var hier = s == seite; var d = new DockPanel();
-            var farbe = hier && stil == "technik" ? "Ak" : "Text";
+            var hier = s == seite; var d = new DockPanel(); var weg = Entfernt(s);
+            var farbe = !hier || stil != "technik" ? "Text" : weg ? "Rot" : "Ak";
             if (!Kompakt) { var i = Bild(Info[s].Icon, 17); i.Margin = new Thickness(0, 0, 11, 0); Farbe(i, Shape.StrokeProperty, farbe); d.Children.Add(i); }
             var n = auftrag.Count(p => Info[s].Kenn != null && p.K.StartsWith(Info[s].Kenn));
-            if (n > 0) { var z = Text(n.ToString(), "Ak", true); DockPanel.SetDock(z, Dock.Right); d.Children.Add(z); }
+            if (n > 0) { var z = Text(n.ToString(), weg ? "Rot" : "Ak", true); DockPanel.SetDock(z, Dock.Right); d.Children.Add(z); }
             d.Children.Add(Text(Seite(s), farbe, hier));
             var b = new Button { Content = d, Style = (Style)FindResource("Nav"), HorizontalContentAlignment = HorizontalAlignment.Stretch };
             if (hier) navHier = b;
-            if (hier) b.Tag = "hier";
+            if (hier) b.Tag = weg ? "hierweg" : "hier";
             AutomationProperties.SetName(b, Seite(s) + (n > 0 ? ", " + n + Sprache.T(" queued", " vorgemerkt") : ""));
             b.Click += (o, e) => Gehe(s);
             return b;
         }
+
+        // Auf diesen Seiten steht ein Haken für Entfernen.
+        static bool Entfernt(string s) { return s == "Deinstallieren" || s == "Windows-Apps"; }
 
         static string Zahl(int n) { return Sprache.Anzahl(n, "change", "changes", "Änderung", "Änderungen"); }
 

@@ -15,7 +15,7 @@ namespace WinUtilityTools
 {
     public partial class Fenster
     {
-        const double Spalte = 232, PopupBreite = 310;
+        const double Spalte = 232, PopupBreite = 336;
         Border popup;
         // Rechts bleibt die Bildlaufleiste frei.
         readonly Grid schwebe = new Grid { Width = PopupBreite, Margin = new Thickness(0, 0, 26, 20), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Visibility = Visibility.Collapsed };
@@ -81,7 +81,7 @@ namespace WinUtilityTools
             versionStand.FontWeight = neueVersion != null && !sucht ? FontWeights.SemiBold : FontWeights.Normal;
             version.ToolTip = updateStand == null ? null : updateStand(); version.IsEnabled = !beschaeftigt; AutomationProperties.SetName(version, "WUT " + laufend + ", " + VersionStand + Sprache.T(", open menu", ", Menü öffnen"));
 
-            popupAn.Content = Sprache.T("Apply", "Anwenden"); popupLeeren.Content = Sprache.T("Discard all", "Alle verwerfen");
+            var nurWeg = auftrag.Count > 0 && auftrag.All(p => p.Weg); popupAn.Content = AnwendenText(auftrag); popupAn.Style = (Style)FindResource(nurWeg ? "HauptWeg" : "Haupt"); Farbe(popup, Border.BorderBrushProperty, nurWeg ? "RotRand" : "AkRand"); popupLeeren.Content = Sprache.T("Discard all", "Alle verwerfen");
             if (auftrag.Count == 0) popupKopf.IsChecked = false;
             var auf = popupKopf.IsChecked == true;
             if (auftrag.Count > 0 && schwebe.Visibility != Visibility.Visible) Blende(schwebe);
@@ -94,11 +94,19 @@ namespace WinUtilityTools
             foreach (var p in auftrag)
             {
                 var k = p.K; var kreuz = Bild("M6 6 L18 18 M18 6 L6 18", 11); Farbe(kreuz, Shape.StrokeProperty, "Text");
-                var x = Knopf("", () => Verwirf(k), "Link"); x.Content = kreuz; x.Padding = new Thickness(7); x.Margin = new Thickness(4, 0, 0, 0); x.ToolTip = Sprache.T("Remove", "Entfernen"); x.VerticalAlignment = VerticalAlignment.Top; DockPanel.SetDock(x, Dock.Right);
-                AutomationProperties.SetName(x, Sprache.T("Remove: " + p.Name(), p.Name() + " entfernen"));
-                var t = new StackPanel(); t.Children.Add(Text(p.Name(), "Text", true, "FsKlein")); var a = Text(p.Art(), "Leise"); a.FontSize = 12; t.Children.Add(a);
+                var x = Knopf("", () => Verwirf(k), "Link"); x.Content = kreuz; x.Padding = new Thickness(7); x.Margin = new Thickness(4, 0, 0, 0); x.ToolTip = Sprache.T("Discard", "Verwerfen"); x.VerticalAlignment = VerticalAlignment.Top; DockPanel.SetDock(x, Dock.Right);
+                AutomationProperties.SetName(x, Sprache.T("Discard: " + p.Name(), p.Name() + " verwerfen"));
+                var t = new StackPanel(); t.Children.Add(Text(p.Name(), "Text", true, "FsKlein")); var a = Text(p.Art(), p.Weg ? "Rot" : "Leise", p.Weg); a.FontSize = 12; t.Children.Add(a);
                 var d = new DockPanel { Margin = new Thickness(0, 6, 0, 2) }; d.Children.Add(x); d.Children.Add(t); popupListe.Children.Add(d);
             }
+        }
+
+        // Werden nur Apps oder Programme entfernt, sagt das der Knopf selbst.
+        internal static string AnwendenText(ICollection<Posten> l)
+        {
+            if (l.Count == 0 || !l.All(p => p.Weg)) return Sprache.T("Apply", "Anwenden");
+            var was = l.All(p => p.K.StartsWith("a:")) ? Sprache.Anzahl(l.Count, "app", "apps", "App", "Apps") : l.All(p => p.K.StartsWith("d:")) ? Sprache.Anzahl(l.Count, "program", "programs", "Programm", "Programme") : Sprache.Anzahl(l.Count, "entry", "entries", "Eintrag", "Einträge");
+            return Sprache.T("Remove " + was, was + " entfernen");
         }
 
         // Entfernt einen Eintrag. Der Fokus geht auf den nächsten, damit es mit der Tastatur weitergeht.

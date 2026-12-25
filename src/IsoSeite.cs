@@ -24,7 +24,7 @@ namespace WinUtilityTools
             Kopf(Seite("Windows-ISO"), Sprache.T("Create your own Windows 11 installation medium. Your original ISO is not changed.", "Erstelle ein eigenes Installationsmedium für Windows 11. Deine Original-ISO wird dabei nicht verändert."));
             var i = Abschnitt(inhalt, Sprache.T("1. Original ISO", "1. Original-ISO"));
             i.Children.Add(Karte(Zeile(null, iso == null ? Sprache.T("No file chosen", "Keine Datei gewählt") : Path.GetFileName(iso.Pfad), iso == null ? Sprache.T("You can get the ISO for free from Microsoft.", "Du bekommst die ISO kostenlos bei Microsoft.") : Groesse(iso.Groesse) + ", " + IsoEditionen(iso), 0, true,
-                Knopf(Sprache.T("Get it from Microsoft", "Bei Microsoft laden"), () => oeffne(WindowsIso.Seite)), Knopf(iso == null ? Sprache.T("Choose file", "Datei wählen") : Sprache.T("Choose another", "Andere wählen"), () => { var y = IsoWaehlen(); }, iso == null ? "Haupt" : null))));
+                Knopf(Sprache.T("Get it from Microsoft", "Bei Microsoft laden"), () => oeffne(WindowsIso.Seite)), Knopf(iso == null ? Sprache.T("Choose file", "Datei wählen") : Sprache.T("Choose another", "Andere wählen"), () => { var y = IsoWaehlen(); }, iso == null ? "Haupt" : null)), true));
             if (iso == null) return;
 
             i = Abschnitt(inhalt, Sprache.T("2. Customize", "2. Anpassen")); var tw = IsoTweaks; Button los = null;
@@ -40,7 +40,7 @@ namespace WinUtilityTools
 
             i = Abschnitt(inhalt, Sprache.T("3. Target", "3. Ziel"));
             los = Knopf(Sprache.T("Create ISO", "ISO erstellen"), () => { var y = IsoErstellen(); }, "Haupt"); pruefe();
-            i.Children.Add(Karte(Zeile(null, Sprache.T("ISO file", "ISO-Datei"), Sprache.T("WUT doesn't write to USB drives. Use a tool of your choice to put the finished ISO on one. That erases the USB drive.", "Einen USB-Stick beschreibt WUT nicht. Bring die fertige ISO mit einem Werkzeug deiner Wahl darauf. Dabei wird der Stick gelöscht."), 0, true, los)));
+            i.Children.Add(Karte(Zeile(null, Sprache.T("ISO file", "ISO-Datei"), Sprache.T("WUT doesn't write to USB drives. Use a tool of your choice to put the finished ISO on one. That erases the USB drive.", "Einen USB-Stick beschreibt WUT nicht. Bring die fertige ISO mit einem Werkzeug deiner Wahl darauf. Dabei wird der Stick gelöscht."), 0, true, los), true));
         }
 
         // „Windows 11“ steht nur einmal davor.
