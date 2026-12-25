@@ -5,7 +5,6 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Management;
-using System.Net;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
@@ -30,27 +29,30 @@ namespace WinUtilityTools
             return m.Success ? new Version(m.Groups[1].Value) : null;
         }
 
-        // Neuere Version oder null.
-        public static GitHub.Release Suche()
+        // Neuere Version oder null. „frisch“: Der Nutzer hat die Suche selbst gestartet, dann zählt nichts Gemerktes.
+        public static GitHub.Release Suche(bool frisch)
         {
-            var r = Hole(() => GitHub.Neueste(Id));
+            var r = frisch ? GitHub.Neueste(Id) : GitHub.NeuesteOderGemerkt(Id);
             var v = LiesVersion(r.tag_name);
             if (v == null) throw new Meldung("The version on GitHub is not readable: " + r.tag_name, "Die Version auf GitHub ist nicht lesbar: " + r.tag_name);
             return v > Jetzige ? r : null;
         }
 
-        static T Hole<T>(Func<T> f)
+        // Eine neuere Version aus einer früheren Suche oder null. Für den Fall, dass GitHub gerade nicht antwortet.
+        public static GitHub.Release Gemerkt()
         {
-            try { return f(); }
-            catch (WebException x)
-            {
-                var a = x.Response as HttpWebResponse;
-                if (a != null && a.StatusCode == HttpStatusCode.NotFound) throw new Meldung("There is no public version on GitHub yet.", "Auf GitHub gibt es noch keine öffentliche Version.");
-                throw new Meldung("GitHub can't be reached: " + x.Message, "GitHub ist nicht erreichbar: " + x.Message);
-            }
+            var r = GitHub.Gemerkt(Id); return r != null && LiesVersion(r.tag_name) > Jetzige ? r : null;
         }
 
-        public static List<GitHub.Release> Alle() { return Hole(() => GitHub.Alle(Id, 10000)); }
+        public static List<GitHub.Release> Alle() { return GitHub.Alle(Id, 10000); }
+
+        // Genau diese Version, frisch von GitHub. Prüfsumme und Adresse für den Download kommen nur von hier.
+        public static GitHub.Release Hole(string tag)
+        {
+            var v = LiesVersion(tag); var r = v == null ? null : GitHub.Mit(Id, tag);
+            if (r == null || LiesVersion(r.tag_name) != v) throw new Meldung("GitHub returned a different version.", "GitHub hat eine andere Version geliefert.");
+            GitHub.Waehle(r, Id); return r;
+        }
 
         // Was älter ist als „jetzt“ und sich genauso prüfen und austauschen lässt wie ein Update. Neueste zuerst.
         public static List<GitHub.Release> Aeltere(IEnumerable<GitHub.Release> alle, Version jetzt)

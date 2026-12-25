@@ -25,14 +25,16 @@ namespace WinUtilityTools
         public static int Main(string[] a)
         {
             Console.OutputEncoding = System.Text.Encoding.UTF8;
+            // Kein Lauf fragt die echte GitHub-API, sonst ist deren Stundenlimit schnell aufgebraucht.
+            GitHub.Api = Ersatz.Starte();
             if (a.Length > 1) { wurzel = "WUT-Test-" + a[1]; Weg(); try { Bilder(a[0], a[1]); } finally { Weg(); } Console.WriteLine(a[1] + ": " + fehler + " fehlgeschlagen"); return fehler; }
-            Speicher.Basis = B + @"\Speicher";
+            Speicher.Basis = B + @"\Speicher"; Fenster.Einstellungen = B + @"\Einstellungen";
             Weg();
             try
             {
                 Sprachwahl(); Texte(); Quelltext();
                 // Alles in beiden Sprachen: Die Logik darf nicht davon abhängen.
-                foreach (var de in new[] { false, true }) { Sprache.Deutsch = de; Listen(); Rueckgaengig(); Skripte(); Kleines(); Umzug(); Sortierung(); Deinstallieren(); Updates(); Versionen(); Ordner(); Weg(); }
+                foreach (var de in new[] { false, true }) { Sprache.Deutsch = de; Listen(); Rueckgaengig(); Skripte(); Kleines(); Umzug(); Sortierung(); Deinstallieren(); Updates(); Versionen(); Abfragen(); Ordner(); Weg(); }
             }
             finally { Weg(); }
             Console.WriteLine(gut + " bestanden, " + fehler + " fehlgeschlagen");
@@ -427,15 +429,15 @@ namespace WinUtilityTools
             foreach (var t in new[] { "1.1.5|v1.1.5|0", "1.1.5|1.1.5.0|0", "1.2|1.2.0|0", "1.10|1.9.9|1", "V2|1.9|1", "1.1.4|v1.1.5|-1", "1.1.5|1.1.5.1|-1" }) { var x = t.Split('|'); var c = GitHubUpdates.Vergleiche(x[0], x[1]); Ist(c != null && Math.Sign(c.Value) == int.Parse(x[2]), "Versionsvergleich " + t); }
             foreach (var t in new[] { null, "", "Unknown", "< 1.0", "v1.2-beta", "1..2", "99999999999" }) Ist(GitHubUpdates.Vergleiche(t, "1.0") == null, "Version nicht lesbar: " + t);
 
-            var gefragt = new System.Collections.Concurrent.ConcurrentBag<string>(); var offen = new List<string>();
+            var gefragt = new System.Collections.Concurrent.ConcurrentBag<string>(); var offen = new List<Ungeprueft>();
             Func<string, string, GitHub.Release> rel = (id, tag) => new GitHub.Release { tag_name = tag, assets = new[] { "BatteryHub-Setup-x.exe", "TailRemote-windows-x64-setup.exe", "Sidekick.Monitor.Setup.x.exe" }.Select(n => new GitHub.Datei { name = n, browser_download_url = "https://github.com/" + GitHub.Projekt(id) + "/x", digest = "sha256:" + new string('a', 64) }).ToArray() };
             Func<ArpEintrag[], Func<string, GitHub.Release>, string> suche = (da, f) => { offen.Clear(); return string.Join("|", GitHubUpdates.Suche(da, pr, id => { gefragt.Add(id); return f(id); }, 5000, offen).Select(u => u.Name + " " + u.Alt + ">" + u.Neu)); };
             Ist(suche(new[] { hub }, id => rel(id, "v1.1.5")) == "" && offen.Count == 0 && gefragt.Count == 1 && gefragt.First().Contains("krisgfx9"), "aktuell: kein Update, nur Installiertes gefragt");
             Ist(suche(new[] { hub }, id => rel(id, "v1.2.0")) == "BatteryHub 1.1.5>1.2.0" && suche(new[] { hub }, id => rel(id, "v1.1.4")) == "", "nur neuere Version angezeigt"); gefragt = new System.Collections.Concurrent.ConcurrentBag<string>();
             Ist(suche(new[] { fremd("BatteryHub", "1.0"), e("x", "BatteryHub", "1.0", "") }, id => rel(id, "v9")) == "" && gefragt.IsEmpty, "fremdes Programm nicht auf GitHub gefragt");
-            Ist(suche(new[] { hub, tail, side }, id => { if (id.Contains("krisgfx9")) throw new System.Net.WebException("Limit"); return rel(id, "v9.0"); }) == "TailRemote 2.4.0>9.0|Sidekick Monitor 1.0.11>9.0" && offen.SequenceEqual(new[] { "BatteryHub" }), "Fehler bei GitHub lässt den Rest stehen");
+            Ist(suche(new[] { hub, tail, side }, id => { if (id.Contains("krisgfx9")) throw new System.Net.WebException("Limit"); return rel(id, "v9.0"); }) == "TailRemote 2.4.0>9.0|Sidekick Monitor 1.0.11>9.0" && offen.Count == 1 && offen[0].Name == "BatteryHub" && offen[0].Grund.Message == "Limit", "Fehler bei GitHub lässt den Rest stehen");
             Ist(suche(new[] { hub }, id => rel(id, "neu")) == "" && offen.Count == 1 && suche(new[] { hub }, id => new GitHub.Release { tag_name = "v9", assets = new GitHub.Datei[0] }) == "" && offen.Count == 1, "unlesbare Version oder kein Installer: kein Update");
-            offen.Clear(); var uhr = System.Diagnostics.Stopwatch.StartNew(); Ist(GitHubUpdates.Suche(new[] { hub }, pr, id => { System.Threading.Thread.Sleep(3000); return rel(id, "v9"); }, 200, offen).Count == 0 && offen.Count == 1 && uhr.ElapsedMilliseconds < 2000, "Zeitlimit hält");
+            offen.Clear(); var uhr = System.Diagnostics.Stopwatch.StartNew(); Ist(GitHubUpdates.Suche(new[] { hub }, pr, id => { System.Threading.Thread.Sleep(3000); return rel(id, "v9"); }, 200, offen).Count == 0 && offen.Count == 1 && offen[0].Grund.Message == T("GitHub did not answer in time.", "GitHub hat nicht rechtzeitig geantwortet.") && uhr.ElapsedMilliseconds < 2000, "Zeitlimit hält");
             using (var beide = new System.Threading.Barrier(3)) Ist(suche(new[] { hub, tail, side }, id => { if (!beide.SignalAndWait(4000)) throw new TimeoutException(); return rel(id, "v1.0"); }) == "" && offen.Count == 0, "gleichzeitig gefragt");
         }
 
@@ -458,6 +460,109 @@ namespace WinUtilityTools
             var fremd = Rel("v0.5.0"); fremd.assets[1].browser_download_url = "https://github.com/fremd/x/WinUtilityTools.exe"; Ist(Aktualisierung.Aeltere(new[] { fremd }, new Version(1, 0, 0)).Count == 0, "Download aus fremdem Projekt verworfen");
             var j = Json.Lies<List<GitHub.Release>>("[{\"tag_name\":\"v0.3.0\",\"draft\":false,\"prerelease\":true,\"published_at\":\"2026-12-24T12:00:00Z\",\"id\":5,\"assets\":[{\"name\":\"a\",\"size\":1}]}]");
             Ist(j.Count == 1 && j[0].prerelease && !j[0].draft && Aktualisierung.Datum(j[0]) == "24-12-2026", "Antwort von GitHub gelesen");
+        }
+
+        // Eine Antwort der API mit passenden Dateien für jedes Programm der Liste.
+        static string Antwort(string tag, string projekt = "nilszh/win-utility-tools")
+        {
+            return Json.Schreib(new { tag_name = tag, body = "Beispieltext", published_at = "2026-12-24T12:00:00Z", assets = new[] { "WinUtilityTools.exe", "x-setup.exe", "BatteryHub-Setup-x.exe" }.Select(n => new { name = n, browser_download_url = "https://github.com/" + projekt + "/releases/download/" + tag + "/" + n, digest = "sha256:" + new string('a', 64) }).ToArray() });
+        }
+        static string Fehltext(Action a) { try { a(); return ""; } catch (Meldung x) { return x.Message; } }
+
+        // Limit, andere Fehler und Merken. Alles gegen den lokalen Ersatz.
+        static void Abfragen()
+        {
+            const string id = "github:A/B#^x-setup\\.exe$"; var ort = GitHub.Merkort; var api = GitHub.Api; string rest; using (var w = Registrierung.Wurzel(ort, out rest)) w.DeleteSubKeyTree(rest, false);
+            Action<string, string> lege = (n, w) => Registrierung.Schreib(ort, n, w, RegistryValueKind.String); Func<string, string> lies = n => Registrierung.Lies(ort, n) as string; Action frei = () => { Registrierung.LoescheWert(ort, "Limit"); Ersatz.Gefragt.Clear(); };
+            Func<string> frage = () => Fehltext(() => GitHub.Neueste(id, 5000)); var zuViele = T("Too many requests to GitHub", "zu viele Abfragen an GitHub");
+            Action<long, string, string> limit = (sek, text, was) =>
+            {
+                long bis; Ist(long.TryParse(lies("Limit"), out bis) && Math.Abs(bis - GitHub.Jetzt - sek) <= 3, was + ": Zeitpunkt " + (bis - GitHub.Jetzt)); Ist(text.Contains(zuViele) && text.Contains(Zeit.Voll(new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(bis).ToLocalTime())), was + ": " + text);
+                Ist(frage() == text && Ersatz.Gefragt.Count == 1, was + ": nicht weiter gefragt"); frei();
+            };
+            try
+            {
+                // Limit erkennen und Zeitpunkt nennen.
+                frei(); Ersatz.Antworte = p => Ersatz.Json(403, "{}", "X-RateLimit-Remaining: 0", "X-RateLimit-Reset: " + (GitHub.Jetzt + 1200)); limit(1200, frage(), "403 mit Reset");
+                Ersatz.Antworte = p => Ersatz.Json(429, "{}", "X-RateLimit-Remaining: 0", "X-RateLimit-Reset: " + (GitHub.Jetzt + 1200)); limit(1200, frage(), "429 mit Reset");
+                Ersatz.Antworte = p => Ersatz.Json(403, "{}", "Retry-After: 90", "X-RateLimit-Remaining: 12"); limit(90, frage(), "Retry-After in Sekunden");
+                Ersatz.Antworte = p => Ersatz.Json(429, "{}", "Retry-After: " + DateTime.UtcNow.AddSeconds(300).ToString("r")); limit(300, frage(), "Retry-After als Datum");
+                Ersatz.Antworte = p => Ersatz.Json(403, "{}", "Retry-After: 90", "X-RateLimit-Remaining: 0", "X-RateLimit-Reset: " + (GitHub.Jetzt + 600)); limit(600, frage(), "beides: der spätere Zeitpunkt");
+                Ersatz.Antworte = p => Ersatz.Json(429, "{}"); limit(60, frage(), "429 ohne Zeit"); Ersatz.Antworte = p => Ersatz.Json(403, "{\"message\":\"You have exceeded a secondary rate limit.\"}"); limit(60, frage(), "zweites Limit ohne Zeit");
+                Ersatz.Antworte = p => Ersatz.Json(403, "{}", "X-RateLimit-Remaining: 0", "X-RateLimit-Reset: " + (GitHub.Jetzt - 5)); limit(60, frage(), "Reset schon vorbei"); Ersatz.Antworte = p => Ersatz.Json(403, "{}", "Retry-After: 9000000000000000000"); limit(GitHub.LaengsteSperre, frage(), "unsinnig lang");
+                // Die Uhr des PCs geht drei Stunden vor: Es zählt der Abstand zur Uhr von GitHub.
+                Ersatz.Uhr = -10800; Ersatz.Antworte = p => Ersatz.Json(403, "{}", "X-RateLimit-Remaining: 0", "X-RateLimit-Reset: " + (GitHub.Jetzt - 10800 + 900)); limit(900, frage(), "PC-Uhr falsch"); Ersatz.Uhr = 0;
+
+                // Andere Fehler bleiben unterscheidbar und sperren nichts.
+                Action<string, string> anders = (was, soll) => { frei(); var t = frage(); Ist(t.Contains(soll) && !t.Contains(zuViele) && lies("Limit") == null, was + ": " + t); };
+                Ersatz.Antworte = p => Ersatz.Json(403, "{\"message\":\"Forbidden\"}", "X-RateLimit-Remaining: 40", "X-RateLimit-Reset: " + (GitHub.Jetzt + 900)); anders("anderes 403", T("rejected the request (error 403)", "abgelehnt (Fehler 403)"));
+                Ersatz.Antworte = p => Ersatz.Json(404, "{}", "X-RateLimit-Remaining: 0", "X-RateLimit-Reset: " + (GitHub.Jetzt + 900)); anders("404", T("no public version", "keine öffentliche Version")); Ersatz.Antworte = p => Ersatz.Json(503, "{}", "Retry-After: 90"); anders("503", "503");
+                Ersatz.Antworte = p => Ersatz.Json(200, "<html>"); anders("keine JSON-Antwort", T("not readable", "nicht lesbar")); Ersatz.Antworte = p => Ersatz.Json(200, ""); anders("leere Antwort", T("not readable", "nicht lesbar"));
+                Ersatz.Antworte = p => { System.Threading.Thread.Sleep(1500); return Ersatz.Json(200, "{}"); }; var spaet = Fehltext(() => GitHub.Neueste(id, 300)); Ist(spaet == T("GitHub did not answer in time.", "GitHub hat nicht rechtzeitig geantwortet."), "Zeitüberschreitung: " + spaet); System.Threading.Thread.Sleep(1500);
+                GitHub.Api = "http://127.0.0.1:1/"; anders("kein Netz", T("can't be reached", "nicht erreichbar")); GitHub.Api = api;
+
+                // Merken: eine Stunde, je Projekt, nur Version und Zeitpunkt.
+                frei(); var tag = "v1.0"; Ersatz.Antworte = p => Ersatz.Json(200, Antwort(tag, "A/B")); Func<string> auto = () => GitHub.NeuesteOderGemerkt(id, 5000).tag_name; Func<int> anzahl = () => Ersatz.Gefragt.Count;
+                Ist(auto() == "v1.0" && anzahl() == 1 && Regex.IsMatch(lies("A/B"), @"^\d+\|v1\.0$"), "erste Suche fragt und merkt nur Version und Zeitpunkt: " + lies("A/B")); tag = "v2.0"; Ist(auto() == "v1.0" && anzahl() == 1, "zweite Suche nimmt das Gemerkte");
+                Ist(Fehltext(() => GitHub.Waehle(GitHub.NeuesteOderGemerkt(id), id)) != "", "Gemerktes lässt sich nicht installieren"); lege("A/B", (GitHub.Jetzt - GitHub.MerkDauer + 30) + "|v1.0"); Ist(auto() == "v1.0" && anzahl() == 1, "kurz vor Ablauf");
+                lege("A/B", (GitHub.Jetzt - GitHub.MerkDauer) + "|v1.0"); Ist(auto() == "v2.0" && anzahl() == 2, "abgelaufen: neu gefragt"); tag = "v3.0"; Ist(GitHub.Neueste(id).tag_name == "v3.0" && anzahl() == 3 && auto() == "v3.0" && anzahl() == 3, "frische Suche fragt trotz Gemerktem und erneuert es");
+                var gutes = lies("A/B"); foreach (var code in new[] { 500, 404, 403, 429 }) { frei(); Ersatz.Antworte = p => Ersatz.Json(code, "{}"); Ist(frage() != "" && lies("A/B") == gutes, "Fehler " + code + " lässt das Gemerkte stehen"); }
+                Ist(auto() == "v3.0", "Gemerktes gilt auch während des Limits"); frei(); Ersatz.Antworte = p => Ersatz.Json(200, "{\"tag_name\":\"v4.0\",\"assets\":[]}"); GitHub.Neueste(id); Ist(lies("A/B") == gutes, "ohne Installer nicht gemerkt");
+
+                // Beschädigter Speicher: wird übergangen und neu geschrieben.
+                Ersatz.Antworte = p => Ersatz.Json(200, Antwort("v5.0", "A/B")); foreach (var x in new[] { "", "|", "abc", "123", (GitHub.Jetzt + 500) + "|v9.0", GitHub.Jetzt + "|v9.0\n", GitHub.Jetzt + "|../../x", "99999999999999999999|v9.0", "-5|v9.0" }) { frei(); lege("A/B", x); Ist(auto() == "v5.0" && anzahl() == 1 && lies("A/B").EndsWith("|v5.0"), "beschädigt: " + x); }
+                Registrierung.Schreib(ort, "A/B", 7, RegistryValueKind.DWord); frei(); Ist(auto() == "v5.0" && anzahl() == 1, "falscher Typ");
+                foreach (var x in new[] { "", "abc", "99999999999999999999999", "-1", (GitHub.Jetzt - 1).ToString(), (GitHub.Jetzt + 900000).ToString() }) { frei(); lege("Limit", x); Ist(frage() == "" && anzahl() == 1, "Sperre vorbei oder unsinnig: " + x); }
+
+                // Selbst-Update: von selbst höchstens einmal, per Klick immer. Vor dem Installieren kommt die Version frisch.
+                frei(); Ersatz.Antworte = p => Ersatz.Json(200, Antwort("v8.0.0")); Ist(Aktualisierung.Suche(false).tag_name == "v8.0.0" && Aktualisierung.Suche(false).assets == null && anzahl() == 1 && Aktualisierung.Suche(true).assets != null && anzahl() == 2, "Selbst-Update merkt, Klick fragt neu");
+                Ersatz.Antworte = p => Ersatz.Json(500, "{}"); Ist(Fehltext(() => Aktualisierung.Suche(true)) != "" && Aktualisierung.Gemerkt().tag_name == "v8.0.0", "bekanntes Update übersteht einen Fehler"); lege("nilszh/win-utility-tools", GitHub.Jetzt + "|v0.0.0"); Ist(Aktualisierung.Gemerkt() == null && Aktualisierung.Suche(false) == null, "gleiche Version ist kein Update");
+                frei(); Ersatz.Antworte = p => Ersatz.Json(200, Antwort("v8.0.0")); var r = Aktualisierung.Hole("v8.0.0"); Ist(r.assets.Length == 3 && Ersatz.Gefragt.Single() == "/repos/nilszh/win-utility-tools/releases/tags/v8.0.0", "genau diese Version frisch geholt"); Ist(Fehltext(() => Aktualisierung.Hole("v7.0.0")) != "" && Fehltext(() => Aktualisierung.Hole("../x")) != "", "andere Version abgelehnt");
+                Ersatz.Antworte = p => Ersatz.Json(200, Antwort("v8.0.0", "fremd/x")); Ist(Fehltext(() => Aktualisierung.Hole("v8.0.0")).Contains(T("expected GitHub project", "erwarteten GitHub-Projekt")), "fremde Adresse abgelehnt");
+
+                // Programm-Updates: Ein bekanntes Update bleibt trotz Limit in der Liste, der Grund steht dabei.
+                var hub = Json.Lade<Dictionary<string, string[][]>>("programme.json").Values.SelectMany(x => x).First(p => p[1] == "BatteryHub"); var da = new[] { new ArpEintrag { Arp = @"ARP\Machine\X64\{7E0B5C2A-3F4D-4C8E-9B61-2D5A8F1C4E93}_is1", Name = "BatteryHub", Version = "1.1.5", Hersteller = "BatteryHub contributors" } };
+                var offen = new List<Ungeprueft>(); Func<bool, string> liste = frisch => { offen.Clear(); return string.Join("|", GitHubUpdates.Suche(da, new[] { hub }, x => frisch ? GitHub.Neueste(x) : GitHub.NeuesteOderGemerkt(x), 9000, offen).Select(u => u.Neu)); };
+                frei(); Ersatz.Antworte = p => Ersatz.Json(200, Antwort("v2.0", GitHub.Projekt(hub[0]))); Ist(liste(false) == "2.0" && liste(false) == "2.0" && anzahl() == 1 && offen.Count == 0 && liste(true) == "2.0" && anzahl() == 2, "Programm-Updates merken, Klick fragt neu");
+                Ersatz.Antworte = p => Ersatz.Json(403, "{}", "X-RateLimit-Remaining: 0", "X-RateLimit-Reset: " + (GitHub.Jetzt + 1200)); Ist(liste(true) == "2.0" && offen.Count == 1 && offen[0].Grund.Message.Contains(zuViele), "bekanntes Update bleibt beim Limit stehen");
+                Ist(Fehltext(() => GitHub.Installiere(hub[0], z => { })).Contains(zuViele) && Fehltext(() => Aktualisierung.Alle()).Contains(zuViele) && Fehltext(() => Aktualisierung.Hole("v8.0.0")).Contains(zuViele), "Limit bei Installation, älteren Versionen und Wechsel");
+            }
+            finally { Ersatz.Antworte = Ersatz.Standard; Ersatz.Uhr = 0; GitHub.Api = api; frei(); }
+        }
+
+        // Kleiner Webserver auf diesem PC, der sich wie die GitHub-API verhält.
+        static class Ersatz
+        {
+            public static readonly Func<string, string> Standard = p => Json(200, Antwort("v0.0.0"));
+            public static volatile Func<string, string> Antworte = Standard; public static int Uhr;
+            public static readonly Liste Gefragt = new Liste();
+            public class Liste : IEnumerable<string>
+            {
+                readonly List<string> l = new List<string>(); public int Count { get { lock (l) return l.Count; } } public void Add(string s) { lock (l) l.Add(s); } public void Clear() { lock (l) l.Clear(); }
+                public IEnumerator<string> GetEnumerator() { lock (l) return l.ToList().GetEnumerator(); } System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() { return GetEnumerator(); }
+            }
+            public static string Json(int code, string text, params string[] kopf)
+            {
+                return "HTTP/1.1 " + code + " Probe\r\nDate: " + DateTime.UtcNow.AddSeconds(Uhr).ToString("r") + "\r\nContent-Length: " + System.Text.Encoding.UTF8.GetByteCount(text) + "\r\nConnection: close\r\n" + string.Concat(kopf.Select(k => k + "\r\n")) + "\r\n" + text;
+            }
+            public static string Starte()
+            {
+                var s = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0); s.Start();
+                new System.Threading.Thread(() => { while (true) { var c = s.AcceptTcpClient(); System.Threading.Tasks.Task.Run(() => Bediene(c)); } }) { IsBackground = true }.Start();
+                return "http://127.0.0.1:" + ((System.Net.IPEndPoint)s.LocalEndpoint).Port + "/";
+            }
+            static void Bediene(System.Net.Sockets.TcpClient c)
+            {
+                try
+                {
+                    using (c) using (var n = c.GetStream()) using (var l = new StreamReader(n))
+                    {
+                        var erste = l.ReadLine(); if (erste == null) return; while (!string.IsNullOrEmpty(l.ReadLine())) { }
+                        var pfad = erste.Split(' ')[1]; Gefragt.Add(pfad); var b = System.Text.Encoding.UTF8.GetBytes(Antworte(pfad)); n.Write(b, 0, b.Length);
+                    }
+                }
+                catch (IOException) { } // Der Aufrufer hat aufgegeben.
+            }
         }
 
         static void Ordner()
@@ -561,7 +666,7 @@ namespace WinUtilityTools
         static void UntenLinks(Fenster f, string bild)
         {
             var warte = DateTime.Now.AddSeconds(90); do Pumpe(300); while (!f.Bereit && DateTime.Now < warte);
-            f.laufend = new Version(0, 11, 0); f.neueVersion = null; f.geprueft = false; f.holeReleases = Erfunden; f.Oeffne("Tweaks"); Pumpe(200); f.AllesAuf(); Pumpe(200);
+            f.laufend = new Version(0, 11, 0); f.neueVersion = null; f.geprueft = false; f.holeReleases = Erfunden; f.holeVersion = t => Rel(t); f.Oeffne("Tweaks"); Pumpe(200); f.AllesAuf(); Pumpe(200);
             Ist(!Da(f, T("Apply", "Anwenden")), "ohne Auswahl kein Popup"); Func<double> hoehe = () => Alle<System.Windows.Controls.ScrollViewer>(f).Where(x => x.IsVisible).OrderByDescending(x => x.ActualWidth * x.ActualHeight).First().ExtentHeight; var vorher = hoehe(); Ist(Steht(f, T("Not checked", "Nicht geprüft")), "Stand: nicht geprüft"); f.geprueft = true; f.ZeichneUnten(); Pumpe(50); Ist(Steht(f, T("Up to date", "Aktuell")), "Stand: aktuell");
             Verweise(f, bild);
             Klick(f, T("WUT 0.11.0, Up to date, open menu", "WUT 0.11.0, Aktuell, Menü öffnen")); Ist(Da(f, T("Check for updates", "Nach Updates suchen")) && Da(f, T("Older version …", "Ältere Version …")) && !Alle<System.Windows.Controls.Button>(f).Any(x => System.Windows.Automation.AutomationProperties.GetName(x).StartsWith(T("Install update to", "Update auf"))), "Menü ohne Update"); Ist(Fokus(f) == T("Check for updates", "Nach Updates suchen"), "Fokus im Menü: " + Fokus(f));
@@ -584,8 +689,8 @@ namespace WinUtilityTools
             Ist(Steht(f, T("Update available", "Update verfügbar")), "Stand: Update verfügbar"); Klick(f, T("WUT 0.11.0, Update available, open menu", "WUT 0.11.0, Update verfügbar, Menü öffnen")); Ist(Da(f, T("Install update to 0.12.0", "Update auf 0.12.0 installieren")), "Menü mit Update"); Knips(f, bild + "-klein-menue.png");
             Klick(f, T("Older version …", "Ältere Version …")); Pumpe(400); var v = string.Join("|", Alle<System.Windows.Controls.Button>(f).Where(x => x.IsVisible).Select(x => System.Windows.Automation.AutomationProperties.GetName(x)).Where(x => x.StartsWith("Version ")));
             Ist(v == T("Version 0.10.0 from 24-12-2026|Version 0.4.0 from 23-12-2026", "Version 0.10.0 vom 24-12-2026|Version 0.4.0 vom 23-12-2026"), "Auswahl älterer Versionen: " + v); Ist(Steht(f, T("don't have newer features", "kennen neuere Funktionen nicht")) && Steht(f, T("Versions before 0.4.0 were released under the old name", "Versionen vor 0.4.0 sind noch unter dem alten Namen")), "Hinweise zu älteren Versionen"); Ist(Fokus(f).StartsWith("Version 0.10.0"), "Fokus auf der neuesten: " + Fokus(f)); Knips(f, bild + "-klein-aeltere.png");
-            Klick(f, T("Version 0.4.0 from 23-12-2026", "Version 0.4.0 vom 23-12-2026")); Ist(Steht(f, T("Switch to version 0.4.0?", "Zu Version 0.4.0 wechseln?")) && Steht(f, T("won't be installed on its own", "nicht von selbst installiert")) && Steht(f, T("12 changes queued", "12 Änderungen vorgemerkt")), "Bestätigung vor dem Wechsel"); Knips(f, bild + "-klein-wechsel.png"); Klick(f, T("Cancel", "Abbrechen"));
-            f.Width = b; f.Height = g; Pumpe(200); Klick(f, T("WUT 0.11.0, Update available, open menu", "WUT 0.11.0, Update verfügbar, Menü öffnen")); Knips(f, bild + "-menue.png"); Klick(f, T("Install update to 0.12.0", "Update auf 0.12.0 installieren")); Ist(Steht(f, T("Update to version 0.12.0?", "Auf Version 0.12.0 aktualisieren?")), "Update aus dem Menü"); Klick(f, T("Cancel", "Abbrechen"));
+            Klick(f, T("Version 0.4.0 from 23-12-2026", "Version 0.4.0 vom 23-12-2026")); Pumpe(400); Ist(Steht(f, T("Switch to version 0.4.0?", "Zu Version 0.4.0 wechseln?")) && Steht(f, T("won't be installed on its own", "nicht von selbst installiert")) && Steht(f, T("12 changes queued", "12 Änderungen vorgemerkt")), "Bestätigung vor dem Wechsel"); Knips(f, bild + "-klein-wechsel.png"); Klick(f, T("Cancel", "Abbrechen"));
+            f.Width = b; f.Height = g; Pumpe(200); Klick(f, T("WUT 0.11.0, Update available, open menu", "WUT 0.11.0, Update verfügbar, Menü öffnen")); Knips(f, bild + "-menue.png"); Klick(f, T("Install update to 0.12.0", "Update auf 0.12.0 installieren")); Pumpe(400); Ist(Steht(f, T("Update to version 0.12.0?", "Auf Version 0.12.0 aktualisieren?")) && Steht(f, "Beispieltext v0.12.0"), "Update aus dem Menü"); Klick(f, T("Cancel", "Abbrechen"));
             f.laufend = new Version(0, 4, 0); f.ZeichneUnten(); Klick(f, T("WUT 0.4.0, Update available, open menu", "WUT 0.4.0, Update verfügbar, Menü öffnen")); Klick(f, T("Older version …", "Ältere Version …")); Pumpe(400); Ist(Steht(f, T("There is no older version", "Es gibt keine ältere Version")) && Steht(f, T("only download them manually from GitHub", "nur von Hand über GitHub")), "0.4.0: Hinweis auf den alten Namen"); Knips(f, bild + "-aeltere-040.png"); Klick(f, T("Close", "Schließen")); f.laufend = new Version(0, 11, 0); f.ZeichneUnten();
             f.holeReleases = () => { throw new InvalidOperationException(T("GitHub can't be reached: Probe", "GitHub ist nicht erreichbar: Probe")); }; Klick(f, T("WUT 0.11.0, Update available, open menu", "WUT 0.11.0, Update verfügbar, Menü öffnen")); Klick(f, T("Older version …", "Ältere Version …")); Pumpe(400); Ist(Steht(f, T("That didn't work", "Das hat nicht geklappt")) && Steht(f, T("can't be reached", "nicht erreichbar")), "Fehler bei GitHub gemeldet"); Klick(f, T("Close", "Schließen"));
             Klick(f, T("Discard all", "Alle verwerfen")); Ist(!Da(f, T("Apply", "Anwenden")), "am Ende nichts vorgemerkt");
@@ -621,11 +726,36 @@ namespace WinUtilityTools
             Klick(f, Alle<System.Windows.Controls.Primitives.ToggleButton>(f).Select(x => System.Windows.Automation.AutomationProperties.GetName(x)).First(x => x.EndsWith(T(" queued", " vorgemerkt")))); Klick(f, T("Discard all", "Alle verwerfen")); Ist(!Da(f, T("Apply", "Anwenden")), "Profil verworfen");
             var ende = DateTime.Now.AddSeconds(60); do Pumpe(300); while (!f.Bereit && DateTime.Now < ende);
             f.punkte = new List<Punkt> { new Punkt { Nummer = 2, Name = "Win Utility Tools: vor 3 Änderungen", Zeitpunkt = new DateTime(2026, 12, 25, 1, 2, 3) }, new Punkt { Nummer = 3, Name = "Windows Utility Tools: vor Probe", Zeitpunkt = new DateTime(2026, 12, 24, 20, 0, 0) }, new Punkt { Nummer = 1, Name = "Eigener Punkt", Zeitpunkt = new DateTime(2026, 12, 24, 18, 0, 0) } }; f.OhneLadefehler();
-            f.neueVersion = new GitHub.Release { tag_name = "v9.0.0", body = "Beispieltext", assets = new GitHub.Datei[0] };
+            f.neueVersion = new GitHub.Release { tag_name = "v9.0.0" }; f.holeVersion = v => Rel(v);
             f.Oeffne("Wiederherstellung"); Pumpe(200); Ist(Da(f, T("Restore Windows Utility Tools: vor Probe from 24-12-2026 20:00:00", "Windows Utility Tools: vor Probe vom 24-12-2026 20:00:00 laden")) && Da(f, T("Restore Win Utility Tools: vor 3 Änderungen from 25-12-2026 01:02:03", "Win Utility Tools: vor 3 Änderungen vom 25-12-2026 01:02:03 laden")), "Punkte unter altem und neuem Namen"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-punkte.png"));
             Klick(f, T("Restore Eigener Punkt from 24-12-2026 18:00:00", "Eigener Punkt vom 24-12-2026 18:00:00 laden")); Ist(Steht(f, T("will restart for this", "startet dafür neu")), "Warnung vor dem Laden"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-laden.png")); Klick(f, T("Cancel", "Abbrechen"));
             Klick(f, T("Delete Eigener Punkt from 24-12-2026 18:00:00", "Eigener Punkt vom 24-12-2026 18:00:00 löschen")); Ist(Steht(f, T("can't be undone", "nicht rückgängig")), "Warnung vor dem Löschen"); Klick(f, T("Cancel", "Abbrechen"));
-            f.Oeffne("Übersicht"); Pumpe(200); Klick(f, T("Update now", "Jetzt aktualisieren")); Ist(Steht(f, T("Update to version 9.0.0?", "Auf Version 9.0.0 aktualisieren?")), "Update-Rückfrage"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-update.png")); Klick(f, T("Cancel", "Abbrechen"));
+            f.Oeffne("Übersicht"); Pumpe(200); Klick(f, T("Update now", "Jetzt aktualisieren")); Pumpe(400); Ist(Steht(f, T("Update to version 9.0.0?", "Auf Version 9.0.0 aktualisieren?")), "Update-Rückfrage"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-update.png")); Klick(f, T("Cancel", "Abbrechen"));
+            Limit(f, ordner);
+        }
+        // Die Meldungen zum Abfragelimit an allen Stellen, die GitHub fragen. Die Antworten kommen vom lokalen Ersatz.
+        static void Limit(Fenster f, string ordner)
+        {
+            var knopf = T("Check for updates", "Nach Updates suchen"); Action<Func<bool>> warte = w => { var ende = DateTime.Now.AddSeconds(90); do Pumpe(200); while (!w() && DateTime.Now < ende); }; Pumpe(200); warte(() => f.Bereit);
+            // Erst klappt alles. Jeder Klick fragt neu, obwohl das Ergebnis gemerkt ist.
+            f.neueVersion = null; f.holeVersion = Aktualisierung.Hole; f.holeReleases = Aktualisierung.Alle; f.laufend = Aktualisierung.Jetzige; Ersatz.Antworte = p => Ersatz.Json(200, Antwort("v0.0.0")); Ersatz.Gefragt.Clear();
+            f.Oeffne("Einstellungen"); Pumpe(100); for (int i = 1; i < 3; i++) { Klick(f, knopf); var n = i; warte(() => Ersatz.Gefragt.Count == n && Da(f, knopf)); Ist(Ersatz.Gefragt.Count == n && f.geprueft && Steht(f, T("You have the latest version.", "Du hast die neueste Version.")), "Klick fragt wirklich neu: " + Ersatz.Gefragt.Count); }
+
+            var reset = GitHub.Jetzt + 1800; Ersatz.Antworte = p => Ersatz.Json(403, "{}", "X-RateLimit-Remaining: 0", "X-RateLimit-Reset: " + reset); Ersatz.Gefragt.Clear();
+            Klick(f, knopf); warte(() => Steht(f, T("Too many requests", "zu viele Abfragen")) && Da(f, knopf)); var text = Alle<System.Windows.Controls.TextBlock>(f).Where(x => x.IsVisible).Select(x => x.Text).FirstOrDefault(x => x.Contains(T("Too many requests", "zu viele Abfragen"))) ?? "";
+            Ist(Regex.IsMatch(text, @"\d\d-\d\d-\d{4} \d\d:\d\d:\d\d") && !text.Contains("403") && !text.Contains(T("can't be reached", "nicht erreichbar")), "Limit mit Uhrzeit: " + text); Ist(Steht(f, T("Not checked", "Nicht geprüft")), "Stand beim Limit");
+            Knips(f, System.IO.Path.Combine(ordner, "limit-einstellungen.png")); var b = f.Width; var h = f.Height; f.Width = f.MinWidth; f.Height = f.MinHeight; f.Oeffne("Übersicht"); Pumpe(200); Klick(f, Alle<System.Windows.Controls.Button>(f).Select(x => System.Windows.Automation.AutomationProperties.GetName(x)).First(x => x.StartsWith("WUT "))); Klick(f, knopf); Pumpe(400); Ist(Steht(f, text), "Meldung unten im kleinsten Fenster"); Knips(f, System.IO.Path.Combine(ordner, "limit-klein.png"));
+            Action zu = () => { warte(() => Steht(f, T("That didn't work", "Das hat nicht geklappt"))); Ist(Steht(f, text), "Limit im Dialog"); };
+            Klick(f, Alle<System.Windows.Controls.Button>(f).Select(x => System.Windows.Automation.AutomationProperties.GetName(x)).First(x => x.StartsWith("WUT "))); Klick(f, T("Older version …", "Ältere Version …")); zu(); Knips(f, System.IO.Path.Combine(ordner, "limit-aeltere.png")); Klick(f, T("Close", "Schließen"));
+            f.neueVersion = new GitHub.Release { tag_name = "v9.0.0" }; f.Oeffne("Übersicht"); Pumpe(100); Klick(f, T("Update now", "Jetzt aktualisieren")); zu(); Klick(f, T("Close", "Schließen")); f.neueVersion = null;
+            Ist(Ersatz.Gefragt.Count == 1, "nach dem Limit nicht weiter gefragt: " + Ersatz.Gefragt.Count);
+            var id = Json.Lade<Dictionary<string, string[][]>>("programme.json").Values.SelectMany(x => x).First(p => p[1] == "BatteryHub")[0]; Exception grund = null; try { GitHub.Neueste(id); } catch (Meldung x) { grund = x; }
+            var echt = f.updates; var offen = f.updatesOffen; f.updates = new List<ProgrammUpdate>(); f.updatesOffen = new[] { "BatteryHub", "Sidekick Monitor", "TailRemote" }.Select(x => new Ungeprueft { Name = x, Grund = grund }).ToList();
+            f.Oeffne("Programm-Updates"); Pumpe(200); Ist(Steht(f, "BatteryHub, Sidekick Monitor, TailRemote.\n" + text) && Da(f, T("Check again", "Neu suchen")), "Limit bei den Programm-Updates, neu suchen auch ohne Fund"); Knips(f, System.IO.Path.Combine(ordner, "limit-programme.png"));
+            f.Width = b; f.Height = h; Pumpe(200); Knips(f, System.IO.Path.Combine(ordner, "limit-programme-breit.png")); f.updates = echt; f.updatesOffen = offen;
+            // Installieren eines GitHub-Programms: Die Abfrage scheitert, bevor etwas geladen wird.
+            var t = f.Fuehre(new List<Posten> { new Posten { K = "x:9", Name = () => "BatteryHub", Art = () => "Probe", Tun = z => GitHub.Installiere(id, z) } }, false); warte(() => Steht(f, T("Not everything worked", "Nicht alles hat geklappt"))); Ist(Steht(f, "BatteryHub\n" + text), "Limit beim Installieren"); Knips(f, System.IO.Path.Combine(ordner, "limit-installieren.png")); Klick(f, T("Close", "Schließen"));
+            Ersatz.Antworte = Ersatz.Standard;
         }
         // Benutzt erfundene Programme. Die Vorschau wird immer abgebrochen.
         static void Entfernen(Fenster f, string ordner)
@@ -693,7 +823,7 @@ namespace WinUtilityTools
             var echt = f.updates; var offen = f.updatesOffen; Ist(echt != null, "Updates geladen"); if (echt == null) return;
             if (Installierte.Alle().Any(e => e.Hersteller == "BatteryHub contributors")) Ist(!echt.Any(u => u.Id == "DORON177.BatteryHub" && u.Name == "BatteryHub"), "BatteryHub nicht über WinGet angeboten");
             Console.WriteLine("BatteryHub in der echten Liste: " + echt.Count(u => u.Name.StartsWith("BatteryHub")) + ", auf GitHub nicht geprüft: " + offen.Count);
-            f.updates = new List<ProgrammUpdate> { new ProgrammUpdate { Id = Json.Lade<Dictionary<string, string[][]>>("programme.json").Values.SelectMany(x => x).First(p => p[1] == "BatteryHub")[0], Name = "BatteryHub", Alt = "1.1.5", Neu = "9.0" } }; f.updatesOffen = new List<string> { "TailRemote" };
+            f.updates = new List<ProgrammUpdate> { new ProgrammUpdate { Id = Json.Lade<Dictionary<string, string[][]>>("programme.json").Values.SelectMany(x => x).First(p => p[1] == "BatteryHub")[0], Name = "BatteryHub", Alt = "1.1.5", Neu = "9.0" } }; f.updatesOffen = new List<Ungeprueft> { new Ungeprueft { Name = "TailRemote", Grund = new Meldung("Probe one.", "Probe eins.") } };
             f.Oeffne("Programm-Updates"); Pumpe(200); Ist(Steht(f, T("Not checked on GitHub: TailRemote", "Auf GitHub nicht geprüft: TailRemote")), "Hinweis bei GitHub-Fehler"); Klick(f, "BatteryHub"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-programmupdate.png")); Klick(f, T("Apply", "Anwenden"));
             Ist(Steht(f, T("This will be changed", "Das wird geändert")) && Steht(f, T("Update from 1.1.5 to 9.0", "Von 1.1.5 auf 9.0 aktualisieren")) && Steht(f, "github.com/krisgfx9/") && Steht(f, T("license terms", "Lizenzbedingungen")), "Vorschau GitHub-Update"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-programmupdate-vorschau.png")); Klick(f, T("Cancel", "Abbrechen"));
             Klick(f, "BatteryHub"); Ist(!Da(f, T("Apply", "Anwenden")), "Update wieder abgewählt"); f.updates = echt; f.updatesOffen = offen;
@@ -711,7 +841,9 @@ namespace WinUtilityTools
             }
             Ist(gespeichert() == (de ? "de" : null), "Umschalten ohne Merken speichert nichts"); Klick(f, T("Discard all", "Alle verwerfen")); Ist(f.Ausfuhr().Count == 0, "Auftrag leer");
             // In der einen Sprache exportiert, in der anderen importiert.
-            f.Sprich(!de, false); f.Vormerken(Fenster.LiesAuswahl(datei), "Import"); Pumpe(100); Ist(string.Join("|", f.Ausfuhr()) == ein && Da(f, T("2 changes queued", "2 Änderungen vorgemerkt")), "Import aus der anderen Sprache"); Klick(f, T("2 changes queued", "2 Änderungen vorgemerkt")); Klick(f, T("Discard all", "Alle verwerfen"));
+            // Mit fester Programmliste: WinGet liefert unter Last manchmal keine, und ohne sie lehnt WUT den Import ab.
+            f.Sprich(!de, false); var inst = f.installiert; var pakete = f.vorhandeneApps; f.installiert = null; f.Vormerken(Fenster.LiesAuswahl(datei), "Import"); Pumpe(100); Ist(f.Ausfuhr().Count == 0 && Steht(f, T("the program list is still loading", "die Programmliste wird noch geladen")), "ohne Programmliste kein Import");
+            f.installiert = new HashSet<string>(StringComparer.OrdinalIgnoreCase); f.vorhandeneApps = new HashSet<string>(StringComparer.OrdinalIgnoreCase); f.Vormerken(Fenster.LiesAuswahl(datei), "Import"); f.installiert = inst; f.vorhandeneApps = pakete; Pumpe(100); Ist(string.Join("|", f.Ausfuhr()) == ein && Da(f, T("2 changes queued", "2 Änderungen vorgemerkt")), "Import aus der anderen Sprache"); Klick(f, T("2 changes queued", "2 Änderungen vorgemerkt")); Klick(f, T("Discard all", "Alle verwerfen"));
             // Von Hand in den Einstellungen, beide Namen stehen immer in ihrer eigenen Sprache da.
             f.Oeffne("Einstellungen"); Pumpe(100); foreach (var w in new[] { true, false, de }) { Ist(Da(f, "English") && Da(f, "Deutsch"), "beide Sprachen wählbar"); Klick(f, w ? "Deutsch" : "English"); Ist(Sprache.Deutsch == w && gespeichert() == (w ? "de" : "en") && Steht(f, w ? "Akzentfarbe" : "Accent color"), "Wahl wirkt sofort und ist gespeichert"); }
             Sprache.Deutsch = !de; Sprache.Lies(); Ist(Sprache.Deutsch == de, "gespeicherte Wahl gilt beim nächsten Start");

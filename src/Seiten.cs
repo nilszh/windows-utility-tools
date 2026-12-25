@@ -87,7 +87,7 @@ namespace WinUtilityTools
         readonly HashSet<string> offen = new HashSet<string>();
         internal HashSet<string> installiert, vorhandeneApps;
         internal List<Installiertes> aufDemPc;
-        internal List<ProgrammUpdate> updates; internal List<string> updatesOffen = new List<string>();
+        internal List<ProgrammUpdate> updates; internal List<Ungeprueft> updatesOffen = new List<Ungeprueft>();
         internal List<AutostartEintrag> autostart = new List<AutostartEintrag>();
         List<Muell> muell = Aufraeumen.Liste();
         internal List<Geraet> geraete;
@@ -101,7 +101,7 @@ namespace WinUtilityTools
         public bool Bereit { get { return ladezahl == 0; } }
         int ladezahl;
 
-        void LadeAlles()
+        void LadeAlles(bool frisch = false)
         {
             runde++; ladefehler.Clear(); Symbole.Vergiss();
             autostart = Autostart.Lies();
@@ -110,7 +110,7 @@ namespace WinUtilityTools
             Lade("Programme", () => { var i = Winget.Installiert(); foreach (var p in AlleProgramme) if (Symbole.Installiert(p[1], !GitHub.Ist(p[0])) || Laufzeit.Da(p[0])) i.Add(p[0]); return i; }, x => { installiert = x; Bereinige(); }, "Übersicht", "Deinstallieren");
             Lade("Deinstallieren", () => { var l = Installierte.Liste(Installierte.Alle()); return Tuple.Create(l, l.ToDictionary(p => p.K, p => Symbole.Lade(p.Icon))); },
                 x => { aufDemPc = x.Item1; foreach (var b in x.Item2) if (b.Value != null) bilder[b.Key] = b.Value; Bereinige(); });
-            Lade("Programm-Updates", () => { var offen = new List<string>(); var l = GitHubUpdates.Alle(AlleProgramme, offen); return Tuple.Create(l, l.ToDictionary(u => u, u => Symbole.Lade(Symbole.PfadFuer(u.Name.TrimEnd('…', ' ')))), offen); },
+            Lade("Programm-Updates", () => { var offen = new List<Ungeprueft>(); var l = GitHubUpdates.Alle(AlleProgramme, offen, frisch); return Tuple.Create(l, l.ToDictionary(u => u, u => Symbole.Lade(Symbole.PfadFuer(u.Name.TrimEnd('…', ' ')))), offen); },
                 x => { updates = x.Item1; updatesOffen = x.Item3; ImageSource b; foreach (var u in x.Item2) if (u.Value != null && !(bilder.TryGetValue("p:" + u.Key.Id, out b) && b != null)) bilder["p:" + u.Key.Id] = u.Value; }, "Übersicht");
             Lade("Windows-Apps", () => WindowsApps.Vorhanden(Admin()), x => { vorhandeneApps = x; Bereinige(); }, "Programme", "Deinstallieren");
             Lade("Aufräumen", () => { foreach (var m in muell) m.Groesse = m.Messe(); return true; }, x => muellFertig = true, "Übersicht");
@@ -580,11 +580,12 @@ namespace WinUtilityTools
         {
             Kopf(Seite("Programm-Updates"), Sprache.T("New versions of programs that WinGet knows or that come from GitHub.", "Neue Versionen für Programme, die WinGet kennt oder die von GitHub kommen."));
             if (!Zustand(inhalt, "Programm-Updates", updates != null, Sprache.T("Checking for updates …", "Es wird nach Updates gesucht …"))) return;
-            if (updatesOffen.Count > 0) inhalt.Children.Add(Kasten(Sprache.T("Not checked on GitHub: ", "Auf GitHub nicht geprüft: ") + string.Join(", ", updatesOffen) + Sprache.T(". Please try again later.", ". Versuche es später noch einmal.")));
-            if (updates.Count == 0) { inhalt.Children.Add(Leer(updatesOffen.Count > 0 ? Sprache.T("All other programs are up to date.", "Sonst sind alle Programme auf dem neuesten Stand.") : Sprache.T("All programs are up to date.", "Alle Programme sind auf dem neuesten Stand."))); return; }
+            foreach (var g in updatesOffen.GroupBy(x => x.Grund.Message)) inhalt.Children.Add(Kasten(Sprache.T("Not checked on GitHub: ", "Auf GitHub nicht geprüft: ") + string.Join(", ", g.Select(x => x.Name)) + ".\n" + g.Key));
+            var neu = Knopf(Sprache.T("Check again", "Neu suchen"), () => LadeAlles(true));
+            if (updates.Count == 0) { neu.Margin = new Thickness(0, 0, 0, 12); neu.HorizontalAlignment = HorizontalAlignment.Left; inhalt.Children.Add(neu); inhalt.Children.Add(Leer(updatesOffen.Count > 0 ? Sprache.T("All other programs are up to date.", "Sonst sind alle Programme auf dem neuesten Stand.") : Sprache.T("All programs are up to date.", "Alle Programme sind auf dem neuesten Stand."))); return; }
             var k = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
             var alle = Knopf(Sprache.T("Select all", "Alle auswählen"), () => { foreach (var u in updates) Merke(PostenUpdate(u)); Zeichne(); }, "Haupt"); alle.Margin = new Thickness(0); k.Children.Add(alle);
-            k.Children.Add(Knopf(Sprache.T("Check again", "Neu suchen"), LadeAlles)); inhalt.Children.Add(k);
+            k.Children.Add(neu); inhalt.Children.Add(k);
             foreach (var u in updates)
             {
                 var x = u; var v = Text(x.Alt + " → " + x.Neu, stil == "technik" ? "Ak" : "Leise"); v.Margin = new Thickness(12, 0, 0, 0);
@@ -789,18 +790,20 @@ namespace WinUtilityTools
         {
             if (sucht) return;
             sucht = true; updateStand = () => Sprache.T("Checking for updates …", "Es wird nach Updates gesucht …"); ZeichneUnten(); if (seite == "Einstellungen") Zeichne();
-            try { neueVersion = await Task.Run(new Func<GitHub.Release>(Aktualisierung.Suche)); var v = neueVersion == null ? null : Aktualisierung.LiesVersion(neueVersion.tag_name); updateStand = () => v == null ? Sprache.T("You have the latest version.", "Du hast die neueste Version.") : Sprache.T("Version " + v + " is available.", "Version " + v + " ist verfügbar."); geprueft = true; }
-            catch (Exception x) { geprueft = false; Protokoll.Schreib(Sprache.T("Update check: ", "Update-Suche: ") + x); updateStand = () => x is InvalidOperationException ? x.Message : Sprache.T("The check failed: ", "Die Suche ist fehlgeschlagen: ") + x.Message; }
+            try { neueVersion = await Task.Run(() => Aktualisierung.Suche(melden)); var v = neueVersion == null ? null : Aktualisierung.LiesVersion(neueVersion.tag_name); updateStand = () => v == null ? Sprache.T("You have the latest version.", "Du hast die neueste Version.") : Sprache.T("Version " + v + " is available.", "Version " + v + " ist verfügbar."); geprueft = true; }
+            // Ein Fehler verdeckt kein Update, das schon bekannt ist.
+            catch (Exception x) { geprueft = false; neueVersion = neueVersion ?? Aktualisierung.Gemerkt(); Protokoll.Schreib(Sprache.T("Update check: ", "Update-Suche: ") + x); updateStand = () => x is InvalidOperationException ? x.Message : Sprache.T("The check failed: ", "Die Suche ist fehlgeschlagen: ") + x.Message; }
             sucht = false; ZeichneUnten();
             if (beschaeftigt) return;
             if (seite == "Einstellungen" || (seite == "Übersicht" && neueVersion != null)) Zeichne();
             if (melden) Melde(updateStand());
         }
-        // Update und ältere Version laufen über denselben Weg: laden, Prüfsumme vergleichen, austauschen, neu starten.
-        async Task Wechsle(GitHub.Release r)
+        // Update und ältere Version laufen über denselben Weg: frisch bei GitHub nachsehen, laden, Prüfsumme vergleichen, austauschen, neu starten.
+        async Task Wechsle(GitHub.Release gewaehlt)
         {
             if (beschaeftigt) return;
-            var v = Aktualisierung.LiesVersion(r.tag_name); var zurueck = v < laufend; var s = new StackPanel();
+            var v = Aktualisierung.LiesVersion(gewaehlt.tag_name); var zurueck = v < laufend; var s = new StackPanel(); GitHub.Release r = null;
+            if (!await Warte(zurueck ? Sprache.T("Switch version", "Version wechseln") : Sprache.T("Update", "Update"), Sprache.T("Getting version " + v + " from GitHub …", "Version " + v + " wird bei GitHub abgefragt …"), z => r = holeVersion(gewaehlt.tag_name))) return;
             s.Children.Add(Text((zurueck ? Sprache.T("The older version", "Die ältere Version") : Sprache.T("The new version", "Die neue Version")) + Sprache.T(" is downloaded from GitHub, checked against its checksum, and replaces this file. The program then restarts.", " wird von GitHub geladen, mit der Prüfsumme verglichen und ersetzt diese Datei. Danach startet das Programm neu.")));
             if (zurueck) s.Children.Add(Hinweis(Sprache.T("Newer features will be missing. You will still be offered the update, but it won't be installed on its own.", "Neuere Funktionen fehlen dann. Das Update wird dir weiter angeboten, aber nicht von selbst installiert.")));
             if (auftrag.Count > 0) s.Children.Add(Hinweis(Zahl(auftrag.Count) + Sprache.T(" queued. The queue is lost when the program restarts.", " vorgemerkt. Der Auftrag geht beim Neustart verloren.")));
@@ -810,6 +813,7 @@ namespace WinUtilityTools
         }
         // Tests setzen erfundene Releases und eine andere laufende Version ein.
         internal Func<List<GitHub.Release>> holeReleases = Aktualisierung.Alle;
+        internal Func<string, GitHub.Release> holeVersion = Aktualisierung.Hole;
         internal Version laufend = Aktualisierung.Jetzige;
         async Task AeltereVersion()
         {

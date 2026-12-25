@@ -200,22 +200,88 @@ namespace WinUtilityTools
         public static Datei Waehle(Release r, string id)
         {
             var m = new Regex(Form.Match(id).Groups[2].Value, RegexOptions.IgnoreCase);
-            var d = r.assets.FirstOrDefault(x => m.IsMatch(x.name));
+            var d = (r.assets ?? new Datei[0]).FirstOrDefault(x => m.IsMatch(x.name));
             if (d == null) throw new Meldung("The latest version has no matching installer.", "Die neueste Version enthält keinen passenden Installer.");
             if (!d.browser_download_url.StartsWith("https://github.com/" + Projekt(id) + "/", StringComparison.OrdinalIgnoreCase)) throw new Meldung("The download is not in the expected GitHub project.", "Der Download liegt nicht im erwarteten GitHub-Projekt.");
             if (d.digest == null || !Regex.IsMatch(d.digest, "^sha256:[0-9a-f]{64}$")) throw new Meldung("GitHub gives no checksum for the installer.", "GitHub nennt keine Prüfsumme für den Installer.");
             return d;
         }
 
+        // Fragt immer frisch und merkt sich die Version für NeuesteOderGemerkt.
         public static Release Neueste(string id, int warten = 30000)
         {
-            using (var l = new StreamReader(Hole("https://api.github.com/repos/" + Projekt(id) + "/releases/latest", warten), Encoding.UTF8)) return Json.Lies<Release>(l.ReadToEnd());
+            var r = Frage<Release>("repos/" + Projekt(id) + "/releases/latest", warten);
+            // Ohne passenden Installer nicht merken: Vielleicht wird er gerade erst hochgeladen.
+            try { Waehle(r, id); Merke(Projekt(id), Jetzt + "|" + r.tag_name); } catch (InvalidOperationException) { }
+            return r;
         }
+        // Für die Suche von selbst. Höchstens eine Abfrage je Projekt und Stunde.
+        public static Release NeuesteOderGemerkt(string id, int warten = 30000) { return Gemerkt(id, MerkDauer) ?? Neueste(id, warten); }
 
         // Die letzten 100 Veröffentlichungen, neueste zuerst.
-        public static List<Release> Alle(string id, int warten = 30000)
+        public static List<Release> Alle(string id, int warten = 30000) { return Frage<List<Release>>("repos/" + Projekt(id) + "/releases?per_page=100", warten); }
+        public static Release Mit(string id, string tag, int warten = 30000) { return Frage<Release>("repos/" + Projekt(id) + "/releases/tags/" + Uri.EscapeDataString(tag), warten); }
+
+        // ---------- Abfragen an die GitHub-API ----------
+        // Ohne Anmeldung erlaubt GitHub 60 Abfragen je Stunde und Internetanschluss. Auch eine Antwort „unverändert“ (304) zählt dabei mit.
+        internal static string Api = "https://api.github.com/"; // Tests setzen einen lokalen Ersatz ein.
+        internal const int MerkDauer = 3600, LaengsteSperre = 86400;
+        internal static long Jetzt { get { return DateTimeOffset.UtcNow.ToUnixTimeSeconds(); } }
+
+        // Gemerkt werden je Projekt nur Zeitpunkt und Version, nie Prüfsumme oder Adresse: Diesen Ort kann jedes Programm ohne Adminrechte ändern.
+        internal static string Merkort { get { return Fenster.Einstellungen + @"\GitHub"; } }
+        static void Merke(string name, string wert) { try { Registrierung.Schreib(Merkort, name, wert, RegistryValueKind.String); } catch (Exception x) { Protokoll.Schreib("GitHub: " + x.Message); } }
+        static string LiesGemerkt(string name) { try { return Registrierung.Lies(Merkort, name) as string ?? ""; } catch (Exception x) { Protokoll.Schreib("GitHub: " + x.Message); return ""; } }
+
+        // null, wenn nichts Lesbares da ist oder es zu alt ist. Das Ergebnis hat keine Dateien und lässt sich deshalb nicht installieren.
+        public static Release Gemerkt(string id, long hoechstens = long.MaxValue)
         {
-            using (var l = new StreamReader(Hole("https://api.github.com/repos/" + Projekt(id) + "/releases?per_page=100", warten), Encoding.UTF8)) return Json.Lies<List<Release>>(l.ReadToEnd());
+            var m = Regex.Match(LiesGemerkt(Projekt(id)), @"^([0-9]{1,11})\|(v?[0-9][0-9.]{0,40})\z", RegexOptions.IgnoreCase); if (!m.Success) return null;
+            var alter = Jetzt - long.Parse(m.Groups[1].Value);
+            return alter >= 0 && alter < hoechstens ? new Release { tag_name = m.Groups[2].Value } : null;
+        }
+
+        // Bis wann GitHub nichts mehr annimmt, sonst 0. Ein unsinnig später Zeitpunkt gilt nicht, etwa nach dem Umstellen der Uhr.
+        static long GesperrtBis { get { long bis; return long.TryParse(LiesGemerkt("Limit"), out bis) && bis > Jetzt && bis <= Jetzt + LaengsteSperre + 1 ? bis : 0; } }
+        static Meldung ZuViele(long bis)
+        {
+            var z = Zeit.Voll(DateTimeOffset.FromUnixTimeSeconds(bis).LocalDateTime);
+            return new Meldung("Too many requests to GitHub came from your internet connection. You can try again from " + z + ".", "Von deinem Internetanschluss kamen zu viele Abfragen an GitHub. Ab " + z + " geht es wieder.");
+        }
+
+        static T Frage<T>(string pfad, int warten) where T : class
+        {
+            var bis = GesperrtBis; if (bis > 0) throw ZuViele(bis);
+            string text;
+            try { using (var l = new StreamReader(Hole(Api + pfad, warten), Encoding.UTF8)) text = l.ReadToEnd(); }
+            catch (System.Net.WebException x) { Protokoll.Schreib("GitHub, " + pfad + ": " + x.Message); using (var a = x.Response as System.Net.HttpWebResponse) throw Deute(x, a); }
+            catch (IOException x) { throw NichtErreichbar(x); }
+            T r = null; try { r = Json.Lies<T>(text); } catch (ArgumentException) { } catch (InvalidOperationException) { }
+            if (r == null) throw new Meldung("GitHub's answer is not readable.", "Die Antwort von GitHub ist nicht lesbar.");
+            return r;
+        }
+        static Meldung NichtErreichbar(Exception x) { return new Meldung("GitHub can't be reached: " + x.Message, "GitHub ist nicht erreichbar: " + x.Message); }
+        static Meldung Deute(System.Net.WebException x, System.Net.HttpWebResponse a)
+        {
+            if (a == null) return x.Status == System.Net.WebExceptionStatus.Timeout ? new Meldung("GitHub did not answer in time.", "GitHub hat nicht rechtzeitig geantwortet.") : NichtErreichbar(x);
+            var code = (int)a.StatusCode; var warten = code == 403 || code == 429 ? Wartezeit(a) : 0;
+            if (warten > 0) { var bis = Jetzt + warten + 1; Merke("Limit", bis.ToString()); return ZuViele(bis); }
+            if (code == 404) return new Meldung("There is no public version on GitHub.", "Auf GitHub gibt es keine öffentliche Version.");
+            return new Meldung("GitHub rejected the request (error " + code + ").", "GitHub hat die Abfrage abgelehnt (Fehler " + code + ").");
+        }
+        // Sekunden bis zur nächsten erlaubten Abfrage, 0 bei einem anderen Fehler. Gerechnet wird mit der Uhr von GitHub, weil die des PCs falsch gehen kann.
+        static long Wartezeit(System.Net.HttpWebResponse a)
+        {
+            var kultur = System.Globalization.CultureInfo.InvariantCulture; DateTimeOffset d; long n, warten = 0;
+            var jetzt = DateTimeOffset.TryParse(a.Headers["Date"], kultur, System.Globalization.DateTimeStyles.None, out d) ? d.ToUnixTimeSeconds() : Jetzt;
+            var nach = a.Headers["Retry-After"]; var leer = a.Headers["X-RateLimit-Remaining"] == "0";
+            if (nach != null) warten = long.TryParse(nach, out n) ? n : DateTimeOffset.TryParse(nach, kultur, System.Globalization.DateTimeStyles.None, out d) ? d.ToUnixTimeSeconds() - jetzt : 0;
+            if (leer && long.TryParse(a.Headers["X-RateLimit-Reset"], out n)) warten = Math.Max(warten, n - jetzt);
+            if (nach == null && !leer && (int)a.StatusCode != 429)
+                try { using (var l = new StreamReader(a.GetResponseStream(), Encoding.UTF8)) if (l.ReadToEnd().IndexOf("rate limit", StringComparison.OrdinalIgnoreCase) < 0) return 0; }
+                catch (IOException) { return 0; } catch (System.Net.WebException) { return 0; }
+            // Nennt GitHub keine Zeit, verlangt die Doku mindestens eine Minute Pause.
+            return warten <= 0 ? 60 : Math.Min(warten, LaengsteSperre);
         }
 
         // Lädt in eine Datei und prüft sie. Der zurückgegebene Zugriff verhindert, dass sie vor dem Start jemand austauscht.
@@ -255,6 +321,9 @@ namespace WinUtilityTools
             finally { try { Directory.Delete(ordner, true); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
         }
     }
+
+    // Ein Programm, dessen Version sich auf GitHub nicht prüfen ließ, und warum.
+    public class Ungeprueft { public string Name; public Exception Grund; }
 
     // Updates für die Programme mit GitHub-Kennung. WinGet kennt sie nicht und ordnet sie teils nur nach dem Namen einem fremden Paket zu.
     public static class GitHubUpdates
@@ -309,35 +378,50 @@ namespace WinUtilityTools
         }
 
         // Fragt nur für installierte Programme nach, alle gleichzeitig. Was nicht klappt oder zu lange dauert, landet in „offen“.
-        public static List<ProgrammUpdate> Suche(IEnumerable<ArpEintrag> alle, IEnumerable<string[]> programme, Func<string, GitHub.Release> neueste, int warten, List<string> offen)
+        public static List<ProgrammUpdate> Suche(IEnumerable<ArpEintrag> alle, IEnumerable<string[]> programme, Func<string, GitHub.Release> neueste, int warten, List<Ungeprueft> offen)
         {
             var da = alle.ToList();
             var l = programme.Where(p => GitHub.Ist(p[0])).Select(p => new { P = p, Alt = da.Where(e => Gehoert(e, p) == true).Select(e => e.Version).Aggregate((string)null, (a, b) => a == null || Vergleiche(b, a) > 0 ? b : a) })
                 .Where(x => x.Alt != null).Select(x => new { x.P, Frage = System.Threading.Tasks.Task.Run(() => Pruefe(x.P, x.Alt, neueste)) }).ToList();
             System.Threading.Tasks.Task.WaitAll(l.Select(x => (System.Threading.Tasks.Task)x.Frage).ToArray(), warten);
             var gut = new List<ProgrammUpdate>();
-            foreach (var x in l) if (!x.Frage.IsCompleted || !x.Frage.Result.Item1) offen.Add(x.P[1]); else if (x.Frage.Result.Item2 != null) gut.Add(x.Frage.Result.Item2);
+            foreach (var x in l)
+            {
+                var r = x.Frage.IsCompleted ? x.Frage.Result : Tuple.Create((Exception)new Meldung("GitHub did not answer in time.", "GitHub hat nicht rechtzeitig geantwortet."), (ProgrammUpdate)null);
+                if (r.Item1 != null) offen.Add(new Ungeprueft { Name = x.P[1], Grund = r.Item1 });
+                if (r.Item2 != null) gut.Add(r.Item2);
+            }
             return gut;
         }
-        static Tuple<bool, ProgrammUpdate> Pruefe(string[] p, string alt, Func<string, GitHub.Release> neueste)
+        // Der Fehler oder null, dazu das Update oder null. Nach einem Fehler gilt ein Update weiter, das schon bekannt war.
+        static Tuple<Exception, ProgrammUpdate> Pruefe(string[] p, string alt, Func<string, GitHub.Release> neueste)
         {
             try
             {
-                var r = neueste(p[0]); var c = Vergleiche(r.tag_name, alt);
-                if (c == null) throw new Meldung("Version not readable: " + alt + " and " + r.tag_name, "Version nicht lesbar: " + alt + " und " + r.tag_name);
-                if (c <= 0) return Tuple.Create(true, (ProgrammUpdate)null);
-                GitHub.Waehle(r, p[0]);
-                return Tuple.Create(true, new ProgrammUpdate { Id = p[0], Name = p[1], Alt = alt, Neu = r.tag_name.Trim().TrimStart('v', 'V') });
+                return Tuple.Create((Exception)null, Neuer(p, alt, neueste(p[0])));
             }
             // Ein Fehler hier darf die übrige Liste nie verhindern.
-            catch (Exception x) { Protokoll.Schreib("GitHub-Update " + p[1] + ": " + x.Message); return Tuple.Create(false, (ProgrammUpdate)null); }
+            catch (Exception x)
+            {
+                Protokoll.Schreib("GitHub-Update " + p[1] + ": " + x.Message); var g = GitHub.Gemerkt(p[0]);
+                return Tuple.Create(x, g == null || Vergleiche(g.tag_name, alt) == null ? null : Neuer(p, alt, g));
+            }
+        }
+        static ProgrammUpdate Neuer(string[] p, string alt, GitHub.Release r)
+        {
+            var c = Vergleiche(r.tag_name, alt);
+            if (c == null) throw new Meldung("Version not readable: " + alt + " and " + r.tag_name, "Version nicht lesbar: " + alt + " und " + r.tag_name);
+            if (c <= 0) return null;
+            // Gemerkt wird nur, was einen passenden Installer hatte. Vor dem Installieren wird ohnehin neu gefragt.
+            if (r.assets != null) GitHub.Waehle(r, p[0]);
+            return new ProgrammUpdate { Id = p[0], Name = p[1], Alt = alt, Neu = r.tag_name.Trim().TrimStart('v', 'V') };
         }
 
-        // Alles für die Seite „Programm-Updates“. GitHub wird gefragt, während WinGet noch sucht.
-        public static List<ProgrammUpdate> Alle(IEnumerable<string[]> programme, List<string> offen)
+        // Alles für die Seite „Programm-Updates“. GitHub wird gefragt, während WinGet noch sucht. „frisch“: Der Nutzer hat die Suche selbst gestartet.
+        public static List<ProgrammUpdate> Alle(IEnumerable<string[]> programme, List<Ungeprueft> offen, bool frisch)
         {
             var da = Installierte.Alle(); var liste = programme.ToList();
-            var g = System.Threading.Tasks.Task.Run(() => Suche(da, liste, id => GitHub.Neueste(id, 8000), 12000, offen));
+            var g = System.Threading.Tasks.Task.Run(() => Suche(da, liste, id => frisch ? GitHub.Neueste(id, 8000) : GitHub.NeuesteOderGemerkt(id, 8000), 12000, offen));
             var w = Bereinige(Winget.Updates(), da, liste);
             return w.Concat(g.Result).OrderBy(u => u.Name, AbisZ.Regel).ToList();
         }
