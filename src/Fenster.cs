@@ -208,7 +208,7 @@ namespace WinUtilityTools
             Farbe(b, Border.BackgroundProperty, risiko == 2 ? "RotZ" : "GelbZ"); b.SetResourceReference(Border.CornerRadiusProperty, "R1");
             return b;
         }
-        static string RisikoText(int r) { return r == 2 ? Sprache.T("Risky", "Riskant") : Sprache.T("Has side effects", "Mit Nebenwirkung"); }
+        internal static string RisikoText(int r) { return r == 2 ? Sprache.T("Risky", "Riskant") : Sprache.T("Has side effects", "Mit Nebenwirkung"); }
 
         // Was über der Seite schwebt: Popup, Versionsmenü, Dialog und Hinweis. Der Schatten liegt auf einer eigenen Fläche dahinter, sonst würde die Schrift unscharf.
         static Border Schwebend(UIElement x, Thickness innen, string rand)
@@ -387,21 +387,26 @@ namespace WinUtilityTools
         }
 
         // Zeigt einen Vorgang mit laufendem Balken. Liefert false und eine Meldung, wenn er scheitert.
-        async Task<bool> Warte(string titel, string text, Action<Action<string>> tu)
+        Task<bool> Warte(string titel, string text, Action<Action<string>> tu) { return Warte(titel, text, (z, a) => tu(z), null); }
+        // Mit „stopp“ gibt es einen Knopf zum Abbrechen. „tu“ meldet Text und Anteil von 0 bis 1 und bricht mit OperationCanceledException ab.
+        async Task<bool> Warte(string titel, string text, Action<Action<string>, Action<double>> tu, Action stopp)
         {
             if (beschaeftigt) return false;
-            beschaeftigt = true; string fehler = null;
+            beschaeftigt = true; string fehler = null; var gestoppt = false;
             try
             {
                 var t = Text(text); AutomationProperties.SetLiveSetting(t, AutomationLiveSetting.Polite);
                 var s = new StackPanel { Width = 480 }; var balken = new ProgressBar { Margin = new Thickness(0, 4, 0, 12) }; Endlos(balken, true); s.Children.Add(balken); s.Children.Add(t);
-                Decke(titel, s);
-                await Task.Run(() => tu(z => Dispatcher.BeginInvoke(new Action(() => t.Text = z))));
+                Button halt = null; if (stopp != null) halt = Knopf(Sprache.T("Cancel", "Abbrechen"), () => { halt.IsEnabled = false; t.Text = Sprache.T("Cancelling …", "Wird abgebrochen …"); stopp(); });
+                Decke(titel, s, halt == null ? new UIElement[0] : new UIElement[] { halt }); if (halt != null) abbrechen = () => { if (halt.IsEnabled) halt.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); };
+                Action<Action> hier = a => Dispatcher.BeginInvoke(new Action(() => { if (halt == null || halt.IsEnabled) a(); }));
+                await Task.Run(() => tu(z => hier(() => { t.Text = z; Endlos(balken, true); }), w => hier(() => { if (balken.IsIndeterminate) Endlos(balken, false); balken.Maximum = 1; balken.Value = w; })));
             }
+            catch (OperationCanceledException) { gestoppt = true; }
             catch (Exception x) { Protokoll.Schreib(titel + ": " + x); fehler = x.Message; }
             finally { beschaeftigt = false; Weg(); Zeichne(); } // Was inzwischen geladen wurde, zeigt die Seite erst jetzt.
             if (fehler != null) await Frage(Sprache.T("That didn't work", "Das hat nicht geklappt"), Kasten(fehler), Sprache.T("Close", "Schließen"), null);
-            return fehler == null;
+            return fehler == null && !gestoppt;
         }
 
         // Tests setzen hier etwas anderes ein, damit sie nie einen echten Punkt anlegen.

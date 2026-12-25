@@ -306,9 +306,10 @@ namespace WinUtilityTools
             }
         }
 
+        public static string Argumente(string name, string start) { return "config \"" + name + "\" start= " + Sc[start]; }
         public static void Setze(string name, string start)
         {
-            var r = Ausfuehrer.Starte(Ausfuehrer.System32("sc.exe"), "config \"" + name + "\" start= " + Sc[start], null);
+            var r = Ausfuehrer.Starte(Ausfuehrer.System32("sc.exe"), Argumente(name, start), null);
             if (r.Code != 0) throw new Meldung("The " + name + " service could not be changed (code " + r.Code + ").", "Dienst " + name + " ließ sich nicht umstellen (Code " + r.Code + ").");
             try
             {
@@ -439,7 +440,7 @@ namespace WinUtilityTools
     {
         public static string System32(string datei) { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), datei); }
 
-        public static Lauf Starte(string exe, string argumente, Action<string> zeile)
+        public static Lauf Starte(string exe, string argumente, Action<string> zeile, Func<bool> halt = null)
         {
             Protokoll.Schreib("Start: " + Path.GetFileName(exe) + " " + (argumente.Contains("-EncodedCommand") ? Sprache.T("(script)", "(Skript)") : argumente));
             var alles = new StringBuilder();
@@ -455,7 +456,9 @@ namespace WinUtilityTools
                     if (zeile != null) zeile(z.Trim());
                 };
                 p.OutputDataReceived += h; p.ErrorDataReceived += h;
-                p.Start(); p.BeginOutputReadLine(); p.BeginErrorReadLine(); p.WaitForExit();
+                p.Start(); p.BeginOutputReadLine(); p.BeginErrorReadLine();
+                while (halt != null && !p.WaitForExit(200)) if (halt()) { try { p.Kill(); } catch (InvalidOperationException) { } break; }
+                p.WaitForExit();
                 Protokoll.Schreib(Sprache.T("End: code ", "Ende: Code ") + p.ExitCode);
                 return new Lauf { Code = p.ExitCode, Text = alles.ToString() };
             }

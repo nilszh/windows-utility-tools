@@ -25,11 +25,22 @@ WUT starts in English. To switch to German, open **Settings** and choose **Deuts
 - **Uninstall:** every program on your PC, including those that are not in the list
 - **Tweaks:** privacy, ads, File Explorer, taskbar, games, and system
 - **Windows apps, Startup, Windows Update, Tools, and Cleanup**
+- **Windows ISO:** make your own Windows 11 installation medium from an original ISO: without preinstalled apps, with the drivers of this PC, or with the tweaks you queued. See [below](#windows-iso).
 - **Restore:** create, load, and delete restore points. The program creates one before every change to the system, unless you clear the check box in the confirmation.
 - **Updates:** at startup, the program checks GitHub for a new version and installs it if you want. You can turn this check off. Click the version in the lower left to check manually, install the update, or switch to an older version (0.4.0 or later). The three icons below it lead to the GitHub project, the website, and Ko-fi.
 - **History:** your previous values are backed up before every tweak, and you can restore them
 
 Nothing changes right away. Everything you choose is queued in the lower right and shown with its old and new value before you apply it. Tools are the exception: each one starts on its own after you confirm.
+
+## Windows ISO
+
+Download the original ISO from Microsoft and choose it in WUT. WUT only reads it and saves the result as a new ISO file.
+
+- The new ISO holds the same files as the original, plus an answer file for Windows Setup (`Autounattend.xml`) and, if you want, your drivers in `$WinPEDriver$`.
+- You still choose the drive, the edition, and the account yourself in Windows Setup. WUT doesn't bypass any hardware requirements and doesn't add passwords or product keys.
+- Settings that belong to an account apply to the one that signs in first. Tweaks that are already on can't be queued, so they can't be included either.
+- WUT doesn't write to USB drives. Use a tool of your choice to put the ISO on one. That erases the USB drive.
+- Try the ISO out in a virtual machine before you need it. If Windows Setup has trouble with a driver, create the ISO again without drivers.
 
 ## Moving from “Windows Utility Tools”
 

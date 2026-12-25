@@ -25,11 +25,22 @@ WUT startet auf Englisch. Für Deutsch öffnest du **Settings** und wählst ganz
 - **Deinstallieren:** alle Programme auf dem PC, auch solche, die nicht in der Liste stehen
 - **Tweaks:** Datenschutz, Werbung, Explorer, Taskleiste, Spiele und System
 - **Windows-Apps, Autostart, Windows Update, Werkzeuge und Aufräumen**
+- **Windows-ISO:** aus einer Original-ISO ein eigenes Installationsmedium für Windows 11 erstellen: ohne vorinstallierte Apps, mit den Treibern dieses PCs oder mit deinen vorgemerkten Tweaks. Mehr dazu [weiter unten](#windows-iso).
 - **Wiederherstellung:** Wiederherstellungspunkte erstellen, laden und löschen. Vor jeder Änderung am System legt das Programm einen Punkt an, wenn du den Haken in der Bestätigung nicht entfernst.
 - **Updates:** Das Programm sucht beim Start auf GitHub nach einer neuen Version und installiert sie auf Wunsch. Die Suche lässt sich ausschalten. Ein Klick auf die Version unten links sucht von Hand, installiert das Update oder wechselt zu einer älteren Version (ab 0.4.0). Darunter führen drei Symbole zum GitHub-Projekt, zur Webseite und zu Ko-Fi.
 - **Verlauf:** vor jedem Tweak werden die bisherigen Werte gesichert und lassen sich zurückholen
 
 Nichts wird sofort geändert. Alles sammelt sich unten rechts als Auftrag und wird vor dem Anwenden mit altem und neuem Wert angezeigt. Ausnahme sind die Werkzeuge, sie starten einzeln nach einer Rückfrage.
+
+## Windows-ISO
+
+Lade die Original-ISO bei Microsoft und wähle sie in WUT aus. WUT liest sie nur und speichert das Ergebnis als neue ISO-Datei.
+
+- Die neue ISO enthält dieselben Dateien wie das Original, dazu eine Antwortdatei für das Windows Setup (`Autounattend.xml`) und auf Wunsch deine Treiber in `$WinPEDriver$`.
+- Laufwerk, Edition und Konto wählst du weiterhin selbst im Windows Setup. WUT umgeht keine Hardware-Anforderungen und trägt keine Kennwörter oder Produktschlüssel ein.
+- Einstellungen, die zu einem Konto gehören, gelten für das Konto, das sich zuerst anmeldet. Was schon eingeschaltet ist, lässt sich nicht vormerken und deshalb auch nicht einbauen.
+- Einen USB-Stick beschreibt WUT nicht. Bring die ISO mit einem Werkzeug deiner Wahl darauf. Dabei wird der Stick gelöscht.
+- Probier die ISO in einer virtuellen Maschine aus, bevor du sie brauchst. Hat das Windows Setup Probleme mit einem Treiber, erstelle die ISO noch einmal ohne Treiber.
 
 ## Umstieg von „Windows Utility Tools“
 

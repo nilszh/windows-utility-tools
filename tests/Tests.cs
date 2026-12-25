@@ -34,7 +34,7 @@ namespace WinUtilityTools
             {
                 Sprachwahl(); Texte(); Quelltext();
                 // Alles in beiden Sprachen: Die Logik darf nicht davon abhängen.
-                foreach (var de in new[] { false, true }) { Sprache.Deutsch = de; Listen(); Rueckgaengig(); Skripte(); Kleines(); Umzug(); Sortierung(); Deinstallieren(); Updates(); Versionen(); Abfragen(); Ordner(); Weg(); }
+                foreach (var de in new[] { false, true }) { Sprache.Deutsch = de; Listen(); Rueckgaengig(); Skripte(); Kleines(); Umzug(); Sortierung(); Deinstallieren(); Updates(); Versionen(); Abfragen(); Ordner(); Isos(); Weg(); }
             }
             finally { Weg(); }
             Console.WriteLine(gut + " bestanden, " + fehler + " fehlgeschlagen");
@@ -588,6 +588,175 @@ namespace WinUtilityTools
             finally { if (Directory.Exists(o + @"\link")) Directory.Delete(o + @"\link"); Directory.Delete(o, true); Directory.Delete(ziel, true); }
         }
 
+        // ---------- Windows-ISO ----------
+        // Erzeugt eine kleine ISO, aufgebaut wie die von Microsoft, aber ohne Windows darin. Namen mit „\“ am Ende sind leere Ordner.
+        static void TestIso(string datei, Dictionary<string, byte[]> inhalt, bool startfaehig = true)
+        {
+            dynamic b = Activator.CreateInstance(Type.GetTypeFromProgID("IMAPI2FS.MsftFileSystemImage")); b.FileSystemsToCreate = 4; b.UDFRevision = 0x102; b.VolumeName = "PROBE_X64";
+            if (startfaehig) { dynamic s = Activator.CreateInstance(Type.GetTypeFromProgID("IMAPI2FS.BootOptions")); s.AssignBootImage(SHCreateMemStream(new byte[2048], 2048)); b.BootImageOptions = s; }
+            dynamic w = b.Root; var da = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var x in inhalt)
+            {
+                for (int i = x.Key.IndexOf('\\'); i > 0; i = x.Key.IndexOf('\\', i + 1)) if (da.Add(x.Key.Substring(0, i))) w.AddDirectory(x.Key.Substring(0, i));
+                if (!x.Key.EndsWith("\\")) w.AddFile(x.Key, SHCreateMemStream(x.Value, x.Value.Length));
+            }
+            var strom = (System.Runtime.InteropServices.ComTypes.IStream)b.CreateResultImage().ImageStream; var p = new byte[1 << 16]; var z = System.Runtime.InteropServices.Marshal.AllocCoTaskMem(4);
+            try { using (var f = File.Create(datei)) while (true) { strom.Read(p, p.Length, z); var n = System.Runtime.InteropServices.Marshal.ReadInt32(z); if (n == 0) break; f.Write(p, 0, n); } } finally { System.Runtime.InteropServices.Marshal.FreeCoTaskMem(z); }
+        }
+        [System.Runtime.InteropServices.DllImport("shlwapi.dll")]
+        static extern System.Runtime.InteropServices.ComTypes.IStream SHCreateMemStream(byte[] b, int n);
+
+        static byte[] TestAbbild(string art = "WinNT", string arch = "9", string build = "26200", string xml = null)
+        {
+            Func<string, string> eins = n => "<IMAGE INDEX=\"1\"><WINDOWS><ARCH>" + arch + "</ARCH><EDITIONID>x</EDITIONID><PRODUCTTYPE>" + art + "</PRODUCTTYPE><VERSION><BUILD>" + build + "</BUILD></VERSION></WINDOWS><DISPLAYNAME>Windows 11 " + n + "</DISPLAYNAME></IMAGE>";
+            var x = System.Text.Encoding.Unicode.GetPreamble().Concat(System.Text.Encoding.Unicode.GetBytes(xml ?? "<WIM><TOTALBYTES>1</TOTALBYTES>" + eins("Home") + eins("Pro") + "</WIM>")).ToArray();
+            var b = new byte[70000 + x.Length]; new Random(5).NextBytes(b); Array.Clear(b, 0, 208); System.Text.Encoding.ASCII.GetBytes("MSWIM").CopyTo(b, 0); BitConverter.GetBytes(x.Length + (2L << 56)).CopyTo(b, 72); BitConverter.GetBytes(70000L).CopyTo(b, 80); x.CopyTo(b, 70000); return b;
+        }
+        static Dictionary<string, byte[]> TestInhalt(byte[] abbild = null)
+        {
+            var bios = new byte[4096]; new Random(1).NextBytes(bios); var uefi = new byte[1474560]; new Random(2).NextBytes(uefi);
+            return new Dictionary<string, byte[]> { { "setup.exe", new byte[] { 1, 2, 3 } }, { "leer.txt", new byte[0] }, { @"boot\etfsboot.com", bios }, { @"efi\boot\bootx64.efi", new byte[5000] }, { @"efi\microsoft\boot\efisys.bin", uefi }, { @"sources\boot.wim", new byte[3000] }, { @"sources\install.wim", abbild ?? TestAbbild() }, { @"sources\de-de\Lizenz für Töne 日本.txt", new byte[] { 9 } }, { @"support\leer\", null } };
+        }
+        static string Summe(string datei) { using (var f = File.OpenRead(datei)) return BitConverter.ToString(System.Security.Cryptography.SHA256.Create().ComputeHash(f)); }
+
+        // Die Antwortdatei: nur erlaubte Einträge, richtige Reihenfolge und Maskierung, jeder Wert an der richtigen Stelle.
+        static void Antworten()
+        {
+            var tw = Json.Lade<Dictionary<string, Tweak[]>>("tweaks.json").Where(g => g.Key != "Windows Update").SelectMany(g => g.Value).ToArray(); var ap = Json.Lade<string[][]>("windows-apps.json").Select(a => a[0]).ToArray();
+            System.Xml.Linq.XNamespace n = "urn:schemas-microsoft-com:unattend"; Func<IsoWahl, string, System.Xml.Linq.XElement> lies = (w, arch) => { using (var r = System.Xml.XmlReader.Create(new StringReader(WindowsIso.Antwortdatei(w, arch)))) return System.Xml.Linq.XDocument.Load(r).Root; };
+            Func<System.Xml.Linq.XElement, string, List<string>> befehle = (x, feld) => x.Descendants(n + feld).Select(e => e.Value).ToList();
+            foreach (var arch in new[] { "amd64", "arm64" })
+            {
+                var x = lies(new IsoWahl { Apps = ap, Tweaks = tw }, arch); var erlaubt = "unattend settings component UseConfigurationSet RunSynchronous RunSynchronousCommand FirstLogonCommands SynchronousCommand Order Path CommandLine".Split(' ');
+                Ist(x.Name == n + "unattend" && x.DescendantsAndSelf().All(e => e.Name.Namespace == n && erlaubt.Contains(e.Name.LocalName)), "Antwortdatei enthält nur Befehle: keine Datenträger, Schlüssel, Kennwörter oder Konten");
+                Ist(string.Join("|", x.Elements().Select(e => e.Attribute("pass").Value)) == "windowsPE|specialize|oobeSystem" && x.Descendants(n + "component").All(e => e.Attribute("processorArchitecture").Value == arch), "Abschnitte und Prozessorart " + arch);
+                Ist(x.Elements().First().Descendants(n + "component").Single().Elements().Single().Name.LocalName == "UseConfigurationSet", "erster Abschnitt ändert nichts");
+                foreach (var l in new[] { "RunSynchronousCommand", "SynchronousCommand" }) { var o = x.Descendants(n + l).Select(e => (int)e.Element(n + "Order")).ToList(); Ist(o.Count > 0 && o.SequenceEqual(Enumerable.Range(1, o.Count)), "Reihenfolge " + l); }
+                var system = befehle(x, "Path"); var anmeldung = befehle(x, "CommandLine"); Ist(system.All(b => b.Length <= 259) && anmeldung.All(b => b.Length <= 1024), "Höchstlängen von Microsoft: " + system.Max(b => b.Length) + " und " + anmeldung.Max(b => b.Length));
+                Ist(!system.Any(b => b.Contains("HKCU\\")) && !anmeldung.Any(b => b.Contains("HKLM\\") || b.Contains("HKU\\")), "Persönliches bei der Anmeldung, der Rest vorher");
+                Ist(!Regex.IsMatch(x.ToString(), @"diskpart|format(\.com|-volume)|clear-disk|remove-partition|labconfig|bypass(tpm|secureboot|ram|cpu|nro)|autologon|reg(\.exe)? (load|save|restore|copy|unload)|reg(\.exe)? delete", RegexOptions.IgnoreCase), "nichts Verbotenes in der Antwortdatei");
+                foreach (var r in tw.SelectMany(t => t.reg ?? new string[0]).Select(RegEintrag.Lies)) Ist((r.Pfad.StartsWith("HKCU") ? anmeldung : system).Count(b => b.Contains(WindowsIso.RegBefehl(r))) == 1, "Tweak in der Antwortdatei: " + r.Pfad + " " + r.Name);
+                foreach (var a in ap) Ist(system.Count(b => b.Contains("'" + a + "'")) == 1, "App in der Antwortdatei: " + a); Ist(system.Contains("sc.exe config \"DiagTrack\" start= disabled"), "Dienst in der Antwortdatei");
+                var kodiert = anmeldung.Single(b => b.Contains("-EncodedCommand ")); Ist(System.Text.Encoding.Unicode.GetString(Convert.FromBase64String(kodiert.Substring(kodiert.LastIndexOf(' ') + 1))) == Sprache.Setze(tw.Single(t => t.id == "ruhezustand").befehl), "Befehl in der Antwortdatei");
+            }
+            var nurApps = lies(new IsoWahl { Apps = ap }, "amd64"); Ist(nurApps.Elements().Count() == 2 && !nurApps.ToString().Contains("reg.exe") && !nurApps.ToString().Contains("PreventDeviceEncryption"), "ohne Tweaks keine Einstellungen, auch keine Schutzfunktion abgeschaltet");
+            Ist(lies(new IsoWahl { Tweaks = tw.Where(t => t.id == "verschluesselung").ToArray() }, "amd64").ToString().Contains("PreventDeviceEncryption"), "Schutzfunktion nur, wenn selbst vorgemerkt");
+            foreach (var s in new[] { "a\"b", "a&b", "%TEMP%", "a|b", "a\nb", "a\\" }) { var zu = false; try { WindowsIso.RegBefehl(new RegEintrag { Pfad = @"HKCU\Software\x", Name = "n", Wert = s, Text = true }); } catch (FormatException) { zu = true; } Ist(zu, "Wert mit Sonderzeichen abgelehnt: " + s); }
+            foreach (var a in new[] { "x' ; y", "a b", "" }) { var zu = false; try { WindowsIso.Antwortdatei(new IsoWahl { Apps = new[] { a } }, "amd64"); } catch (ArgumentException) { zu = true; } Ist(zu, "App-Name abgelehnt: " + a); }
+
+            // Die fertige Befehlszeile einmal wirklich ausführen, umgelenkt in den Testschlüssel.
+            var probe = new Tweak { id = "p", name = Paar("p"), reg = new[] { B + @"\Iso Ordner\{a-1}|Zahl|4294967295|", B + @"\Iso Ordner|Mit Leer|50|400|s", B + @"\Iso Ordner|||x|s" } };
+            foreach (var b in befehle(lies(new IsoWahl { Tweaks = new[] { probe } }, "amd64"), "CommandLine")) { Ist(b.StartsWith("cmd.exe /c "), "zusammengefasst"); Ist(Ausfuehrer.Starte(Ausfuehrer.System32("cmd.exe"), b.Substring(8), null).Code == 0, "Befehlszeile läuft"); }
+            Ist(TweakKern.Aktiv(probe) && Registrierung.Lies(B + @"\Iso Ordner", "") as string == "", "Werte kommen richtig an");
+            // Die App-Befehle mit Attrappen. Nichts davon erreicht Windows.
+            var weg = Ausfuehrer.PowerShell("function Get-AppxProvisionedPackage([switch]$Online) { 'Fremd.App','" + string.Join("','", ap) + "' | ForEach-Object { [pscustomobject]@{ DisplayName = $_ } } }\nfunction Remove-AppxProvisionedPackage([switch]$Online) { process { 'WEG ' + $_.DisplayName } }\n" + string.Join("\n", befehle(nurApps, "Path").Select(b => { var m = Regex.Match(b, "^powershell\\.exe -NoProfile -EP Bypass -C \"([^\"]+);exit 0\"$"); Ist(m.Success, "App-Befehl: " + b); return m.Groups[1].Value; })), null);
+            Ist(weg.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).OrderBy(x => x).SequenceEqual(ap.Select(a => "WEG " + a).OrderBy(x => x)), "genau die Apps aus der Liste: " + weg);
+        }
+
+        static void Isos()
+        {
+            Antworten();
+            var o = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "wut-isotest-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(o); Func<string, string> nach = d => System.IO.Path.Combine(o, d); var frei = WindowsIso.Frei; var export = WindowsIso.ExportiereTreiber;
+            Func<string> reste = () => string.Join("|", Directory.GetFileSystemEntries(o).Select(System.IO.Path.GetFileName).Where(x => x.EndsWith(".tmp")).Concat(Directory.GetDirectories(System.IO.Path.GetTempPath(), "wut-iso-*").Select(System.IO.Path.GetFileName)));
+            WindowsIso.ExportiereTreiber = (z, h) => { throw new InvalidOperationException("Tests exportieren keine echten Treiber."); };
+            try
+            {
+                // Erkennen
+                var quelle = nach("Quelle.iso"); var inhalt = TestInhalt(); TestIso(quelle, inhalt); var i = WindowsIso.Pruefe(quelle);
+                Ist(string.Join("|", i.Editionen) == "Windows 11 Home|Windows 11 Pro" && Fenster.IsoEditionen(i) == "Windows 11 Home, Pro" && i.Architektur == "amd64" && i.Groesse == new FileInfo(quelle).Length, "Editionen gelesen: " + string.Join("|", i.Editionen));
+                var esd = TestInhalt(); esd[@"sources\install.esd"] = esd[@"sources\install.wim"]; esd.Remove(@"sources\install.wim"); TestIso(nach("esd.iso"), esd); Ist(WindowsIso.Pruefe(nach("esd.iso")).Editionen.Length == 2, "install.esd erkannt");
+                var arm = TestInhalt(TestAbbild(arch: "12")); arm.Remove(@"boot\etfsboot.com"); arm.Remove(@"efi\boot\bootx64.efi"); arm[@"efi\boot\bootaa64.efi"] = new byte[9]; TestIso(nach("arm.iso"), arm); Ist(WindowsIso.Pruefe(nach("arm.iso")).Architektur == "arm64", "ARM erkannt");
+                Action<string, string, Action> schlecht = (was, text, tu) => { var f = Fehltext(tu); Ist(f.Contains(text), was + ": " + f); };
+                Action<string, string, Action<Dictionary<string, byte[]>>> falsch = (was, text, aendere) => { var x = TestInhalt(); aendere(x); TestIso(nach("falsch.iso"), x); schlecht(was, text, () => WindowsIso.Pruefe(nach("falsch.iso"))); };
+                var kaputt = T("not a readable Windows ISO", "keine lesbare Windows-ISO"); var fehlt = T("Files that belong to it are missing", "Es fehlen Dateien"); var nicht11 = T("but not Windows 11", "aber nicht Windows 11"); var bild = T("Windows image in this ISO", "Windows-Abbild in dieser ISO"); var schon = T("already been customized", "schon angepasst");
+                File.WriteAllBytes(nach("leer.iso"), new byte[0]); schlecht("leere Datei", kaputt, () => WindowsIso.Pruefe(nach("leer.iso"))); var zufall = new byte[900000]; new Random(3).NextBytes(zufall); File.WriteAllBytes(nach("zufall.iso"), zufall); schlecht("Zufallsdaten", kaputt, () => WindowsIso.Pruefe(nach("zufall.iso")));
+                var ganz = File.ReadAllBytes(quelle); foreach (var teil in new[] { 300000, 600000, ganz.Length / 2 }) { File.WriteAllBytes(nach("kurz.iso"), ganz.Take(teil).ToArray()); Ist(Fehltext(() => WindowsIso.Pruefe(nach("kurz.iso"))) != "", "abgeschnitten nach " + teil); }
+                // Einzelne Bytes in der Verwaltung kippen: Es kommt immer eine Meldung oder ein gültiges Ergebnis, nie ein Absturz.
+                var zz = new Random(4); for (int k = 0; k < 150; k++) { var c = (byte[])ganz.Clone(); for (int m = 0; m < 4; m++) c[zz.Next(32 * 2048, 340 * 2048)] ^= (byte)zz.Next(1, 256); File.WriteAllBytes(nach("kurz.iso"), c); try { WindowsIso.Pruefe(nach("kurz.iso")); } catch (Meldung) { } catch (Exception x) { Ist(false, "beschädigt: " + x.GetType().Name + " " + x.StackTrace); } }
+                falsch("ohne setup.exe", fehlt, x => x.Remove("setup.exe")); falsch("ohne BIOS-Start", fehlt, x => x.Remove(@"boot\etfsboot.com")); falsch("ohne UEFI-Start", fehlt, x => x.Remove(@"efi\microsoft\boot\efisys.bin")); falsch("ohne Abbild", fehlt, x => x.Remove(@"sources\install.wim"));
+                falsch("Windows 10", nicht11, x => x[@"sources\install.wim"] = TestAbbild(build: "19045")); falsch("Windows Server", nicht11, x => x[@"sources\install.wim"] = TestAbbild("ServerNT")); falsch("falsche Prozessorart", nicht11, x => x[@"sources\install.wim"] = TestAbbild(arch: "0"));
+                falsch("kaputtes Abbild", bild, x => x[@"sources\install.wim"] = new byte[5000]); falsch("kaputte Beschreibung", bild, x => x[@"sources\install.wim"] = TestAbbild(xml: "<WIM><IMAGE></WIM>")); falsch("DTD in der Beschreibung", bild, x => x[@"sources\install.wim"] = TestAbbild(xml: "<!DOCTYPE a [<!ENTITY b 'c'>]><WIM>&b;</WIM>"));
+                falsch("fremde Antwortdatei", schon, x => x["AutoUnattend.XML"] = new byte[1]); falsch("fremde Treiber", schon, x => x[@"$WinPEDriver$\a.inf"] = new byte[1]); falsch("fremde Skripte", schon, x => x[@"sources\$OEM$\"] = null);
+
+                // Erstellen
+                var tw = Json.Lade<Dictionary<string, Tweak[]>>("tweaks.json").Values.SelectMany(x => x).Where(x => x.id == "dateiendungen" || x.id == "diagnosedaten").ToArray(); var wahl = new IsoWahl { Apps = new[] { "Microsoft.Todos" }, Tweaks = tw, Treiber = true };
+                var davor = Summe(quelle); var ziel = nach("Neue ISO & mehr.iso"); var texte = new List<string>(); double zuletzt = 0; var steigt = true; WindowsIso.ExportiereTreiber = (z, h) => { Directory.CreateDirectory(z + @"\probe.inf_amd64_1"); File.WriteAllText(z + @"\probe.inf_amd64_1\probe.inf", "x"); File.WriteAllText(z + @"\probe.inf_amd64_1\probe.sys", "yy"); File.SetAttributes(z + @"\probe.inf_amd64_1\probe.sys", FileAttributes.ReadOnly); };
+                if (WindowsIso.DieserPc != "amd64") wahl.Treiber = false;
+                Action<string, bool, Func<bool>> baue = (z, ersetzen, halt) => WindowsIso.Erstelle(quelle, z, ersetzen, wahl, texte.Add, a => { steigt &= a >= zuletzt; zuletzt = a; }, halt); Func<bool> nie = () => false;
+                baue(ziel, false, nie); Ist(File.Exists(ziel) && steigt && zuletzt == 1 && texte.Count == (wahl.Treiber ? 3 : 2), "neue ISO mit Fortschritt"); Ist(reste() == "", "keine Arbeitsdateien: " + reste()); Ist(Summe(quelle) == davor, "Original unverändert");
+                using (var l = new IsoLeser(ziel))
+                {
+                    Ist(inhalt.Where(x => x.Value != null).All(x => l.Lies(l.Dateien[x.Key]).SequenceEqual(x.Value)) && l.Ordner.Contains(@"support\leer") && l.Name == "PROBE_X64", "Inhalt vollständig übernommen"); Ist(l.Dateien.Count == inhalt.Count - 1 + (wahl.Treiber ? 3 : 1), "nur die eigenen Dateien dazu");
+                    Ist(System.Text.Encoding.UTF8.GetString(l.Lies(l.Dateien["autounattend.xml"])) == WindowsIso.Antwortdatei(wahl, "amd64"), "Antwortdatei in der ISO"); if (wahl.Treiber) Ist(l.Lies(l.Dateien[@"$WinPEDriver$\probe.inf_amd64_1\probe.sys"]).Length == 2, "Treiber in der ISO");
+                    var s = l.Starts(); Ist(s.Count == 2 && s[0].Plattform == 0 && s[1].Plattform == 0xEF && l.Lies(s[0].Ort, 4096).SequenceEqual(inhalt[@"boot\etfsboot.com"]) && l.Lies(s[1].Ort, 1474560).SequenceEqual(inhalt[@"efi\microsoft\boot\efisys.bin"]), "startet über BIOS und UEFI");
+                    // Startkatalog nach „El Torito“: Prüfsumme, kein Diskettenmodus, Länge in Blöcken zu 512 Bytes.
+                    var kat = l.Lies(BitConverter.ToUInt32(l.Lies(17 * 2048, 2048), 71) * 2048L, 2048); Ist(Enumerable.Range(0, 16).Sum(k => (int)BitConverter.ToUInt16(kat, k * 2)) % 65536 == 0 && kat[33] == 0 && BitConverter.ToUInt16(kat, 38) == 8 && kat[97] == 0 && BitConverter.ToUInt16(kat, 102) == 2880, "Startkatalog: " + BitConverter.ToString(kat, 0, 128));
+                }
+                schlecht("eigene ISO nicht noch einmal", schon, () => WindowsIso.Pruefe(ziel));
+                TestIso(nach("groesser.iso"), arm); WindowsIso.Erstelle(nach("groesser.iso"), nach("arm-neu.iso"), false, new IsoWahl { Apps = wahl.Apps }, z => { }, a => { }, nie); using (var l = new IsoLeser(nach("arm-neu.iso"))) Ist(l.Starts().Count == 1 && l.Starts()[0].Plattform == 0xEF && System.Text.Encoding.UTF8.GetString(l.Lies(l.Dateien["Autounattend.xml"])).Contains("\"arm64\""), "ARM startet nur über UEFI");
+                if (!Sprache.Deutsch) Eingebunden(ziel, inhalt);
+
+                // Nichts Falsches überschreiben
+                var selbst = T("can't replace the original", "darf das Original nicht ersetzen"); foreach (var z in new[] { quelle, quelle.ToUpperInvariant(), nach(@"x\..\Quelle.iso") }) schlecht("Quelle gleich Ziel", selbst, () => baue(z, true, nie));
+                Ist(Ausfuehrer.Starte(Ausfuehrer.System32("cmd.exe"), "/c mklink /H \"" + nach("zweiter Name.iso") + "\" \"" + quelle + "\"", null).Code == 0, "zweiter Name angelegt"); schlecht("Quelle unter anderem Namen", selbst, () => baue(nach("zweiter Name.iso"), true, nie)); Ist(Summe(quelle) == davor, "Original danach unverändert");
+                var fertig = Summe(ziel); schlecht("vorhandene Datei bleibt ohne Nachfrage", T("could not be saved", "ließ sich nicht"), () => baue(ziel, false, nie)); Ist(Summe(ziel) == fertig, "vorhandene Datei unverändert");
+                File.WriteAllText(nach("alt.iso"), "alt"); baue(nach("alt.iso"), true, nie); Ist(new FileInfo(nach("alt.iso")).Length > 1000000, "nach Nachfrage ersetzt");
+
+                // Abbrechen, Platzmangel und Fehler lassen nichts zurück
+                File.WriteAllText(nach("alt.iso"), "alt"); foreach (var ab in new[] { 1, 3, 12, 14 }) { int n = 0; var gestoppt = false; try { baue(nach("alt.iso"), true, () => ++n >= ab); } catch (OperationCanceledException) { gestoppt = true; } Ist(gestoppt && File.ReadAllText(nach("alt.iso")) == "alt" && reste() == "", "abgebrochen bei " + ab + ": " + reste()); }
+                { var stand = 0.0; var gestoppt = false; try { WindowsIso.Erstelle(quelle, nach("mitten.iso"), false, wahl, z => { }, a => stand = a, () => stand > 0); } catch (OperationCanceledException) { gestoppt = true; } Ist(gestoppt && stand > 0 && !File.Exists(nach("mitten.iso")) && reste() == "", "mitten im Schreiben abgebrochen: " + reste()); }
+                WindowsIso.Frei = z => 1000000; var exportiert = false; var guter = WindowsIso.ExportiereTreiber; WindowsIso.ExportiereTreiber = (z, h) => exportiert = true; schlecht("zu wenig Platz", T("not enough free space", "Speicherplatz reicht nicht"), () => baue(nach("platz.iso"), false, nie)); Ist(!exportiert && !File.Exists(nach("platz.iso")) && reste() == "", "bei Platzmangel nichts angefangen"); WindowsIso.Frei = frei;
+                Ist(WindowsIso.Frei(o) > 0, "freier Platz gelesen");
+                if (wahl.Treiber)
+                {
+                    WindowsIso.ExportiereTreiber = (z, h) => File.WriteAllText(z + @"\nur.txt", "x"); schlecht("keine Treiber", T("no additional drivers", "keine zusätzlichen Treiber"), () => baue(nach("t.iso"), false, nie)); WindowsIso.ExportiereTreiber = (z, h) => { File.WriteAllText(z + @"\halb.inf", "x"); throw new Meldung("Probe 43", "Probe 43"); }; schlecht("Export scheitert", "Probe 43", () => baue(nach("t.iso"), false, nie));
+                    schlecht("Treiber für andere Prozessorart", T("different processor type", "andere Prozessorart"), () => WindowsIso.Erstelle(nach("arm.iso"), nach("t.iso"), false, wahl, z => { }, a => { }, nie)); Ist(!File.Exists(nach("t.iso")) && reste() == "", "nach Fehlern aufgeräumt: " + reste()); WindowsIso.ExportiereTreiber = guter;
+                }
+                // Ein laufendes Programm lässt sich beim Abbrechen beenden.
+                var uhr = System.Diagnostics.Stopwatch.StartNew(); Ausfuehrer.Starte(Ausfuehrer.System32("ping.exe"), "-n 30 127.0.0.1", null, () => uhr.ElapsedMilliseconds > 500); Ist(uhr.ElapsedMilliseconds < 10000, "Programm beim Abbrechen beendet");
+            }
+            finally { WindowsIso.Frei = frei; WindowsIso.ExportiereTreiber = export; Directory.Delete(o, true); }
+        }
+
+        // Windows selbst liest die neue ISO: kurz eingebunden, ohne Laufwerksbuchstaben, danach immer wieder ausgehängt.
+        static void Eingebunden(string iso, Dictionary<string, byte[]> inhalt)
+        {
+            var aus = Ausfuehrer.PowerShell("$p = '" + iso.Replace("'", "''") + "'\ntry {\n  $v = Mount-DiskImage -ImagePath $p -Access ReadOnly -NoDriveLetter -PassThru | Get-Volume\n  'NAME ' + $v.FileSystemLabel\n  $w = $v.Path\n  function Lies($o) { foreach ($d in [IO.Directory]::GetFiles($o)) { $s = [Security.Cryptography.SHA256]::Create(); $f = [IO.File]::OpenRead($d); try { 'D ' + $d.Substring($w.Length) + '|' + [BitConverter]::ToString($s.ComputeHash($f)) } finally { $f.Dispose() } }; foreach ($d in [IO.Directory]::GetDirectories($o)) { Lies $d } }\n  Lies $w\n} finally { Dismount-DiskImage -ImagePath $p | Out-Null }\n'AN ' + (Get-DiskImage -ImagePath $p).Attached", null);
+            var da = aus.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).Where(x => x.StartsWith("D ")).Select(x => x.Substring(2).Split('|')).ToDictionary(x => x[0], x => x[1], StringComparer.OrdinalIgnoreCase); string h;
+            Ist(aus.Contains("NAME PROBE_X64") && da.ContainsKey("Autounattend.xml") && inhalt.Where(x => x.Value != null).All(x => da.TryGetValue(x.Key, out h) && h == BitConverter.ToString(System.Security.Cryptography.SHA256.Create().ComputeHash(x.Value))), "Windows liest die neue ISO: " + aus); Ist(aus.Contains("AN False"), "Test-ISO wieder ausgehängt");
+        }
+
+        // Wählen, anpassen, erstellen und abbrechen auf der Seite „Windows-ISO“, mit einer kleinen Test-ISO.
+        static void IsoAblauf(Fenster f, string ordner)
+        {
+            var o = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "wut-isotest-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(o); var quelle = System.IO.Path.Combine(o, "Win11.iso"); var ziel = System.IO.Path.Combine(o, "Win11_WUT.iso"); var frei = WindowsIso.Frei; var export = WindowsIso.ExportiereTreiber; var alt = f.oeffne; var ziele = new List<string>();
+            WindowsIso.ExportiereTreiber = (z, h) => { throw new InvalidOperationException("Tests exportieren keine echten Treiber."); }; Func<string, string> bild = n => System.IO.Path.Combine(ordner, "ablauf-iso-" + n + ".png");
+            string apps = T("Leave out preinstalled apps", "Vorinstallierte Apps weglassen"), treiber = T("Include the drivers of this PC", "Treiber dieses PCs übernehmen"), tweaks = T("Include queued tweaks", "Vorgemerkte Tweaks einbauen"), erstellen = T("Create ISO", "ISO erstellen"), abbrechen = T("Cancel", "Abbrechen"), frage = T("Create ISO?", "ISO erstellen?");
+            Action<string> warteAuf = t => { var ende = DateTime.Now.AddSeconds(20); while (!Steht(f, t) && DateTime.Now < ende) Pumpe(100); Ist(Steht(f, t), "erscheint: " + t); };
+            Action los = () => { var l = Alle<System.Windows.Controls.Button>(f).Where(x => x.Content as string == erstellen && x.IsVisible).ToList(); Ist(l.Count == 2, "Knopf in der Nachfrage"); var b = l.Last(); b.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Pumpe(150); }; // auf der Seite dahinter heißt ein Knopf gleich
+            try
+            {
+                TestIso(quelle, TestInhalt()); File.WriteAllText(System.IO.Path.Combine(o, "falsch.iso"), "x"); f.oeffne = ziele.Add; f.isoZiel = () => ziel;
+                f.Oeffne("Windows-ISO"); Pumpe(150); Ist(Steht(f, T("No file chosen", "Keine Datei gewählt")) && !Steht(f, T("2. Customize", "2. Anpassen")), "ohne ISO nur der erste Schritt"); Klick(f, T("Get it from Microsoft", "Bei Microsoft laden")); Ist(ziele.Count == 1 && ziele[0].StartsWith("https://www.microsoft.com/") && ziele[0].EndsWith("/software-download/windows11"), "Seite von Microsoft: " + string.Join("|", ziele));
+                f.isoQuelle = () => null; Klick(f, T("Choose file", "Datei wählen")); Ist(f.iso == null, "Auswahl abgebrochen"); f.isoQuelle = () => System.IO.Path.Combine(o, "falsch.iso"); Klick(f, T("Choose file", "Datei wählen")); warteAuf(T("not a readable Windows ISO", "keine lesbare Windows-ISO")); Klick(f, T("Close", "Schließen")); Ist(f.iso == null, "falsche ISO nicht übernommen");
+                f.isoQuelle = () => quelle; Klick(f, T("Choose file", "Datei wählen")); warteAuf("Windows 11 Home, Pro"); Ist(Steht(f, "Win11.iso") && !Haken(f, tweaks).IsEnabled && Da(f, erstellen), "ISO übernommen"); Klick(f, apps); Ist(!Da(f, erstellen), "ohne Auswahl nichts zu erstellen"); Klick(f, apps); Ist(Da(f, erstellen), "Knopf wieder an");
+                // Zwei Tweaks mit Warnung, die auf diesem PC noch aus sind. Vormerken ändert nichts.
+                var offen = f.AlleTweaks.Where(t => t.risiko > 0 && t.reg != null && t.befehl == null && !f.UpdateTweaks.Contains(t) && !TweakKern.Aktiv(t)).OrderByDescending(t => t.risiko).Take(2).ToArray(); Ist(offen.Length == 2, "zwei Tweaks zum Vormerken"); f.Oeffne("Tweaks"); Pumpe(150); foreach (var t in offen) Klick(f, t.Name); f.Oeffne("Windows-ISO"); Pumpe(150); Ist(Haken(f, tweaks).IsEnabled && Haken(f, tweaks).IsChecked == false, "vorgemerkte Tweaks wählbar, aber nicht von selbst dabei");
+                // Ohne den Haken bei den Tweaks kommt keiner davon in die ISO.
+                Klick(f, erstellen); Ist(Steht(f, frage) && Steht(f, "Solitaire") && !offen.Any(t => Steht(f, t.Text)), "Nachfrage ohne Tweaks"); Klick(f, abbrechen); Ist(!File.Exists(ziel), "Abbrechen erstellt nichts");
+                Klick(f, tweaks); Klick(f, treiber); Knips(f, bild("seite")); Klick(f, erstellen); Ist(offen.All(t => Steht(f, t.Text) && Steht(f, Fenster.RisikoText(t.risiko))) && Steht(f, T("Nothing changes on this PC", "An diesem PC ändert sich nichts")) && Fokus(f) == erstellen, "Nachfrage mit Warnung zu riskanten Tweaks"); Knips(f, bild("nachfrage")); Klick(f, abbrechen); Klick(f, treiber);
+                Klick(f, erstellen); los(); warteAuf(T("The new ISO is ready.", "Die neue ISO ist fertig.")); Knips(f, bild("fertig")); ziele.Clear(); Klick(f, T("Open folder", "Ordner öffnen")); Pumpe(100); Ist(ziele.SequenceEqual(new[] { o }), "Ordner geöffnet: " + string.Join("|", ziele));
+                using (var l = new IsoLeser(ziel)) { var a = System.Text.Encoding.UTF8.GetString(l.Lies(l.Dateien["Autounattend.xml"])); Ist(offen.All(t => a.Contains(RegEintrag.Lies(t.reg[0]).Name)) && a.Contains("Clipchamp.Clipchamp") && !l.Dateien.Keys.Any(k => k.StartsWith("$")), "Auswahl steht in der ISO"); } Ist(Steht(f, T("2 changes", "2 Änderungen")), "Tweaks bleiben vorgemerkt");
+                // Abbrechen im laufenden Vorgang: vorhandene Datei bleibt.
+                var vorher = Summe(ziel); WindowsIso.Frei = x => { while (!stoppGedrueckt) System.Threading.Thread.Sleep(20); return long.MaxValue; }; stoppGedrueckt = false; Klick(f, erstellen); Ist(Steht(f, T("This file will be replaced", "Diese Datei wird ersetzt")), "Nachfrage vor dem Ersetzen"); los(); Pumpe(300); Ist(Steht(f, T("Creating ISO", "ISO wird erstellt")), "Fortschritt"); Knips(f, bild("laeuft")); Klick(f, abbrechen); Ist(Steht(f, T("Cancelling …", "Wird abgebrochen …")), "Abbrechen angenommen"); stoppGedrueckt = true;
+                warteAuf(T("Cancelled. The unfinished file", "Abgebrochen. Die unfertige Datei")); Ist(Summe(ziel) == vorher && Directory.GetFiles(o).Length == 3, "abgebrochen: alte Datei bleibt, nichts Halbes daneben"); Pumpe(200);
+                WindowsIso.Frei = x => 5; Klick(f, erstellen); los(); warteAuf(T("not enough free space", "Speicherplatz reicht nicht")); Knips(f, bild("platz")); Klick(f, T("Close", "Schließen")); f.isoZiel = () => quelle; Klick(f, erstellen); los(); warteAuf(T("can't replace the original", "darf das Original nicht ersetzen")); Klick(f, T("Close", "Schließen"));
+                Klick(f, T("2 changes queued", "2 Änderungen vorgemerkt")); Klick(f, T("Discard all", "Alle verwerfen")); Pumpe(150); Ist(!Haken(f, tweaks).IsEnabled, "ohne Auftrag keine Tweaks");
+            }
+            finally { stoppGedrueckt = true; WindowsIso.Frei = frei; WindowsIso.ExportiereTreiber = export; f.oeffne = alt; f.isoQuelle = f.isoZiel = null; f.iso = null; Directory.Delete(o, true); }
+        }
+        static volatile bool stoppGedrueckt; // hält das Erstellen an, bis der Test auf Abbrechen gedrückt hat
+
         // Zeichnet das Fenster unsichtbar in PNG-Dateien. Liest dabei echte Daten, ändert nichts.
         static void Bilder(string ordner, string lauf)
         {
@@ -607,6 +776,12 @@ namespace WinUtilityTools
                 foreach (var a in Fenster.Akzente.Keys) { f.Stelle(s, a, h, false); Kontrast(f, s + ", " + h + ", " + a); }
                 f.Stelle(s, "Türkis", h, false);
                 foreach (var n in f.SeitenNamen) { if (h == "dark" && s != "technik" && !new[] { "Tweaks", "Programme", "Deinstallieren" }.Contains(n)) continue; f.Oeffne(n); Pumpe(120); Knips(f, System.IO.Path.Combine(ordner, s + "-" + h + "-" + n + ".png")); }
+            }
+            // Die ISO-Seite mit einer erfundenen Datei, ohne und mit vorgemerkten Tweaks.
+            f.iso = new IsoInfo { Pfad = @"C:\ISO\" + T("Win11_25H2_English_x64.iso", "Win11_25H2_German_x64.iso"), Groesse = 7730941133, Architektur = "amd64", Editionen = "Home|Home N|Home Single Language|Education|Education N|Pro|Pro N|Pro Education|Pro for Workstations".Split('|').Select(e => "Windows 11 " + e).ToArray() };
+            foreach (var h in stil == "technik" ? new[] { "dark" } : new[] { "light", "dark" })
+            {
+                f.Stelle(stil, "Türkis", h, false); f.Oeffne("Windows-ISO"); Pumpe(120); var c = Haken(f, T("Include queued tweaks", "Vorgemerkte Tweaks einbauen")); Ist(c != null && !c.IsEnabled && c.IsChecked == false && Haken(f, T("Leave out preinstalled apps", "Vorinstallierte Apps weglassen")).IsChecked == true && Haken(f, T("Include the drivers of this PC", "Treiber dieses PCs übernehmen")).IsChecked == false, "ISO: Vorauswahl wie im Mockup"); Knips(f, System.IO.Path.Combine(ordner, "iso-" + stil + "-" + h + ".png"));
             }
             // Jede Seite im kleinsten Fenster.
             f.Width = f.MinWidth; f.Height = f.MinHeight; foreach (var n in f.SeitenNamen) { f.Oeffne(n); Pumpe(120); Knips(f, System.IO.Path.Combine(ordner, "klein-" + n + ".png")); } f.Width = 1240; f.Height = 800;
@@ -722,7 +897,7 @@ namespace WinUtilityTools
             Klick(f, Sprache.Name("Browser")); Ist(!Steht(f, "LibreWolf") && Steht(f, "Discord"), "Browser eingeklappt"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-zu.png")); Klick(f, Sprache.Name("Browser")); Ist(Steht(f, "LibreWolf"), "Browser ausgeklappt");
             Klick(f, T("Collapse all", "Alle einklappen")); Ist(!Steht(f, "Discord") && !Steht(f, "Blender"), "alle eingeklappt"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-allezu.png")); Klick(f, T("Expand all", "Alle ausklappen")); Ist(Steht(f, "Discord"), "alle ausgeklappt");
             var gross = f.Height; f.Height = 3400; Pumpe(400); Knips(f, System.IO.Path.Combine(ordner, "ablauf-lang.png")); f.Oeffne("Deinstallieren"); Pumpe(300); Knips(f, System.IO.Path.Combine(ordner, "ablauf-deinstallieren.png")); f.Oeffne("Windows-Apps"); Pumpe(300); Knips(f, System.IO.Path.Combine(ordner, "ablauf-apps.png")); f.Height = gross;
-            Entfernen(f, ordner); Aktualisieren(f, ordner);
+            Entfernen(f, ordner); Aktualisieren(f, ordner); IsoAblauf(f, ordner);
             f.Oeffne("Tweaks"); Pumpe(200); Klick(f, T("Turn off activity history", "Aktivitätsverlauf ausschalten")); Klick(f, T("Block location", "Standort sperren")); Ist(Steht(f, T("2 changes", "2 Änderungen")), "zwei vorgemerkt");
             f.Oeffne("Programme"); Pumpe(200); if (!Symbole.Installiert("TailRemote")) { Klick(f, "TailRemote"); Ist(Steht(f, T("3 changes", "3 Änderungen")) || Steht(f, T("4 changes", "4 Änderungen")), "TailRemote bringt Tailscale mit"); } Knips(f, System.IO.Path.Combine(ordner, "ablauf-tailremote.png"));
             Klick(f, T("Apply", "Anwenden")); Ist(Steht(f, T("This will be changed", "Das wird geändert")) && Steht(f, "EnableActivityFeed"), "Vorschau"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-vorschau.png")); Klick(f, T("Cancel", "Abbrechen"));
@@ -871,7 +1046,7 @@ namespace WinUtilityTools
         // Alles Sichtbare in der richtigen Sprache und nichts abgeschnitten. Was von diesem PC stammt, zählt nicht mit.
         static void Lesbar(Fenster f, string bild)
         {
-            f.UpdateLayout(); var vomPc = new List<string>(); if (f.aufDemPc != null) vomPc.AddRange(f.aufDemPc.SelectMany(p => new[] { p.Name, p.Version })); if (f.updates != null) vomPc.AddRange(f.updates.Select(u => u.Name)); if (f.punkte != null) vomPc.AddRange(f.punkte.Select(p => p.Name));
+            f.UpdateLayout(); var vomPc = new List<string>(); if (f.aufDemPc != null) vomPc.AddRange(f.aufDemPc.SelectMany(p => new[] { p.Name, p.Version })); if (f.updates != null) vomPc.AddRange(f.updates.Select(u => u.Name)); if (f.punkte != null) vomPc.AddRange(f.punkte.Select(p => p.Name)); if (f.iso != null) vomPc.Add(Fenster.IsoEditionen(f.iso));
             if (f.geraete != null) vomPc.AddRange(f.geraete.Select(g => g.Modell)); vomPc.AddRange(f.autostart.SelectMany(a => new[] { a.Befehl, a.Name })); vomPc = vomPc.Where(x => !string.IsNullOrEmpty(x)).Distinct().OrderByDescending(x => x.Length).ToList();
             Action<string, string> pruefe = (s, wo) => { if (string.IsNullOrEmpty(s)) return; foreach (var x in vomPc) if (s.Contains(x)) s = s.Replace(x, " "); if (Falsch(s, Sprache.Deutsch) && gemeldet.Add(Sprache.Deutsch + s)) Ist(false, "falsche Sprache (" + (Sprache.Deutsch ? "de" : "en") + "), " + bild + ", " + wo + ": " + s); };
             foreach (var e in Alle<FrameworkElement>(f).Where(x => x.IsVisible))
