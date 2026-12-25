@@ -134,8 +134,8 @@ namespace WinUtilityTools
         // Umzug vom früheren Namen. Nur in Probe-Schlüsseln, die echten Orte kommen hier nicht vor.
         static void Umzug()
         {
-            const string alt = B + @"\Umzug\Alt", neu = B + @"\Umzug\Neu", halb = neu + Uebernahme.Halb;
-            Ist(Uebernahme.Ort(neu, alt) == neu && !Registrierung.Gibt(neu) && !Registrierung.Gibt(halb), "nichts Altes: nichts angelegt");
+            const string alt = B + @"\Umzug\Alt", neu = B + @"\Umzug\Neu", marke = neu + Uebernahme.Marke;
+            Ist(Uebernahme.Ort(neu, alt) == neu && !Registrierung.Gibt(neu) && !Registrierung.Gibt(marke), "nichts Altes: nichts angelegt");
 
             Registrierung.Schreib(alt, "Stil", "kompakt", RegistryValueKind.String); Registrierung.Schreib(alt, "", "Standardwert", RegistryValueKind.String); Registrierung.Schreib(alt, "Leer", "", RegistryValueKind.String);
             Registrierung.Schreib(alt + @"\Sicherung\S-1-5-21-1", "tweak", "{\"Zeit\":\"ä→\"}", RegistryValueKind.String); Registrierung.Schreib(alt + @"\Sicherung\S-1-5-21-2", "Lang", new string('x', 30000), RegistryValueKind.String);
@@ -145,18 +145,40 @@ namespace WinUtilityTools
             using (Registry.CurrentUser.CreateSubKey(alt.Substring(5) + @"\Leerer")) { }
             var soll = Inhalt(alt); Ist(soll.Contains("BigEndian|5|") && soll.Contains(@"[\Leerer]"), "Probe vollständig");
 
-            // Abgebrochen: Es liegt nur ein halber Zwischenschlüssel da, mit einem Rest, der nicht mitkommen darf.
-            Registrierung.Schreib(halb, "Stil", "halb", RegistryValueKind.String); Registrierung.Schreib(halb + @"\Rest", "x", 1, RegistryValueKind.DWord); Ist(!Registrierung.Gibt(neu), "halbe Daten gelten nicht als übernommen");
-            Ist(Uebernahme.Ort(neu, alt) == neu && Inhalt(neu) == soll, "nach Abbruch vollständig übernommen, alle Typen gleich"); Ist(!Registrierung.Gibt(halb), "Zwischenschlüssel weg"); Ist(Inhalt(alt) == soll, "alter Schlüssel unverändert");
+            // Abbruch vor jeder einzelnen Änderung, wie bei einem Absturz: nichts wird aufgeräumt. Der halbe Stand gilt nie, der nächste Start vervollständigt ihn.
+            Action weg = () => { using (var k = Registry.CurrentUser.OpenSubKey(@"Software\WUT-Test\Umzug", true)) { k.DeleteSubKeyTree("Neu", false); k.DeleteSubKeyTree("Neu" + Uebernahme.Marke, false); } };
+            int schritte = 0, stelle = 0; var echt = Uebernahme.vorSchritt;
+            try
+            {
+                Uebernahme.vorSchritt = () => schritte++; Ist(Uebernahme.Ort(neu, alt) == neu && Inhalt(neu) == soll && !Registrierung.Gibt(marke), "vollständig übernommen, alle Typen gleich"); Ist(schritte >= 18, "Schritte: " + schritte);
+                for (int i = 1; i <= schritte; i++)
+                {
+                    weg(); stelle = 0; Uebernahme.vorSchritt = () => { if (++stelle == i) throw new InvalidOperationException("Absichtlicher Abbruch."); };
+                    Ist(Uebernahme.Ort(neu, alt) == alt && stelle == i && Inhalt(alt) == soll, "Abbruch " + i + ": der alte Ort gilt");
+                    Ist(Registrierung.Gibt(marke) || !Registrierung.Gibt(neu), "Abbruch " + i + ": nie ein halber Schlüssel ohne Marke");
+                    // Der zweite Versuch bricht an derselben Stelle ab, erst der dritte läuft durch.
+                    stelle = 0; Ist(Uebernahme.Ort(neu, alt) == alt, "Abbruch " + i + ": auch beim zweiten Mal der alte Ort");
+                    Uebernahme.vorSchritt = echt; Ist(Uebernahme.Ort(neu, alt) == neu && Inhalt(neu) == soll && !Registrierung.Gibt(marke) && Inhalt(alt) == soll, "Abbruch " + i + ": danach vollständig");
+                }
+            }
+            finally { Uebernahme.vorSchritt = echt; }
+
+            // Reste und Änderungen zwischen Abbruch und nächstem Start.
+            weg(); Registrierung.Schreib(marke, "x", 1, RegistryValueKind.DWord); Registrierung.Schreib(neu, "Stil", "halb", RegistryValueKind.String); Registrierung.Schreib(neu + @"\Rest", "x", 1, RegistryValueKind.DWord);
+            Registrierung.Schreib(alt, "Dazu", "später", RegistryValueKind.String); soll = Inhalt(alt); Ist(Uebernahme.Ort(neu, alt) == neu && Inhalt(neu) == soll && !Registrierung.Gibt(marke), "Reste kommen nicht mit, neue Werte vom alten Ort schon");
+            // Marke da, alter Schlüssel fehlt: Das Halbe wird weder benutzt noch gelöscht.
+            const string fehlt = B + @"\Umzug\Fehlt", ohne = B + @"\Umzug\Ohne"; Registrierung.Schreib(ohne, "x", 1, RegistryValueKind.DWord); Registrierung.Schreib(ohne + Uebernahme.Marke, "x", 1, RegistryValueKind.DWord); var rest = Inhalt(ohne);
+            Ist(Uebernahme.Ort(ohne, fehlt) == fehlt && Inhalt(ohne) == rest && !Registrierung.Gibt(fehlt), "halb und nichts Altes: Halbes nicht benutzt");
+            // Werte mit dem Namen der Marke sind gewöhnliche Werte.
+            const string gleich = B + @"\Umzug\Gleich"; Registrierung.Schreib(alt, Uebernahme.Marke, "fremd", RegistryValueKind.String); soll = Inhalt(alt); Ist(Uebernahme.Ort(gleich, alt) == gleich && Inhalt(gleich) == soll && Uebernahme.Ort(gleich, fehlt) == gleich, "fremder Wert mit dem Namen der Marke stört nicht");
 
             // Der neue Ort zählt ab jetzt allein.
             Registrierung.Schreib(neu, "Stil", "win", RegistryValueKind.String); Registrierung.LoescheWert(neu, "Leer"); Registrierung.Schreib(alt, "Stil", "technik", RegistryValueKind.String); var stand = Inhalt(neu);
-            Ist(Uebernahme.Ort(neu, alt) == neu && Inhalt(neu) == stand && !Registrierung.Gibt(halb), "neuere Daten nicht überschrieben");
-            Uebernahme.Kopiere(alt, halb); bool nein = false; try { Uebernahme.Benenne(halb, neu); } catch (System.ComponentModel.Win32Exception) { nein = true; } Ist(nein && Inhalt(neu) == stand, "Umbenennen ersetzt keinen vorhandenen Schlüssel");
-            const string einzeln = B + @"\Umzug\Einzeln"; Registrierung.Schreib(einzeln, "x", 1, RegistryValueKind.DWord); stand = Inhalt(einzeln); Ist(Uebernahme.Ort(einzeln, B + @"\Umzug\Fehlt") == einzeln && Inhalt(einzeln) == stand, "nur Neues vorhanden: bleibt");
+            Ist(Uebernahme.Ort(neu, alt) == neu && Inhalt(neu) == stand && !Registrierung.Gibt(marke), "neuere Daten nicht überschrieben"); bool nein;
+            const string einzeln = B + @"\Umzug\Einzeln"; Registrierung.Schreib(einzeln, "x", 1, RegistryValueKind.DWord); stand = Inhalt(einzeln); Ist(Uebernahme.Ort(einzeln, fehlt) == einzeln && Inhalt(einzeln) == stand, "nur Neues vorhanden: bleibt");
 
-            // Scheitern: Der Zwischenname ist zu lang für die Registry. Dann gilt der alte Ort, bis es klappt.
-            var lang = B + @"\Umzug\" + new string('n', 253); soll = Inhalt(alt); Ist(Uebernahme.Ort(lang, alt) == alt && !Registrierung.Gibt(lang) && Inhalt(alt) == soll, "gescheitert: weiter mit dem alten Ort");
+            // Scheitern: Der Name der Marke ist zu lang für die Registry. Dann gilt der alte Ort, bis es klappt.
+            var lang = B + @"\Umzug\" + new string('n', 252); soll = Inhalt(alt); Ist(Uebernahme.Ort(lang, alt) == alt && !Registrierung.Gibt(lang) && Inhalt(alt) == soll, "gescheitert: weiter mit dem alten Ort");
 
             // Sicherung aus der alten Version: Rückgängig holt nach dem Umzug den ursprünglichen Wert.
             var basis = Speicher.Basis; var t = new Tweak { id = "umzug", name = "Umzug", reg = new[] { B + @"\Umzug\Ziel|Zahl|1|0" } }; Registrierung.Schreib(B + @"\Umzug\Ziel", "Zahl", 7, RegistryValueKind.DWord);
@@ -306,7 +328,7 @@ namespace WinUtilityTools
         {
             Directory.CreateDirectory(ordner); new Application();
             // Das Fenster liest hier aus leeren Probe-Schlüsseln, nie aus den echten. Beim Öffnen darf keine Übernahme laufen.
-            var echte = new[] { Fenster.Einstellungen, Speicher.Basis, Fenster.Einstellungen + Uebernahme.Halb, Speicher.Basis + Uebernahme.Halb }; var vorher = echte.Select(Registrierung.Gibt).ToList();
+            var echte = new[] { Fenster.Einstellungen, Speicher.Basis, Fenster.Einstellungen + Uebernahme.Marke, Speicher.Basis + Uebernahme.Marke }; var vorher = echte.Select(Registrierung.Gibt).ToList();
             Fenster.Einstellungen = B + @"\Fenster\Einstellungen"; Speicher.Basis = B + @"\Fenster\Speicher"; System.Threading.SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
             var f = new Fenster { merkeGruppen = false, Left = -6000, Top = 0, WindowStartupLocation = WindowStartupLocation.Manual, ShowInTaskbar = false, ShowActivated = false }; f.machePunkt = n => { throw new InvalidOperationException("Tests legen keinen Punkt an."); }; f.oeffne = z => Ist(false, "Test wollte öffnen: " + z); f.Show();
             var ende = DateTime.Now.AddSeconds(90); do Pumpe(300); while (!f.Bereit && DateTime.Now < ende);
