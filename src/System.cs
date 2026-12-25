@@ -466,7 +466,7 @@ namespace WinUtilityTools
         }
     }
 
-    public class Muell { public string Id; public Func<string> Name, Text; public int Risiko; public long Groesse; public Func<long> Messe; public Action Loesche; }
+    public class Muell { public string Id; public Func<string> Name, Text, Ort; public int Risiko; public long Groesse; public Func<long> Messe; public Action Loesche; }
 
     public static class Aufraeumen
     {
@@ -487,17 +487,17 @@ namespace WinUtilityTools
             var gestern = DateTime.Now.AddDays(-1);
             return new List<Muell>
             {
-                new Muell { Id = "temp", Name = () => Sprache.T("Temporary files", "Temporäre Dateien"), Text = () => Sprache.T("Program leftovers, older than one day", "Reste von Programmen, älter als ein Tag"),
+                new Muell { Id = "temp", Name = () => Sprache.T("Temporary files", "Temporäre Dateien"), Text = () => Sprache.T("Program leftovers, older than one day", "Reste von Programmen, älter als ein Tag"), Ort = () => string.Join("\n", temp),
                     Messe = () => temp.Sum(o => Gehe(o, "*", gestern, false)), Loesche = () => { foreach (var o in temp) Gehe(o, "*", gestern, true); } },
-                new Muell { Id = "update", Name = () => Sprache.T("Update leftovers", "Update-Reste"), Text = () => Sprache.T("Downloaded installation files from Windows Update", "Heruntergeladene Installationsdateien von Windows Update"),
+                new Muell { Id = "update", Name = () => Sprache.T("Update leftovers", "Update-Reste"), Text = () => Sprache.T("Downloaded installation files from Windows Update", "Heruntergeladene Installationsdateien von Windows Update"), Ort = () => update + Sprache.T("\nStopped for this: ", "\nDafür angehalten: ") + "wuauserv, bits",
                     Messe = () => Gehe(update, "*", DateTime.MaxValue, false),
                     Loesche = () => { Ausfuehrer.PowerShell("Stop-Service wuauserv,bits -Force", null); try { Gehe(update, "*", DateTime.MaxValue, true); } finally { Ausfuehrer.PowerShell("Start-Service bits -ErrorAction SilentlyContinue", null); } } },
-                new Muell { Id = "bilder", Name = () => Sprache.T("Thumbnails", "Miniaturansichten"), Text = () => Sprache.T("Windows creates them again when needed", "Windows legt sie bei Bedarf neu an"),
+                new Muell { Id = "bilder", Name = () => Sprache.T("Thumbnails", "Miniaturansichten"), Text = () => Sprache.T("Windows creates them again when needed", "Windows legt sie bei Bedarf neu an"), Ort = () => Path.Combine(bilder, "thumbcache_*.db"),
                     Messe = () => Gehe(bilder, "thumbcache_*.db", DateTime.MaxValue, false), Loesche = () => Gehe(bilder, "thumbcache_*.db", DateTime.MaxValue, true) },
-                new Muell { Id = "korb", Name = () => Sprache.T("Recycle Bin", "Papierkorb"), Text = () => Sprache.T("Its contents can't be recovered afterwards", "Der Inhalt lässt sich danach nicht wiederherstellen"), Risiko = 1,
+                new Muell { Id = "korb", Name = () => Sprache.T("Recycle Bin", "Papierkorb"), Text = () => Sprache.T("Its contents can't be recovered afterwards", "Der Inhalt lässt sich danach nicht wiederherstellen"), Ort = () => Sprache.T("Recycle Bin on all drives", "Papierkorb auf allen Laufwerken"), Risiko = 1,
                     Messe = () => { var k = new Korb { Laenge = Marshal.SizeOf(typeof(Korb)) }; return SHQueryRecycleBin(null, ref k) == 0 ? k.Groesse : 0; },
                     Loesche = () => { var r = SHEmptyRecycleBin(IntPtr.Zero, null, 7); if (r != 0) throw new Meldung("The Recycle Bin could not be emptied (code 0x" + r.ToString("X8") + ").", "Der Papierkorb ließ sich nicht leeren (Code 0x" + r.ToString("X8") + ")."); } },
-                new Muell { Id = "windowsalt", Name = () => Sprache.T("Previous Windows version", "Vorherige Windows-Version"), Text = () => Sprache.T("You can't go back to the old version afterwards", "Danach kannst du nicht mehr zur alten Version zurück"), Risiko = 1,
+                new Muell { Id = "windowsalt", Name = () => Sprache.T("Previous Windows version", "Vorherige Windows-Version"), Text = () => Sprache.T("You can't go back to the old version afterwards", "Danach kannst du nicht mehr zur alten Version zurück"), Ort = () => alt + Sprache.T("\nCommand: ", "\nBefehl: ") + "cleanmgr.exe /sagerun:417", Risiko = 1,
                     Messe = () => Gehe(alt, "*", DateTime.MaxValue, false),
                     Loesche = () => { // Die Datenträgerbereinigung hat als Einzige die nötigen Rechte dafür.
                         Registrierung.Schreib(@"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches\Previous Installations", "StateFlags0417", 2, RegistryValueKind.DWord);

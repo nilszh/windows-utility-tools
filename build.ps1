@@ -15,7 +15,7 @@ using System.Reflection;
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8", FrameworkDisplayName = ".NET Framework 4.8")]
 "@ | Set-Content ausgabe\Version.cs -Encoding UTF8
 $opt = @('/nologo', '/optimize+', '/warn:4', '/warnaserror+', '/utf8output', '/codepage:65001', "/lib:$fw,$fw\WPF")
-$opt += 'System.Xaml', 'WindowsBase', 'PresentationCore', 'PresentationFramework', 'System.Web.Extensions', 'System.Management', 'System.Drawing', 'System.ServiceProcess' | ForEach-Object { "/r:$_.dll" }
+$opt += 'System.Xaml', 'WindowsBase', 'PresentationCore', 'PresentationFramework', 'UIAutomationProvider', 'UIAutomationTypes', 'System.Web.Extensions', 'System.Management', 'System.Drawing', 'System.ServiceProcess' | ForEach-Object { "/r:$_.dll" }
 $opt += Get-ChildItem daten\*.json | ForEach-Object { "/res:$($_.FullName),$($_.Name)" }
 $opt += '/res:src\Stil.xaml,Stil.xaml'
 $quellen = @(Get-ChildItem src\*.cs | ForEach-Object FullName) + 'ausgabe\Version.cs'

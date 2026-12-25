@@ -185,18 +185,34 @@ namespace WinUtilityTools
         }
 
         // ---------- Posten ----------
-        Posten PostenEntfernen(Installiertes p)
+        // Jede Art von Änderung erklärt sich selbst: „Was“ in einfachen Worten, „Details“ mit dem Technischen. Hier steht nur, was WUT wirklich tut.
+        // Woher ein Programm kommt und wie es installiert wird. Gilt fürs Installieren und für Updates.
+        static string Herkunft(string id)
+        {
+            if (Direkt.Ist(id)) return Direkt.Details(id);
+            if (GitHub.Ist(id)) return Sprache.T("WUT downloads the latest installer from the program's GitHub project and checks it against the checksum from GitHub. The installer opens its own window.", "WUT lädt den neuesten Installer aus dem GitHub-Projekt des Programms und vergleicht ihn mit der Prüfsumme von GitHub. Der Installer öffnet ein eigenes Fenster.");
+            return (Winget.Quelle(id) == "msstore" ? Sprache.T("WUT gets the latest version from the Microsoft Store, using WinGet from Microsoft.", "WUT holt die neueste Version mit WinGet von Microsoft aus dem Microsoft Store.") : Sprache.T("WUT gets the latest version with WinGet, Microsoft's package manager.", "WUT holt die neueste Version mit WinGet, der Paketverwaltung von Microsoft."))
+                + Sprache.T(" It is installed in the background. Some programs still open their own window.", " Installiert wird im Hintergrund. Manche Programme öffnen trotzdem ein eigenes Fenster.");
+        }
+        static string Kennung(string id)
+        {
+            if (Direkt.Ist(id)) return Sprache.T("Download: ", "Download: ") + Direkt.Quellen[id].url + Sprache.T("\nSigned by: ", "\nSigniert von: ") + Direkt.Quellen[id].firma;
+            if (!GitHub.Ist(id)) return Sprache.T("Package ID: ", "Paketkennung: ") + id + Sprache.T("\nSource: ", "\nQuelle: ") + (Winget.Quelle(id) == "msstore" ? "Microsoft Store (msstore)" : "WinGet (winget)");
+            var g = GitHub.Gemerkt(id); return Sprache.T("Installer from ", "Installer von ") + "github.com/" + GitHub.Projekt(id) + (g == null ? "" : Sprache.T("\nLast known version: ", "\nZuletzt bekannte Version: ") + g.tag_name.TrimStart('v', 'V'));
+        }
+        internal static Posten PostenEntfernen(Installiertes p)
         {
             return new Posten { K = p.K, Name = () => p.Name, Art = () => Sprache.T("Uninstall program", "Programm deinstallieren"), VerlaufArt = () => Sprache.T("Program uninstalled", "Programm deinstalliert"), Tun = z => Installierte.Entferne(p, z),
-                Details = () => p.App != null ? Sprache.T("App package ", "App-Paket ") + p.App + Sprache.T("\nWill be removed for all users.", "\nWird für alle Benutzer entfernt.") : (string.IsNullOrEmpty(p.Version) ? "" : "Version " + p.Version + "\n") + (string.IsNullOrEmpty(p.Hersteller) ? "" : Sprache.T("Publisher: ", "Hersteller: ") + p.Hersteller + "\n") + string.Join("\n", p.Arp) + Sprache.T("\nSome programs open their own window for this.", "\nManche Programme öffnen dafür ein eigenes Fenster.") };
+                Was = () => p.App != null ? Sprache.T("The app is removed for all users. To get it back, you have to install it again.", "Die App wird für alle Benutzer entfernt. Zurück bekommst du sie nur, wenn du sie neu installierst.")
+                    : Sprache.T("WUT starts the program's own uninstaller through WinGet. Some programs open their own window for this. To get the program back, you have to install it again.", "WUT startet über WinGet das eigene Deinstallationsprogramm. Manche Programme öffnen dafür ein eigenes Fenster. Zurück bekommst du das Programm nur, wenn du es neu installierst."),
+                Details = () => p.App != null ? Sprache.T("App package ", "App-Paket ") + p.App : (string.IsNullOrEmpty(p.Version) ? "" : "Version " + p.Version + "\n") + (string.IsNullOrEmpty(p.Hersteller) ? "" : Sprache.T("Publisher: ", "Hersteller: ") + p.Hersteller + "\n") + string.Join("\n", p.Arp) };
         }
-        Posten PostenProgramm(string[] p)
+        internal static Posten PostenProgramm(string[] p)
         {
             var id = p[0];
             return new Posten { K = "p:" + id, Name = () => p[1], Ausfuhr = true, Art = () => Sprache.T("Install program", "Programm installieren"), VerlaufArt = () => Sprache.T("Program installed", "Programm installiert"), Tun = z => { if (GitHub.Ist(id)) GitHub.Installiere(id, z); else if (Direkt.Ist(id)) Direkt.Installiere(id, z); else Winget.Installiere(id, z); },
-                Details = Direkt.Ist(id) ? () => Direkt.Details(id) : GitHubDetails(id), Seite = Direkt.Ist(id) ? () => Direkt.Seite(id) : (Func<string>)null };
+                Was = () => Eintrag.Text(p) + ". " + Herkunft(id), Details = () => Kennung(id), Seite = Direkt.Ist(id) ? () => Direkt.Seite(id) : (Func<string>)null };
         }
-        static Func<string> GitHubDetails(string id) { return !GitHub.Ist(id) ? (Func<string>)null : () => Sprache.T("Installer from ", "Installer von ") + "github.com/" + GitHub.Projekt(id) + Sprache.T("\nIs checked against the checksum from GitHub and opens its own window.", "\nWird mit der Prüfsumme von GitHub verglichen und öffnet ein eigenes Fenster."); }
         // Manche Programme brauchen ein zweites. Das kommt zuerst in den Auftrag.
         void MerkeProgramm(string[] p)
         {
@@ -204,32 +220,53 @@ namespace WinUtilityTools
             if (dazu != null && !IstInstalliert(dazu)) Merke(PostenProgramm(dazu));
             Merke(PostenProgramm(p));
         }
-        Posten PostenTweak(Tweak t)
+        internal static Posten PostenTweak(Tweak t)
         {
             var an = TweakKern.Aktiv(t);
-            return new Posten { K = "t:" + t.id, Name = () => t.Name, Ausfuhr = !an, Art = () => an ? Sprache.T("Undo tweak", "Tweak rückgängig machen") : Sprache.T("Turn on tweak", "Tweak einschalten"), VerlaufArt = () => an ? Sprache.T("Tweak undone", "Tweak rückgängig gemacht") : Sprache.T("Tweak turned on", "Tweak eingeschaltet"), VerlaufSchluessel = "t:" + t.id, Neustart = t.neustart, Risiko = an ? 0 : t.risiko, Details = () => TweakKern.Vorschau(t, !an), Tun = z => { if (an) TweakKern.Ausschalten(t); else TweakKern.Einschalten(t); } };
+            return new Posten { K = "t:" + t.id, Name = () => t.Name, Ausfuhr = !an, Art = () => an ? Sprache.T("Undo tweak", "Tweak rückgängig machen") : Sprache.T("Turn on tweak", "Tweak einschalten"), VerlaufArt = () => an ? Sprache.T("Tweak undone", "Tweak rückgängig gemacht") : Sprache.T("Tweak turned on", "Tweak eingeschaltet"), VerlaufSchluessel = "t:" + t.id, Neustart = t.neustart, Risiko = an ? 0 : t.risiko,
+                Was = () => !an ? t.Text + Sprache.T(" You can undo this from the history.", " Über den Verlauf machst du das rückgängig.") : t.reg == null && t.dienste == null ? Sprache.T("Windows is set back with the command below.", "Windows wird mit dem Befehl unten zurückgestellt.") : Speicher.Hole(t.id) != null ? Sprache.T("Your previous values are restored from the backup.", "Deine bisherigen Werte werden aus der Sicherung wiederhergestellt.") : Sprache.T("The Windows defaults are set, because there is no backup of your previous values.", "Es werden die Standardwerte von Windows gesetzt, weil es keine Sicherung deiner bisherigen Werte gibt."),
+                Details = () => TweakKern.Vorschau(t, !an), Tun = z => { if (an) TweakKern.Ausschalten(t); else TweakKern.Einschalten(t); } };
         }
-        Posten PostenApp(string[] a) { return new Posten { K = "a:" + a[0], Name = () => Eintrag.AppName(a), Ausfuhr = true, Art = () => Sprache.T("Remove Windows app for all users", "Windows-App für alle Benutzer entfernen"), VerlaufArt = () => Sprache.T("Windows app removed", "Windows-App entfernt"), Tun = z => WindowsApps.Entferne(a[0]) }; }
-        Posten PostenAutostart(AutostartEintrag e)
+        internal static Posten PostenApp(string[] a) { return new Posten { K = "a:" + a[0], Name = () => Eintrag.AppName(a), Ausfuhr = true, Art = () => Sprache.T("Remove Windows app for all users", "Windows-App für alle Benutzer entfernen"), VerlaufArt = () => Sprache.T("Windows app removed", "Windows-App entfernt"),
+            Was = () => Eintrag.AppText(a) + ". " + Sprache.T("The app is removed for all users and no longer set up for new ones. You can get it back from the Microsoft Store.", "Die App wird für alle Benutzer entfernt und für neue nicht mehr eingerichtet. Über den Microsoft Store bekommst du sie zurück."), Details = () => Sprache.T("App package ", "App-Paket ") + a[0], Tun = z => WindowsApps.Entferne(a[0]) }; }
+        internal static Posten PostenAutostart(AutostartEintrag e)
         {
             var an = !e.An;
-            return new Posten { K = "s:" + e.Schluessel, Name = () => e.Anzeige, Art = () => an ? Sprache.T("Turn on startup", "Autostart einschalten") : Sprache.T("Turn off startup", "Autostart ausschalten"), VerlaufArt = () => an ? Sprache.T("Startup turned on", "Autostart eingeschaltet") : Sprache.T("Startup turned off", "Autostart ausgeschaltet"), VerlaufSchluessel = "s:" + e.Schluessel, Start = e, Details = () => e.Quelle() + ": " + e.Befehl + "\n" + (an ? Sprache.T("Off → On", "Aus → An") : Sprache.T("On → Off", "An → Aus")), Tun = z => Autostart.Setze(e, an) };
+            return new Posten { K = "s:" + e.Schluessel, Name = () => e.Anzeige, Art = () => an ? Sprache.T("Turn on startup", "Autostart einschalten") : Sprache.T("Turn off startup", "Autostart ausschalten"), VerlaufArt = () => an ? Sprache.T("Startup turned on", "Autostart eingeschaltet") : Sprache.T("Startup turned off", "Autostart ausgeschaltet"), VerlaufSchluessel = "s:" + e.Schluessel, Start = e,
+                Was = () => an ? Sprache.T("The entry starts together with Windows again. You can turn it off at any time.", "Der Eintrag startet wieder zusammen mit Windows. Du kannst ihn jederzeit ausschalten.") : Sprache.T("The entry no longer starts together with Windows. The program stays installed and opens normally. You can turn it back on at any time.", "Der Eintrag startet nicht mehr zusammen mit Windows. Das Programm bleibt installiert und lässt sich normal öffnen. Du kannst ihn jederzeit wieder einschalten."),
+                Details = () => e.Quelle() + ": " + StartBefehl(e.Befehl) + "\n" + (an ? Sprache.T("Off → On", "Aus → An") : Sprache.T("On → Off", "An → Aus")), Tun = z => Autostart.Setze(e, an) };
         }
         // Dieselbe Kennung wie beim Schalten: Beides zugleich geht nicht.
-        internal Posten PostenLoeschen(AutostartEintrag e)
+        internal static Posten PostenLoeschen(AutostartEintrag e)
         {
-            var id = "start-" + Guid.NewGuid().ToString("N"); Func<string> art = () => Sprache.T("Delete startup entry", "Autostart-Eintrag löschen");
-            return new Posten { K = "s:" + e.Schluessel, Loescht = true, Start = e, Name = () => e.Anzeige, Art = art, VerlaufArt = () => Sprache.T("Startup entry deleted", "Autostart-Eintrag gelöscht"), VerlaufSchluessel = "l:" + id,
-                Text = () => art() + ". " + (e.Defekt ? Sprache.T("You can bring it back from the history.", "Über den Verlauf bekommst du ihn zurück.") : Sprache.T("Only the startup entry is deleted, not the program. Turning it off is often enough. You can bring it back from the history.", "Nur der Autostart-Eintrag wird gelöscht, nicht das Programm. Ausschalten reicht oft. Über den Verlauf bekommst du ihn zurück.")),
+            var id = "start-" + Guid.NewGuid().ToString("N"); 
+            return new Posten { K = "s:" + e.Schluessel, Loescht = true, Start = e, Name = () => e.Anzeige, Art = () => Sprache.T("Delete startup entry", "Autostart-Eintrag löschen"), VerlaufArt = () => Sprache.T("Startup entry deleted", "Autostart-Eintrag gelöscht"), VerlaufSchluessel = "l:" + id,
+                Was = () => (e.Defekt ? Sprache.T("Only the broken startup entry is deleted. You can bring it back from the history.", "Nur der defekte Autostart-Eintrag wird gelöscht. Über den Verlauf bekommst du ihn zurück.") : Sprache.T("Only the startup entry is deleted, not the program. Turning it off is often enough. You can bring it back from the history.", "Nur der Autostart-Eintrag wird gelöscht, nicht das Programm. Ausschalten reicht oft. Über den Verlauf bekommst du ihn zurück.")),
                 Details = () => (e.Grund == null ? "" : e.Grund() + "\n") + e.Quelle() + ": " + StartBefehl(e.Befehl), Tun = z => Autostart.Loesche(e, id) };
         }
-        Posten PostenZurueck(string id, AutostartSicherung s)
+        internal static Posten PostenZurueck(string id, AutostartSicherung s)
         {
-            return new Posten { K = "r:" + id, Name = () => new AutostartEintrag { Name = s.Name }.Anzeige, Art = () => Sprache.T("Restore startup entry", "Autostart-Eintrag wiederherstellen"), VerlaufArt = () => Sprache.T("Startup entry restored", "Autostart-Eintrag wiederhergestellt"), Details = () => (s.Pfad == null ? "" : s.Pfad + "\n") + StartBefehl(s.Befehl), Tun = z => Autostart.Hole(id) };
+            return new Posten { K = "r:" + id, Name = () => new AutostartEintrag { Name = s.Name }.Anzeige, Art = () => Sprache.T("Restore startup entry", "Autostart-Eintrag wiederherstellen"), VerlaufArt = () => Sprache.T("Startup entry restored", "Autostart-Eintrag wiederhergestellt"),
+                Was = () => Sprache.T("The deleted entry comes back exactly as it was, turned on or off as before.", "Der gelöschte Eintrag kommt genau so zurück, wie er war, ein- oder ausgeschaltet wie vorher."), Details = () => (s.Pfad == null ? "" : s.Pfad + "\n") + StartBefehl(s.Befehl), Tun = z => Autostart.Hole(id) };
         }
         static string StartBefehl(string s) { return string.IsNullOrWhiteSpace(s) ? Sprache.T("(empty)", "(leer)") : s; }
-        Posten PostenUpdate(ProgrammUpdate u) { return new Posten { K = "v:" + u.Id, Name = () => u.Name, Art = () => Sprache.T("Update from " + u.Alt + " to " + u.Neu, "Von " + u.Alt + " auf " + u.Neu + " aktualisieren"), VerlaufArt = () => Sprache.T("Updated from " + u.Alt + " to " + u.Neu, "Aktualisiert von " + u.Alt + " auf " + u.Neu), Tun = z => { if (GitHub.Ist(u.Id)) GitHub.Installiere(u.Id, z); else Winget.Aktualisiere(u.Id, z); }, Details = GitHubDetails(u.Id) }; }
-        Posten PostenMuell(Muell m) { return new Posten { K = "c:" + m.Id, Name = m.Name, Art = () => Sprache.T("Delete, ", "Löschen, ") + Groesse(m.Groesse), VerlaufArt = () => Sprache.T("Deleted, about ", "Gelöscht, etwa ") + Groesse(m.Groesse), Risiko = m.Risiko, Tun = z => m.Loesche() }; }
+        internal static Posten PostenUpdate(ProgrammUpdate u) { return new Posten { K = "v:" + u.Id, Name = () => u.Name, Art = () => Sprache.T("Update from " + u.Alt + " to " + u.Neu, "Von " + u.Alt + " auf " + u.Neu + " aktualisieren"), VerlaufArt = () => Sprache.T("Updated from " + u.Alt + " to " + u.Neu, "Aktualisiert von " + u.Alt + " auf " + u.Neu), Tun = z => { if (GitHub.Ist(u.Id)) GitHub.Installiere(u.Id, z); else Winget.Aktualisiere(u.Id, z); },
+            Was = () => Sprache.T("Version " + u.Alt + " is replaced with " + u.Neu + ". ", "Version " + u.Alt + " wird durch " + u.Neu + " ersetzt. ") + Herkunft(u.Id), Details = () => Kennung(u.Id) }; }
+        internal static Posten PostenMuell(Muell m) { return new Posten { K = "c:" + m.Id, Name = m.Name, Art = () => Sprache.T("Delete, ", "Löschen, ") + Groesse(m.Groesse), VerlaufArt = () => Sprache.T("Deleted, about ", "Gelöscht, etwa ") + Groesse(m.Groesse), Risiko = m.Risiko, Tun = z => m.Loesche(),
+            Was = () => m.Text() + ". " + Sprache.T("This frees about " + Groesse(m.Groesse) + ". Deleted files can't be brought back.", "Das gibt etwa " + Groesse(m.Groesse) + " frei. Gelöschte Dateien lassen sich nicht zurückholen."), Details = m.Ort }; }
+        // Ein Modus für Windows Update. Was vorher galt, wird zuerst zurückgenommen.
+        internal static Posten PostenModus(Tweak x, Tweak[] alle)
+        {
+            return new Posten
+            {
+                K = "u:" + x.id, Name = () => x.Name, Art = () => Sprache.T("Change Windows Update", "Windows Update umstellen"), VerlaufArt = () => Sprache.T("Windows Update changed", "Windows Update umgestellt"), Risiko = x.risiko,
+                Was = () => x.Text + Sprache.T(" You can switch back at any time on the “Windows Update” page.", " Auf der Seite „Windows Update“ kannst du jederzeit wieder wechseln."),
+                Details = () => string.Join("\n", alle.Where(u => u.id != x.id && TweakKern.Aktiv(u)).Select(u => TweakKern.Vorschau(u, false)).Concat(x.reg == null ? new string[0] : new[] { TweakKern.Vorschau(x, true) })),
+                Tun = z => { foreach (var u in alle.Where(u => u.id != x.id && (TweakKern.Aktiv(u) || Speicher.Hole(u.id) != null))) TweakKern.Ausschalten(u); if (x.reg != null) TweakKern.Einschalten(x); }
+            };
+        }
+        internal static Posten PostenWerkzeug(Werkzeug w) { return new Posten { K = "w:" + w.id, Name = () => w.Name, Art = () => w.Knopf,
+            Was = () => (w.id.StartsWith("dns-") ? Sprache.T("Changes the DNS server of all connected network adapters. ", "Stellt den DNS-Server aller verbundenen Netzwerkadapter um. ") : "") + w.Text.TrimEnd('.') + ".", Risiko = w.risiko, Details = () => Sprache.Setze(w.befehl), Neustart = w.neustart ? "pc" : null, VerlaufArt = () => Sprache.T("Tool run", "Werkzeug ausgeführt"), Tun = z => Ausfuehrer.PowerShell(Sprache.Setze(w.befehl), z) }; }
 
         // ---------- Zeilen ----------
         internal static string Groesse(long b) { return b >= 1073741824 ? (b / 1073741824.0).ToString("0.0", Sprache.Kultur) + " GB" : Math.Round(b / 1048576.0) + " MB"; }
@@ -744,12 +781,7 @@ namespace WinUtilityTools
                 r.Click += (o, e) =>
                 {
                     auftrag.RemoveAll(p => p.K.StartsWith("u:"));
-                    if (x.id != jetzt) auftrag.Add(new Posten
-                    {
-                        K = "u:" + x.id, Name = () => x.Name, Art = () => Sprache.T("Change Windows Update", "Windows Update umstellen"), VerlaufArt = () => Sprache.T("Windows Update changed", "Windows Update umgestellt"), Risiko = x.risiko,
-                        Details = () => string.Join("\n", UpdateTweaks.Where(u => u.id != x.id && TweakKern.Aktiv(u)).Select(u => TweakKern.Vorschau(u, false)).Concat(x.reg == null ? new string[0] : new[] { TweakKern.Vorschau(x, true) })),
-                        Tun = z => { foreach (var u in UpdateTweaks.Where(u => u.id != x.id && (TweakKern.Aktiv(u) || Speicher.Hole(u.id) != null))) TweakKern.Ausschalten(u); if (x.reg != null) TweakKern.Einschalten(x); }
-                    });
+                    if (x.id != jetzt) auftrag.Add(PostenModus(x, UpdateTweaks));
                     ZeichneNav(); ZeichneUnten();
                 };
                 liste.Children.Add(r);
@@ -777,7 +809,7 @@ namespace WinUtilityTools
                 catch (System.ComponentModel.Win32Exception x) { Melde(Sprache.T("Could not be opened: ", "Ließ sich nicht öffnen: ") + x.Message); }
                 return;
             }
-            await Fuehre(new List<Posten> { new Posten { K = "w:" + w.id, Name = () => w.Name, Art = () => w.Knopf, Text = () => w.Text, Risiko = w.risiko, Details = () => Sprache.Setze(w.befehl), Neustart = w.neustart ? "pc" : null, VerlaufArt = () => Sprache.T("Tool run", "Werkzeug ausgeführt"), Tun = z => Ausfuehrer.PowerShell(Sprache.Setze(w.befehl), z) } }, true);
+            await Fuehre(new List<Posten> { PostenWerkzeug(w) }, true);
         }
 
         void SeiteAufraeumen()

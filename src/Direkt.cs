@@ -37,7 +37,7 @@ namespace WinUtilityTools
         public static string Details(string id)
         {
             var q = Quellen[id];
-            return Stand(id) + (q.danach == null ? "" : ", " + Sprache.T(q.danach)) + "\n"
+            return Stand(id) + (q.danach == null ? "" : ", " + Sprache.T(q.danach)) + ".\n"
                 + Sprache.T("Downloaded directly from " + q.hersteller + " (" + q.hosts.Last() + ").\n", "Wird direkt bei " + q.hersteller + " geladen (" + q.hosts.Last() + ").\n")
                 + (q.sha256 == null ? Sprache.T("The digital signature is checked first.", "Vorher wird die digitale Signatur geprüft.") : Sprache.T("The checksum and digital signature are checked first.", "Vorher werden Prüfsumme und digitale Signatur geprüft."))
                 + Sprache.T(" The installer opens its own window.", " Der Installer öffnet ein eigenes Fenster.");

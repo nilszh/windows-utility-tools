@@ -23,13 +23,15 @@ namespace WinUtilityTools
     public class Posten
     {
         public string K, Neustart, VerlaufSchluessel;
-        public Func<string> Name, Art, Text, VerlaufArt; // folgen der Sprache, auch wenn schon vorgemerkt
+        public Func<string> Name, Art, VerlaufArt; // folgen der Sprache, auch wenn schon vorgemerkt
+        // Was beim Anwenden passiert: „Was“ in ganzen, einfachen Sätzen, „Details“ das Technische dazu. Popup und Nachfrage zeigen beides über Fenster.Erklaerung.
+        public Func<string> Was, Details;
         public int Risiko;
         public bool Weg { get { return Loescht || K.StartsWith("a:") || K.StartsWith("d:"); } } // entfernt eine App, ein Programm oder einen Autostart-Eintrag
         public bool Loescht; // löscht einen Autostart-Eintrag
         public AutostartEintrag Start; // so sah der Eintrag beim Vormerken aus
         public bool Ausfuhr; // gehört in eine exportierte Auswahl
-        public Func<string> Details, Seite; // Seite: offizielle Webseite des Programms, falls WUT es nicht laden kann
+        public Func<string> Seite; // offizielle Webseite des Programms, falls WUT es nicht laden kann
         public Action<Action<string>> Tun;
     }
 
@@ -94,8 +96,8 @@ namespace WinUtilityTools
             rolle.Content = rahmen;
             // Das Popup schwebt über der Seite. Sie bekommt unten so viel Platz dazu, dass sich alles darunter hervorrollen lässt.
             var rechts = new Grid(); rechts.Children.Add(rolle); rechts.Children.Add(schwebe);
-            rechts.SizeChanged += (o, e) => popupRolle.MaxHeight = e.NewSize.Height * .4;
-            Action platz = () => rahmen.Padding = new Thickness(26, 18, 26, 36 + (schwebe.IsVisible ? schwebe.ActualHeight : 0));
+            rechts.SizeChanged += (o, e) => { popupRolle.MaxHeight = e.NewSize.Height * .45; platzRechts = e.NewSize.Width; Platziere(); };
+            Action platz = () => { rahmen.Padding = new Thickness(26, 18, 26, 36 + (schwebe.IsVisible ? schwebe.ActualHeight : 0)); Platziere(); };
             schwebe.SizeChanged += (o, e) => platz(); schwebe.IsVisibleChanged += (o, e) => platz();
             flaeche.Children.Add(n); flaeche.Children.Add(rechts);
             meldung.Children.Add(Schatten()); meldung.Children.Add(Schwebend(meldungText, new Thickness(16, 10, 16, 10), "AkRand"));
@@ -170,6 +172,8 @@ namespace WinUtilityTools
             Resources["Rz"] = new CornerRadius(win ? r3 : r2);
             Resources["Rf"] = r2 + 4; Resources["D2"] = r2; Resources["D3"] = r3; Resources["Dz"] = (win ? r3 : r2) - 2;
             Resources["Fs"] = Kompakt ? 13.0 : 14.0; Resources["FsKlein"] = Kompakt ? 12.0 : 13.0;
+            Resources["FsPopup"] = Kompakt ? 14.0 : 15.0; Resources["FsFein"] = Kompakt ? 11.0 : 12.0; // Anzahl und Knopf im Popup, Technisches in den Details
+            Resources["Pp"] = Kompakt ? new Thickness(15, 10, 14, 10) : new Thickness(20, 15, 18, 15); Resources["Pk"] = Kompakt ? new Thickness(5, 1, 8, 2) : new Thickness(7, 3, 11, 4);
             Resources["Kp"] = Kompakt ? new Thickness(9, 3, 9, 4) : new Thickness(14, 6, 14, 7);
             Resources["KpH"] = Kompakt ? new Thickness(10, 4, 10, 5) : new Thickness(15, 7, 15, 8);
             Resources["Np"] = Kompakt ? new Thickness(12, 3, 12, 4) : new Thickness(12, 7, 12, 7);
@@ -320,7 +324,7 @@ namespace WinUtilityTools
 
         // ---------- Auftrag ----------
         bool Vorgemerkt(string k) { return auftrag.Any(p => p.K == k); }
-        void Merke(Posten p) { if (!Vorgemerkt(p.K)) auftrag.Add(p); ZeichneNav(); ZeichneUnten(); }
+        internal void Merke(Posten p) { if (!Vorgemerkt(p.K)) auftrag.Add(p); ZeichneNav(); ZeichneUnten(); }
         void Entmerke(string k) { auftrag.RemoveAll(p => p.K == k); ZeichneNav(); ZeichneUnten(); }
 
         // ---------- Dialoge ----------
@@ -360,9 +364,9 @@ namespace WinUtilityTools
             return t.Task;
         }
 
-        static UIElement Kasten(string s)
+        static UIElement Kasten(string s, string groesse = "FsKlein")
         {
-            var t = Text(s, "Text", false, "FsKlein"); t.FontFamily = new FontFamily("Cascadia Mono, Consolas");
+            var t = Text(s, "Text", false, groesse); t.FontFamily = new FontFamily("Cascadia Mono, Consolas");
             var b = new Border { Child = t, Padding = new Thickness(12, 8, 12, 8), Margin = new Thickness(0, 5, 0, 5) };
             Farbe(b, Border.BackgroundProperty, "Fl2"); b.SetResourceReference(Border.CornerRadiusProperty, "R2");
             return b;
@@ -380,6 +384,21 @@ namespace WinUtilityTools
             AutomationProperties.SetName(b, p.Name() + Sprache.T(": open website", ": Webseite öffnen")); return b;
         }
 
+        // In einfachen Worten, was beim Anwenden passiert. Leer nur bei Posten ohne eigene Erklärung.
+        internal static string Folgen(Posten p)
+        {
+            var neu = p.Neustart == "pc" ? Sprache.T("Only takes effect after you restart your PC.", "Gilt erst nach einem Neustart des PCs.") : p.Neustart == "explorer" ? Sprache.T("May only show after File Explorer restarts. WUT offers that at the end.", "Zeigt sich eventuell erst, wenn der Explorer neu gestartet ist. Das bietet WUT am Ende an.") : null;
+            return string.Join(" ", new[] { p.Was == null ? null : p.Was(), neu }.Where(s => !string.IsNullOrEmpty(s)));
+        }
+        // Dieselbe Erklärung im Popup und in der Nachfrage, damit beide nie Verschiedenes sagen.
+        StackPanel Erklaerung(Posten p)
+        {
+            var s = new StackPanel(); var f = Folgen(p); if (f != "") s.Children.Add(Text(f, "Text", false, "FsKlein"));
+            var d = p.Details == null ? null : p.Details(); if (!string.IsNullOrEmpty(d)) s.Children.Add(Kasten(d, "FsFein"));
+            if (p.Seite != null) s.Children.Add(SeitenKnopf(p));
+            return s;
+        }
+
         // Die einzige Rückfrage vor jeder Änderung: 1 = mit Punkt, 0 = ohne, -1 = abbrechen. Der Haken ist jedes Mal neu gesetzt.
         Task<int> Bestaetige(List<Posten> l)
         {
@@ -389,10 +408,8 @@ namespace WinUtilityTools
             {
                 var k = new StackPanel { Orientation = Orientation.Horizontal }; k.Children.Add(Text(p.Name(), "Text", true));
                 if (p.Risiko > 0) k.Children.Add(Marke(RisikoText(p.Risiko), p.Risiko));
-                s.Children.Add(k); s.Children.Add(Text((p.Text ?? p.Art)(), "Leise", false, "FsKlein"));
-                var d = p.Details == null ? null : p.Details();
-                s.Children.Add(string.IsNullOrEmpty(d) ? new Border { Height = 10 } : Kasten(d));
-                if (p.Seite != null) s.Children.Add(SeitenKnopf(p));
+                s.Children.Add(k); if (!werkzeug) s.Children.Add(Text(p.Art(), "Leise", false, "FsKlein")); // Bei Werkzeugen steht das schon auf dem Knopf.
+                var e = Erklaerung(p); e.Margin = new Thickness(0, 2, 0, 12); s.Children.Add(e);
             }
             if (l.Any(p => p.K.StartsWith("p:") || p.K.StartsWith("v:"))) s.Children.Add(Hinweis(Sprache.T("By installing, you accept the license terms of the programs.", "Beim Installieren stimmst du den Lizenzbedingungen der Programme zu.")));
             var punkt = new CheckBox { IsChecked = true, Content = Text(Sprache.T("Create a restore point", "Wiederherstellungspunkt erstellen"), "Text", true), HorizontalAlignment = HorizontalAlignment.Left };

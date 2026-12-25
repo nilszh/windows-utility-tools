@@ -4,6 +4,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
@@ -13,14 +15,43 @@ using System.Windows.Threading;
 
 namespace WinUtilityTools
 {
+    // Ein Knopf, der etwas auf- und zuklappt. Vorleseprogramme erfahren den Zustand als „erweitert“ oder „reduziert“.
+    public class Aufklapper : ToggleButton
+    {
+        public Aufklapper() { KeyboardNavigation.SetAcceptsReturn(this, true); } // Nicht nur die Leertaste, auch die Eingabetaste klappt auf.
+        protected override AutomationPeer OnCreateAutomationPeer() { return new Vorleser(this); }
+        void Sag(bool auf)
+        {
+            var v = UIElementAutomationPeer.FromElement(this); if (v != null) v.RaisePropertyChangedEvent(ExpandCollapsePatternIdentifiers.ExpandCollapseStateProperty, Stand(!auf), Stand(auf));
+        }
+        protected override void OnChecked(RoutedEventArgs e) { base.OnChecked(e); Sag(true); }
+        protected override void OnUnchecked(RoutedEventArgs e) { base.OnUnchecked(e); Sag(false); }
+        static ExpandCollapseState Stand(bool auf) { return auf ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed; }
+
+        class Vorleser : ButtonBaseAutomationPeer, IExpandCollapseProvider
+        {
+            public Vorleser(Aufklapper a) : base(a) { }
+            protected override string GetClassNameCore() { return "Button"; }
+            protected override AutomationControlType GetAutomationControlTypeCore() { return AutomationControlType.Button; }
+            public override object GetPattern(PatternInterface p) { return p == PatternInterface.ExpandCollapse ? this : base.GetPattern(p); }
+            public ExpandCollapseState ExpandCollapseState { get { return Stand(((Aufklapper)Owner).IsChecked == true); } }
+            public void Expand() { Stelle(true); }
+            public void Collapse() { Stelle(false); }
+            // Wie ein Klick, damit derselbe Weg läuft.
+            void Stelle(bool auf) { if (!IsEnabled()) throw new ElementNotEnabledException(); var a = (Aufklapper)Owner; if ((a.IsChecked == true) != auf) a.OnClick(); }
+        }
+    }
+
     public partial class Fenster
     {
-        const double Spalte = 232, PopupBreite = 336;
+        const double Spalte = 232;
         Border popup;
         // Rechts bleibt die Bildlaufleiste frei.
-        readonly Grid schwebe = new Grid { Width = PopupBreite, Margin = new Thickness(0, 0, 26, 20), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Visibility = Visibility.Collapsed };
+        readonly Grid schwebe = new Grid { Margin = new Thickness(0, 0, 26, 20), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Visibility = Visibility.Collapsed };
         readonly ScrollViewer popupRolle = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
-        readonly StackPanel popupListe = new StackPanel { Margin = new Thickness(0, 0, 4, 0) }, popupMehr = new StackPanel { Visibility = Visibility.Collapsed };
+        readonly HashSet<string> popupOffen = new HashSet<string>(); // Einträge mit aufgeklappten Details
+        double platzRechts; // Breite neben dem Menü
+        readonly StackPanel popupListe = new StackPanel { Margin = new Thickness(0, 0, 8, 0) }, popupMehr = new StackPanel { Visibility = Visibility.Collapsed };
         readonly Grid menue = new Grid { Background = Brushes.Transparent, Visibility = Visibility.Collapsed };
         TextBlock popupZahl, versionName, versionStand; ToggleButton popupKopf; Button popupAn, popupLeeren, version, suchen, navHier; Path suchZeichen;
         readonly StackPanel fuss = new StackPanel(); // Version und Verweise, immer sichtbar unter dem Menü links
@@ -29,17 +60,19 @@ namespace WinUtilityTools
 
         void BaueUnten()
         {
-            popupZahl = Text("", "Text", true); AutomationProperties.SetLiveSetting(popupZahl, AutomationLiveSetting.Polite);
-            popupKopf = new ToggleButton { Style = (Style)FindResource("Gruppe"), Content = popupZahl };
+            popupZahl = Text("", "Text", true, "FsPopup"); AutomationProperties.SetLiveSetting(popupZahl, AutomationLiveSetting.Polite);
+            popupKopf = new Aufklapper { Style = (Style)FindResource("Gruppe"), Content = popupZahl };
             popupKopf.Click += (o, e) => ZeichneUnten();
+            // Lange Details lassen sich auch mit den Pfeiltasten rollen.
+            popupRolle.FocusVisualStyle = (Style)FindResource("FokusInnen"); popupRolle.ScrollChanged += (o, e) => popupRolle.Focusable = popupRolle.ScrollableHeight > 0;
             popupRolle.Content = popupListe; popupMehr.Children.Add(popupRolle);
-            popupLeeren = Knopf("", () => { auftrag.Clear(); Zeichne(); FokusAuf(navHier); }, "Link"); popupLeeren.HorizontalAlignment = HorizontalAlignment.Left; popupLeeren.Margin = new Thickness(-9, 4, 0, 8);
+            popupLeeren = Knopf("", () => { auftrag.Clear(); Zeichne(); FokusAuf(navHier); }, "Link"); popupLeeren.HorizontalAlignment = HorizontalAlignment.Left; popupLeeren.Margin = new Thickness(-9, 6, 0, 10);
             popupMehr.Children.Add(popupLeeren);
-            popupAn = Knopf("", () => { var x = Anwenden(); }, "Haupt"); DockPanel.SetDock(popupAn, Dock.Right);
+            popupAn = Knopf("", () => { var x = Anwenden(); }, "Haupt"); popupAn.SetResourceReference(Control.FontSizeProperty, "FsPopup"); DockPanel.SetDock(popupAn, Dock.Right);
             // Die Liste klappt nach oben auf, Anzahl und „Anwenden“ bleiben an ihrem Platz.
             var zeile = new DockPanel(); zeile.Children.Add(popupAn); zeile.Children.Add(popupKopf);
             var s = new StackPanel(); s.Children.Add(popupMehr); s.Children.Add(zeile);
-            popup = Schwebend(s, new Thickness(16, 12, 14, 12), "AkRand"); schwebe.Children.Add(Schatten()); schwebe.Children.Add(popup);
+            popup = Schwebend(s, new Thickness(), "AkRand"); popup.SetResourceReference(Border.PaddingProperty, "Pp"); schwebe.Children.Add(Schatten()); schwebe.Children.Add(popup);
 
             versionStand = Text("", "Leise", false, "FsKlein");
             var t = new StackPanel(); t.Children.Add(versionName = Text("", "Text", true)); t.Children.Add(versionStand); t.Margin = new Thickness(0, 0, 38, 0); // Platz für den Knopf zum Suchen
@@ -96,17 +129,51 @@ namespace WinUtilityTools
             schwebe.Visibility = auftrag.Count > 0 ? Visibility.Visible : Visibility.Collapsed; popup.IsEnabled = !beschaeftigt;
             popupMehr.Visibility = auf ? Visibility.Visible : Visibility.Collapsed;
             popupZahl.Text = Zahl(auftrag.Count); AutomationProperties.SetName(popupKopf, Zahl(auftrag.Count) + Sprache.T(" queued", " vorgemerkt")); popupKopf.ToolTip = auf ? Sprache.T("Collapse", "Zuklappen") : Sprache.T("Show all changes", "Alle Änderungen zeigen");
-            // Kurze Meldungen erscheinen neben dem Popup, nicht darauf.
-            meldung.Margin = new Thickness(Spalte + 16, 0, auftrag.Count > 0 ? PopupBreite + 42 : 16, 24);
+            Platziere(); popupOffen.IntersectWith(auftrag.Select(p => p.K)); AutomationProperties.SetName(popupRolle, Sprache.T("Queued changes", "Vorgemerkte Änderungen"));
+            // Beim Neuzeichnen bleibt der Fokus auf demselben Knopf.
+            var hier = FocusManager.GetFocusedElement(this) as Control; var fokus = hier != null && popupListe.IsAncestorOf(hier) ? hier.Tag as string : null;
             popupListe.Children.Clear(); if (!auf) return;
-            foreach (var p in auftrag)
+            foreach (var p in auftrag) popupListe.Children.Add(PopupZeile(p));
+            var neu = fokus == null ? null : PopupKnopf(fokus); if (neu != null) neu.Focus();
+        }
+
+        // Etwas breiter als nötig ist gut lesbar. Im schmalen Fenster bleibt trotzdem ein Teil der Seite frei.
+        void Platziere()
+        {
+            var b = Kompakt ? 384.0 : 430; schwebe.Width = platzRechts > 0 ? Math.Min(b, Math.Max(336, platzRechts * .68)) : b;
+            // Kurze Meldungen erscheinen neben dem Popup. Ist dort zu wenig Platz, darüber.
+            var da = auftrag.Count > 0; var daneben = platzRechts - schwebe.Width > 330;
+            meldung.Margin = !da ? new Thickness(Spalte + 16, 0, 16, 24) : daneben ? new Thickness(Spalte + 16, 0, schwebe.Width + 42, 24) : new Thickness(Spalte + 16, 0, 16, schwebe.ActualHeight + 32);
+        }
+
+        Control PopupKnopf(string tag) { return Steuerelemente(popupListe).FirstOrDefault(x => x.Tag as string == tag); }
+
+        // Ein Eintrag im Popup: Name und Art, rechts „Details“ und das Kreuz, darunter die aufgeklappte Erklärung.
+        UIElement PopupZeile(Posten p)
+        {
+            var luft = Kompakt ? 6 : 10;
+            var k = p.K; var kreuz = Bild("M6 6 L18 18 M18 6 L6 18", 11); Farbe(kreuz, Shape.StrokeProperty, "Text");
+            var x = Knopf("", () => Verwirf(k), "Link"); x.Tag = "x:" + k; x.Content = kreuz; x.Padding = new Thickness(7); x.Margin = new Thickness(4, 0, 0, 0); x.ToolTip = Sprache.T("Discard", "Verwerfen"); x.VerticalAlignment = VerticalAlignment.Top; DockPanel.SetDock(x, Dock.Right);
+            AutomationProperties.SetName(x, Sprache.T("Discard: " + p.Name(), p.Name() + " verwerfen"));
+            var t = new StackPanel(); t.Children.Add(Text(p.Name(), "Text", true)); t.Children.Add(Text(p.Art(), p.Weg ? "Rot" : "Leise", p.Weg, "FsKlein"));
+            var platz = new StackPanel(); var z = new StackPanel(); var b = new Aufklapper { Content = "Details", Style = (Style)FindResource("Klapp"), Tag = "?:" + k, IsChecked = popupOffen.Contains(k), Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Top };
+            AutomationProperties.SetName(b, Sprache.T("Details about ", "Details zu ") + p.Name()); DockPanel.SetDock(b, Dock.Right);
+            Action zeig = () =>
             {
-                var k = p.K; var kreuz = Bild("M6 6 L18 18 M18 6 L6 18", 11); Farbe(kreuz, Shape.StrokeProperty, "Text");
-                var x = Knopf("", () => Verwirf(k), "Link"); x.Content = kreuz; x.Padding = new Thickness(7); x.Margin = new Thickness(4, 0, 0, 0); x.ToolTip = Sprache.T("Discard", "Verwerfen"); x.VerticalAlignment = VerticalAlignment.Top; DockPanel.SetDock(x, Dock.Right);
-                AutomationProperties.SetName(x, Sprache.T("Discard: " + p.Name(), p.Name() + " verwerfen"));
-                var t = new StackPanel(); t.Children.Add(Text(p.Name(), "Text", true, "FsKlein")); var a = Text(p.Art(), p.Weg ? "Rot" : "Leise", p.Weg); a.FontSize = 12; t.Children.Add(a);
-                var d = new DockPanel { Margin = new Thickness(0, 6, 0, 2) }; d.Children.Add(x); d.Children.Add(t); popupListe.Children.Add(d);
-            }
+                platz.Children.Clear(); if (b.IsChecked != true) return;
+                var e = Erklaerung(p); e.Margin = new Thickness(0, Kompakt ? 4 : 8, 0, 0);
+                if (p.Risiko > 0) { var m = Marke(RisikoText(p.Risiko), p.Risiko); m.HorizontalAlignment = HorizontalAlignment.Left; m.Margin = new Thickness(0, 0, 0, 4); e.Children.Insert(0, m); }
+                platz.Children.Add(e);
+            };
+            b.Click += (o, e) =>
+            {
+                if (b.IsChecked == true) popupOffen.Add(k); else popupOffen.Remove(k); zeig(); if (b.IsChecked != true) return;
+                // Was gerade aufging, rückt so weit wie möglich ins Bild, der Name bleibt dabei sichtbar.
+                UpdateLayout(); var oben = z.TranslatePoint(new Point(), popupListe).Y; var unten = oben + z.ActualHeight;
+                if (unten > popupRolle.VerticalOffset + popupRolle.ViewportHeight) popupRolle.ScrollToVerticalOffset(Math.Min(oben, unten - popupRolle.ViewportHeight));
+            };
+            var d = new DockPanel(); d.Children.Add(x); d.Children.Add(b); d.Children.Add(t); z.Children.Add(d); z.Children.Add(platz); zeig();
+            var r = new Border { Child = z, Padding = new Thickness(0, luft, 0, luft), BorderThickness = new Thickness(0, 0, 0, 1) }; Farbe(r, Border.BorderBrushProperty, "Rand"); return r;
         }
 
         // Wird nur entfernt oder gelöscht, sagt das der Knopf selbst.
@@ -122,7 +189,7 @@ namespace WinUtilityTools
         void Verwirf(string k)
         {
             var i = auftrag.FindIndex(p => p.K == k); auftrag.RemoveAll(p => p.K == k); Zeichne();
-            FokusAuf(auftrag.Count == 0 ? navHier : (UIElement)((DockPanel)popupListe.Children[Math.Min(i, auftrag.Count - 1)]).Children[0]);
+            FokusAuf(auftrag.Count == 0 ? navHier : (UIElement)PopupKnopf("x:" + auftrag[Math.Min(i, auftrag.Count - 1)].K) ?? popupKopf);
         }
 
         // ---------- Versionsmenü ----------
