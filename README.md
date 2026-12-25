@@ -16,7 +16,7 @@ irm https://raw.githubusercontent.com/nilszh/win-utility-tools/main/start.ps1 | 
 
 The program needs administrator rights. The .exe is not signed, so Windows SmartScreen may warn you the first time you start it. Every release lists its SHA256 checksum.
 
-WUT starts in English. To switch to German, open **Settings** and choose **Deutsch** at the top.
+WUT starts in English. To switch to German, click the gear in the lower left (**Settings**) and choose **Deutsch** at the top.
 
 ## Features
 

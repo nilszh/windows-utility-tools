@@ -16,7 +16,7 @@ irm https://raw.githubusercontent.com/nilszh/win-utility-tools/main/start.ps1 | 
 
 Das Programm braucht Administratorrechte. Die .exe ist nicht signiert, deshalb kann Windows SmartScreen beim ersten Start warnen. Die SHA256-Prüfsumme steht bei jedem Release.
 
-WUT startet auf Englisch. Für Deutsch öffnest du **Settings** und wählst ganz oben **Deutsch**.
+WUT startet auf Englisch. Für Deutsch klickst du unten links auf das Zahnrad (**Settings**) und wählst ganz oben **Deutsch**.
 
 ## Funktionen
 
