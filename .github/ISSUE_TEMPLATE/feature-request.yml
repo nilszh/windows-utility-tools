@@ -1,0 +1,43 @@
+name: Feature request
+description: Suggest a tweak, a tool or another function for Win Utility Tools.
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Requests in German are welcome too. / Anfragen auf Deutsch sind auch willkommen.
+
+        Issues are public, so please do not enter any private data. Check screenshots and registry exports for names and paths as well. To request a program, please use the program request form instead.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Type of request
+      options:
+        - Tweak (change a Windows setting)
+        - Tool (repair, power, DNS and similar)
+        - Other function
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Description
+      description: What should Win Utility Tools be able to do? For a tweak, please add the Windows version if it matters.
+    validations:
+      required: true
+  - type: textarea
+    id: benefit
+    attributes:
+      label: Benefit
+      description: What problem does this solve, or what gets easier?
+    validations:
+      required: true
+  - type: textarea
+    id: reference
+    attributes:
+      label: Source or registry path
+      description: Optional. A link to documentation, or the registry path with value name and data.
+      placeholder: HKCU\Software\...
+    validations:
+      required: false

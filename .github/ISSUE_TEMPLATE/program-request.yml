@@ -1,0 +1,64 @@
+name: Program request
+description: Suggest a program that Win Utility Tools should be able to install.
+title: "[Program] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Requests in German are welcome too. / Anfragen auf Deutsch sind auch willkommen.
+
+        Issues are public, so please do not enter any private data. Please request one program per issue.
+  - type: input
+    id: program-name
+    attributes:
+      label: Program name
+      placeholder: Firefox
+    validations:
+      required: true
+  - type: input
+    id: website
+    attributes:
+      label: Official website
+      description: The developer's own page, not a download portal.
+      placeholder: https://www.example.com
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: WinGet ID, Store ID or GitHub project
+      description: "Optional. To find a WinGet or Store ID, run `winget search <name>` in a terminal and copy the value from the ID column."
+      placeholder: Mozilla.Firefox, 9NBLGGH4NNS1 or owner/project
+    validations:
+      required: false
+  - type: dropdown
+    id: category
+    attributes:
+      label: Category
+      description: Where should the program appear in the list?
+      options:
+        - Browsers
+        - Communication
+        - Launchers & games
+        - Media
+        - Utilities
+        - Development
+        - Runtimes & drivers
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: reason
+    attributes:
+      label: Why should it be added?
+      description: One or two sentences are enough. What does it do, and who is it useful for?
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you submit
+      options:
+        - label: This program is not in Win Utility Tools yet, and I found no existing request for it in the open and closed issues.
+          required: true
