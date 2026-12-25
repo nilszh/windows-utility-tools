@@ -15,7 +15,7 @@
   ["Mozilla.Thunderbird","Thunderbird","E-Mail und Kalender"],
   ["Telegram.TelegramDesktop","Telegram","Messenger mit Cloud-Speicher"],
   ["TeamSpeakSystems.TeamSpeakClient","TeamSpeak 3","Sprachchat über eigene Server"],
-  ["TeamSpeakSystems.TeamSpeakClient.Beta.6","TeamSpeak 6","Nachfolger von TeamSpeak 3, noch Beta"],
+  ["https://teamspeak.com/de/downloads/","TeamSpeak 6","Nachfolger von TeamSpeak 3, noch Beta"],
   ["Zoom.Zoom","Zoom","Videokonferenzen"],
   ["Element.Element","Element","Chat über das Matrix-Netzwerk"]
 ],
