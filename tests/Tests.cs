@@ -32,7 +32,7 @@ namespace WinUtilityTools
             {
                 Sprachwahl(); Texte(); Quelltext();
                 // Alles in beiden Sprachen: Die Logik darf nicht davon abhängen.
-                foreach (var de in new[] { false, true }) { Sprache.Deutsch = de; Listen(); Rueckgaengig(); Kleines(); Umzug(); Sortierung(); Deinstallieren(); Updates(); Versionen(); Ordner(); Weg(); }
+                foreach (var de in new[] { false, true }) { Sprache.Deutsch = de; Listen(); Rueckgaengig(); Skripte(); Kleines(); Umzug(); Sortierung(); Deinstallieren(); Updates(); Versionen(); Ordner(); Weg(); }
             }
             finally { Weg(); }
             Console.WriteLine(gut + " bestanden, " + fehler + " fehlgeschlagen");
@@ -118,9 +118,9 @@ namespace WinUtilityTools
             }
             finally { Fenster.Einstellungen = echt; }
             var fehlt = new Meldung("English", "Deutsch"); Sprache.Deutsch = false; Ist(fehlt.Message == "English" && Sprache.Anzahl(1, "a", "b", "c", "d") == "1 a" && Sprache.Anzahl(0, "a", "b", "c", "d") == "0 b", "englische Meldung und Mehrzahl"); Ist(Sprache.Setze("x «a b|c» y «d|e»") == "x a b y d", "Teile englisch");
-            Ist(Fenster.Groesse(1610612736) == "1.5 GB" && Fenster.Groesse(5242880) == "5 MB", "englische Größe"); var tw = Json.Lade<Dictionary<string, Tweak[]>>("tweaks.json"); Func<string> reihe = () => string.Join("|", AbisZ.Gruppen(tw, t => t.Name)["Explorer"].Select(t => t.id)); var en = reihe(); Ist(en == "auswahlkaesten|dieserpc|dateiendungen|versteckte", "englische Reihenfolge: " + en);
+            Ist(Fenster.Groesse(1610612736) == "1.5 GB" && Fenster.Groesse(5242880) == "5 MB", "englische Größe"); var tw = Json.Lade<Dictionary<string, Tweak[]>>("tweaks.json"); Func<string> reihe = () => string.Join("|", AbisZ.Gruppen(tw, t => t.Name)["Explorer"].Select(t => t.id)); var en = reihe(); Ist(en == "startseite|auswahlkaesten|dieserpc|dateiendungen|versteckte|ordnertyp", "englische Reihenfolge: " + en);
             Sprache.Deutsch = true; Ist(fehlt.Message == "Deutsch" && Sprache.Anzahl(1, "a", "b", "c", "d") == "1 c" && Sprache.Anzahl(2, "a", "b", "c", "d") == "2 d", "deutsche Meldung und Mehrzahl"); Ist(Sprache.Setze("x «a b|c» y «d|e»") == "x c y e" && Sprache.Setze(null) == null, "Teile deutsch");
-            Ist(Fenster.Groesse(1610612736) == "1,5 GB", "deutsche Größe"); Ist(reihe() == "auswahlkaesten|dateiendungen|dieserpc|versteckte", "deutsche Reihenfolge: " + reihe());
+            Ist(Fenster.Groesse(1610612736) == "1,5 GB", "deutsche Größe"); Ist(reihe() == "auswahlkaesten|ordnertyp|dateiendungen|dieserpc|startseite|versteckte", "deutsche Reihenfolge: " + reihe());
             foreach (var de in new[] { true, false }) { Sprache.Deutsch = de; Ist(Zeit.Voll(new DateTime(2026, 12, 5, 7, 8, 9)) == "05-12-2026 07:08:09" && Zeit.Datum(new DateTime(2026, 12, 5)) == "05-12-2026", "Datum in beiden Sprachen gleich"); }
         }
 
@@ -148,10 +148,12 @@ namespace WinUtilityTools
             var w = Json.Lade<Dictionary<string, Werkzeug[]>>("werkzeuge.json").Values.SelectMany(x => x).ToList();
             // Windows Server, zum Beispiel auf GitHub, hat keine Systemwiederherstellung.
             var server = (Registrierung.Lies(@"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion", "InstallationType") as string) != "Client";
+            Ist(w.Select(x => x.id).Distinct().Count() == w.Count, "Werkzeug-Kennungen eindeutig");
             foreach (var x in w)
             {
                 Ist((x.befehl == null) != (x.starten == null), "Werkzeug " + x.id);
-                if (x.starten != null && !(server && x.starten == "rstrui.exe")) Ist(File.Exists(Ausfuehrer.System32(x.starten)), "Datei " + x.starten);
+                if (x.starten != null && x.starten.StartsWith("shell:")) Ist(Registrierung.Gibt(@"HKLM\SOFTWARE\Classes\CLSID\" + x.starten.Substring(x.starten.IndexOf('{'))), "Ordner " + x.starten);
+                else if (x.starten != null && !(server && x.starten == "rstrui.exe")) Ist(File.Exists(Ausfuehrer.System32(x.starten)), "Datei " + x.starten);
             }
             var sk = string.Join(",", w.Select(x => x.befehl).Concat(t.Select(x => x.befehl)).Concat(t.Select(x => x.rueck)).Where(x => x != null).Select(Sprache.Setze).Select(s => "'" + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(s)) + "'"));
             Ausfuehrer.PowerShell("foreach($s in " + sk + "){$f=$null;[void][Management.Automation.Language.Parser]::ParseInput([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($s)),[ref]$null,[ref]$f);if($f){throw $f[0].Message}}", null);
@@ -160,6 +162,67 @@ namespace WinUtilityTools
             foreach (var p in Json.Lade<Dictionary<string, string[]>>("profile.json").SelectMany(x => x.Value))
                 Ist(t.Any(x => "t:" + x.id == p) || alle.Any(x => "p:" + x[0] == p) || ap.Any(x => "a:" + x[0] == p), "Profil-Eintrag " + p);
             Ist(Json.Lade<Hersteller[]>("hersteller.json").All(h => { Uri u; return Uri.TryCreate(Sprache.Setze(h.url), UriKind.Absolute, out u) && u.Scheme == "https"; }), "Hersteller-Adressen");
+        }
+
+        // OneDrive und Energieplan mit Attrappen: Registry-Pfade zeigen auf den Testschlüssel, Programme sind Funktionen im Skript. Nichts davon erreicht Windows.
+        static void Skripte()
+        {
+            var w = Json.Lade<Dictionary<string, Werkzeug[]>>("werkzeuge.json").Values.SelectMany(x => x).ToDictionary(x => x.id);
+            foreach (var x in w.Values.Where(x => x.id.StartsWith("dns-") && x.id != "dns-auto"))
+            {
+                var ip = Regex.Matches(x.befehl, "'([0-9a-f.:]+)'").Cast<Match>().Select(m => System.Net.IPAddress.Parse(m.Groups[1].Value)).ToList();
+                Ist(ip.Distinct().Count() == 4 && ip.Take(2).All(a => a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork) && ip.Skip(2).All(a => a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6) && x.text.All(t => t.StartsWith(ip[0].ToString())), "zwei IPv4- und zwei IPv6-Adressen " + x.id);
+            }
+
+            const string einzel = B + @"\HKCU\Microsoft\Windows\CurrentVersion\Uninstall\OneDriveSetup.exe", alle = B + @"\HKLM\Microsoft\Windows\CurrentVersion\Uninstall\OneDriveSetup.exe", ordner = B + @"\HKCU\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders", profile = B + @"\HKLM\Microsoft\Windows NT\CurrentVersion\ProfileList";
+            var temp = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "wut-onedrive-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(temp); var exe = System.IO.Path.Combine(temp, "OneDriveSetup.exe"); File.WriteAllText(exe, "");
+            var lauf = System.IO.Path.Combine(temp, "lauf.txt"); Func<string, string, string> eins = (signatur, weg) =>
+            {
+                var s = Sprache.Setze(w["onedrive"].befehl).Replace("HKCU:\\Software", "HKCU:\\Software\\" + wurzel + "\\HKCU").Replace("HKLM:\\SOFTWARE", "HKCU:\\Software\\" + wurzel + "\\HKLM").Replace("'HKLM:*'", "'*\\HKLM\\*'");
+                Ist(!s.Contains("HKLM:"), "Probe bleibt im Testschlüssel");
+                s = "$env:OneDrive = 'C:\\Probe\\Wolke'; $env:OneDriveConsumer = $env:OneDriveCommercial = $null\nfunction Start-Sleep {}\nfunction Get-AuthenticodeSignature { [pscustomobject]@{ Status = '" + signatur + "'; SignerCertificate = [pscustomobject]@{ Subject = 'CN=x, O=Microsoft Corporation, C=US' } } }\nfunction Start-Process { param($FilePath, $ArgumentList, [switch]$PassThru) [IO.File]::WriteAllText('" + lauf + "', \"PROBE $ArgumentList\"); " + weg + "; $o = [pscustomobject]@{}; $o | Add-Member ScriptMethod WaitForExit { param($ms) $true }; $o }\n" + s;
+                File.Delete(lauf); string aus; try { aus = Ausfuehrer.PowerShell(s, null); } catch (InvalidOperationException x) { aus = "FEHLER " + x.Message; }
+                return File.Exists(lauf) ? File.ReadAllText(lauf) + " " + aus : aus; // Ob das Deinstallationsprogramm gestartet worden wäre, steht vorn.
+            };
+            const string loesche = "Remove-Item $e";
+            try
+            {
+                Registrierung.Schreib(ordner, "Desktop", @"C:\Probe\Desktop", RegistryValueKind.ExpandString); Registrierung.Schreib(profile + @"\S-1-5-21-1", "ProfileImagePath", System.IO.Path.Combine(temp, "anderes"), RegistryValueKind.ExpandString);
+                Ist(eins("Valid", loesche).Contains(T("is not installed", "ist nicht installiert")), "OneDrive fehlt");
+                Registrierung.Schreib(einzel, "UninstallString", "\"" + exe + "\"  /uninstall ", RegistryValueKind.String);
+                foreach (var p in new[] { @"C:\Probe\Wolke\Desktop", @"C:\Probe\OneDrive\Desktop", @"C:\Probe\OneDrive - Firma\Desktop", @"C:\Probe\Wolke" })
+                {
+                    Registrierung.Schreib(ordner, "Desktop", p, RegistryValueKind.ExpandString); var r = eins("Valid", loesche); Ist(r.Contains(p) && r.StartsWith("FEHLER") && !r.Contains("PROBE") && Registrierung.Gibt(einzel), "umgeleiteter Ordner bricht ab: " + p + ": " + r);
+                }
+                Registrierung.Schreib(ordner, "Desktop", @"C:\Probe\Wolke7\Desktop", RegistryValueKind.ExpandString);
+                var f = eins("NotSigned", loesche); Ist(f.Contains(T("signature", "Signatur")) && !f.Contains("PROBE"), "ohne Signatur nicht gestartet: " + f);
+                f = eins("Valid", ""); Ist(f.Contains("PROBE") && f.Contains(T("could not be removed", "ließ sich nicht entfernen")), "Fehlschlag wird gemeldet: " + f);
+                f = eins("Valid", loesche); Ist(f.Trim() == "PROBE /uninstall" && !Registrierung.Gibt(einzel), "OneDrive für einen Benutzer: " + f);
+                Registrierung.Schreib(alle, "UninstallString", "\"" + exe + "\"  /uninstall  /allusers ", RegistryValueKind.String); Directory.CreateDirectory(System.IO.Path.Combine(temp, @"anderes\OneDrive\Dokumente"));
+                f = eins("Valid", loesche); Ist(f.StartsWith("FEHLER") && !f.Contains("PROBE") && Registrierung.Gibt(alle), "Dateien eines anderen Kontos brechen ab: " + f);
+                Directory.Delete(System.IO.Path.Combine(temp, @"anderes\OneDrive\Dokumente")); f = eins("Valid", loesche); Ist(f.Trim() == "PROBE /uninstall /allusers" && !Registrierung.Gibt(alle), "OneDrive für alle Benutzer: " + f);
+            }
+            finally { Directory.Delete(temp, true); }
+
+            const string an = "381b4222-f694-41f0-9685-ff5bb260df2e", ult = "e9a42b02-d5df-448d-aa00-03f14749eb61", eigen = "b5fe4c79-ec92-4e6d-9d57-5fcaf8e50879";
+            // Liefert „aktiver Plan|vorhandene Pläne“ nach dem Skript, davor eine mögliche Meldung.
+            Func<string, string, string, bool, string> plan = (id, aktiv, da, sperre) =>
+            {
+                var s = "$global:da = [Collections.ArrayList]@('" + da.Replace(",", "','") + "'); $global:aktiv = '" + aktiv + "'\nfunction powercfg.exe {\n  $global:LASTEXITCODE = 0\n  switch ($args[0]) {\n    '/list' { $da }\n    '/getactivescheme' { \"GUID: $aktiv (x)\" }\n    '/duplicatescheme' { [void]$da.Add($args[2]) }\n    '/setactive' { if ($da -contains $args[1] -and -not ($" + (sperre ? "true" : "false") + " -and $args[1] -ne '" + an + "')) { $global:aktiv = $args[1] } else { $global:LASTEXITCODE = 1 } }\n    '/delete' { if ($aktiv -eq $args[1]) { $global:LASTEXITCODE = 1 } else { $da.Remove($args[1]) } }\n    default { throw 'unbekannt' }\n  }\n}\nif ((Get-Command powercfg.exe).CommandType -ne 'Function') { throw 'Attrappe fehlt' }\ntry {\n" + Sprache.Setze(w[id].befehl) + "\n} catch { Write-Output ('FEHLER ' + $_.Exception.Message) }\nWrite-Output (\"ENDE $aktiv|\" + ($da -join ','))";
+                return Ausfuehrer.PowerShell(s, null);
+            };
+            Ist(plan("ultimativ", an, an, false).Contains("ENDE " + eigen + "|" + an + "," + eigen), "Plan angelegt und aktiv"); Ist(plan("ultimativ", an, an + "," + eigen, false).Contains("ENDE " + eigen + "|" + an + "," + eigen), "Plan nicht doppelt");
+            Ist(plan("ultimativ", an, an + "," + ult, false).Contains("ENDE " + ult + "|" + an + "," + ult), "vorhandener Plan von Windows"); var z = plan("ultimativ", an, an, true); Ist(z.Contains("FEHLER " + T("Windows does not allow", "Windows lässt")) && z.TrimEnd().EndsWith("ENDE " + an + "|" + an), "nicht erlaubt: alles wie vorher: " + z);
+            Ist(plan("ultimativweg", eigen, an + "," + eigen, false).TrimEnd().EndsWith("ENDE " + an + "|" + an), "Plan entfernt"); Ist(plan("ultimativweg", ult, an + "," + ult, false).TrimEnd().EndsWith("ENDE " + an + "|" + an + "," + ult), "Plan von Windows bleibt"); Ist(plan("ultimativweg", "probe", an + ",probe", false).TrimEnd().EndsWith("ENDE probe|" + an + ",probe"), "anderer Plan bleibt aktiv");
+
+            // Jeder neue Registry-Tweak einmal hin und zurück, umgelenkt in den Testschlüssel.
+            foreach (var t in Json.Lade<Dictionary<string, Tweak[]>>("tweaks.json").Values.SelectMany(x => x).Where(x => new[] { "startseite", "ordnertyp", "akkuprozent", "benachrichtigungen", "numlock", "spielmodus", "speicheroptimierung", "wpbt" }.Contains(x.id)))
+            {
+                var probe = new Tweak { id = t.id, name = t.name, text = t.text, reg = t.reg.Select(r => { var e = RegEintrag.Lies(r); return B + @"\Tweaks\" + e.Pfad + "|" + e.Name + "|" + e.Wert + "|" + e.Standard + (e.Text ? "|s" : ""); }).ToArray() };
+                Ist(!TweakKern.Aktiv(probe), "vorher aus " + t.id); TweakKern.Einschalten(probe); Ist(TweakKern.Aktiv(probe), "eingeschaltet " + t.id); TweakKern.Ausschalten(probe); Ist(!TweakKern.Aktiv(probe) && !Registrierung.Gibt(B + @"\Tweaks"), "Spuren weg " + t.id);
+                var erst = RegEintrag.Lies(probe.reg[0]); Registrierung.Schreib(erst.Pfad, erst.Name, erst.Text ? (object)"77" : 77, erst.Text ? RegistryValueKind.String : RegistryValueKind.DWord); TweakKern.Einschalten(probe); TweakKern.Ausschalten(probe);
+                Ist(Registrierung.AlsText(Registrierung.Lies(erst.Pfad, erst.Name)) == "77", "eigener Wert zurück " + t.id); Registry.CurrentUser.DeleteSubKeyTree(@"Software\" + wurzel + @"\Tweaks", false);
+            }
         }
 
         static void Rueckgaengig()

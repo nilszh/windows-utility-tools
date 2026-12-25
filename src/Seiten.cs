@@ -672,6 +672,7 @@ namespace WinUtilityTools
         {
             if (w.starten != null)
             {
+                if (w.starten.StartsWith("shell:")) { Ausfuehrer.Oeffne(w.starten); return; } // Ordner von Windows, zum Beispiel „Drucker“
                 try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Ausfuehrer.System32(w.starten)) { UseShellExecute = true }); }
                 catch (System.ComponentModel.Win32Exception x) { Melde(Sprache.T("Could not be opened: ", "Ließ sich nicht öffnen: ") + x.Message); }
                 return;
