@@ -90,6 +90,8 @@ namespace WinUtilityTools
         readonly HashSet<string> offen = new HashSet<string>();
         internal HashSet<string> installiert, vorhandeneApps;
         internal List<Installiertes> aufDemPc;
+        internal Dictionary<string, Datum> appDaten = new Dictionary<string, Datum>(); // je App-Paket, siehe Entfernbar
+        internal bool neuesteZuerst = Merker.Lies(Einstellungen, "Reihenfolge") == "neueste";
         internal List<ProgrammUpdate> updates; internal List<Ungeprueft> updatesOffen = new List<Ungeprueft>();
         internal List<AutostartEintrag> autostart = new List<AutostartEintrag>(); bool autostartDa;
         internal Func<List<AutostartEintrag>> holeAutostart = () => Autostart.Lies(); // Tests setzen Probe-Orte ein.
@@ -116,7 +118,7 @@ namespace WinUtilityTools
                 x => { aufDemPc = x.Item1; foreach (var b in x.Item2) if (b.Value != null) bilder[b.Key] = b.Value; Bereinige(); });
             Lade("Programm-Updates", () => { var offen = new List<Ungeprueft>(); var l = GitHubUpdates.Alle(AlleProgramme, offen, frisch); return Tuple.Create(l, l.ToDictionary(u => u, u => Symbole.Lade(Symbole.PfadFuer(u.Name.TrimEnd('…', ' ')))), offen); },
                 x => { updates = x.Item1; updatesOffen = x.Item3; ImageSource b; foreach (var u in x.Item2) if (u.Value != null && !(bilder.TryGetValue("p:" + u.Key.Id, out b) && b != null)) bilder["p:" + u.Key.Id] = u.Value; }, "Übersicht");
-            Lade("Windows-Apps", () => WindowsApps.Vorhanden(Admin()), x => { vorhandeneApps = x; Bereinige(); }, "Programme", "Deinstallieren");
+            Lade("Windows-Apps", () => { var da = WindowsApps.Vorhanden(Admin()); return Tuple.Create(da, WindowsApps.Daten(AlleProgramme.Select(p => AppPaket(p, da)).Where(a => a != null))); }, x => { vorhandeneApps = x.Item1; appDaten = x.Item2; Bereinige(); }, "Programme", "Deinstallieren");
             Lade("Aufräumen", () => { foreach (var m in muell) m.Groesse = m.Messe(); return true; }, x => muellFertig = true, "Übersicht");
             Lade("Autostart", holeAutostart, x => { autostart = x; autostartDa = true; foreach (var a in x) if (a.Bild != null) bilder["s:" + a.Schluessel] = a.Bild; Bereinige(); }, "Übersicht", "Verlauf");
             Lade("Wiederherstellung", Wiederherstellung.Liste, x => punkte = x);
@@ -179,9 +181,9 @@ namespace WinUtilityTools
             if (vorhandeneApps != null) foreach (var p in AlleProgramme.Where(IstInstalliert))
             {
                 var app = AppPaket(p, vorhandeneApps);
-                if (app != null) l.Add(new Installiertes { Name = p[1], App = app, Symbol = "p:" + p[0] });
+                Datum d; if (app != null) l.Add(new Installiertes { Datum = appDaten.TryGetValue(app, out d) ? d : null, Name = p[1], App = app, Symbol = "p:" + p[0] });
             }
-            return l.OrderBy(p => p.Name, AbisZ.Regel).ToList();
+            return Installierte.Sortiert(l, neuesteZuerst);
         }
 
         // ---------- Posten ----------
@@ -205,7 +207,7 @@ namespace WinUtilityTools
             return new Posten { K = p.K, Name = () => p.Name, Art = () => Sprache.T("Uninstall program", "Programm deinstallieren"), VerlaufArt = () => Sprache.T("Program uninstalled", "Programm deinstalliert"), Tun = z => Installierte.Entferne(p, z),
                 Was = () => p.App != null ? Sprache.T("The app is removed for all users. To get it back, you have to install it again.", "Die App wird für alle Benutzer entfernt. Zurück bekommst du sie nur, wenn du sie neu installierst.")
                     : Sprache.T("WUT starts the program's own uninstaller through WinGet. Some programs open their own window for this. To get the program back, you have to install it again.", "WUT startet über WinGet das eigene Deinstallationsprogramm. Manche Programme öffnen dafür ein eigenes Fenster. Zurück bekommst du das Programm nur, wenn du es neu installierst."),
-                Details = () => p.App != null ? Sprache.T("App package ", "App-Paket ") + p.App : (string.IsNullOrEmpty(p.Version) ? "" : "Version " + p.Version + "\n") + (string.IsNullOrEmpty(p.Hersteller) ? "" : Sprache.T("Publisher: ", "Hersteller: ") + p.Hersteller + "\n") + string.Join("\n", p.Arp) };
+                Details = () => ((p.App != null ? Sprache.T("App package ", "App-Paket ") + p.App + "\n" : "") + (string.IsNullOrEmpty(p.Version) ? "" : "Version " + p.Version + "\n") + (string.IsNullOrEmpty(p.Hersteller) ? "" : Sprache.T("Publisher: ", "Hersteller: ") + p.Hersteller + "\n") + (p.Datum == null ? "" : p.Datum.Text + "\n") + string.Join("\n", p.Arp)).TrimEnd('\n') };
         }
         internal static Posten PostenProgramm(string[] p)
         {
@@ -500,16 +502,16 @@ namespace WinUtilityTools
 
         // ---------- Suche ----------
         StackPanel ergebnisse; Action fuelle;
-        void Suche(Action<StackPanel> f, params Button[] knoepfe)
+        void Suche(Action<StackPanel> f, params FrameworkElement[] knoepfe)
         {
-            var d = new DockPanel(); if (!knoepfe.Any(b => b.Tag != null)) ergebnisseNeu = null;
+            var d = new DockPanel(); if (!knoepfe.Any(b => b.Tag is List<string>)) ergebnisseNeu = null;
             // Neben den Knöpfen bleibt genug Platz zum Tippen, sonst rutschen sie unter das Suchfeld.
             var r = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right }; foreach (var b in knoepfe) r.Children.Add(b);
             DockPanel.SetDock(r, Dock.Right); d.Children.Add(r); double breite = 0;
             d.SizeChanged += (o, e) =>
             {
                 breite = Math.Max(breite, r.Children.Cast<UIElement>().Sum(x => x.DesiredSize.Width)); var eng = e.NewSize.Width - breite < 180;
-                DockPanel.SetDock(r, eng ? Dock.Bottom : Dock.Right); foreach (Button b in r.Children) b.Margin = new Thickness(8, eng ? 8 : 0, 0, 0);
+                DockPanel.SetDock(r, eng ? Dock.Bottom : Dock.Right); foreach (FrameworkElement b in r.Children) b.Margin = new Thickness(8, eng ? 8 : 0, 0, 0);
             };
             var t = new TextBox { Text = suche }; AutomationProperties.SetName(t, Sprache.T("Search", "Suchen"));
             var h = Text(Sprache.T("Search", "Suchen"), "Leise"); h.IsHitTestVisible = false; h.Margin = new Thickness(16, 0, 0, 0); h.Visibility = suche == "" ? Visibility.Visible : Visibility.Hidden;
@@ -690,10 +692,23 @@ namespace WinUtilityTools
                 foreach (var y in l)
                 {
                     var x = y; var v = Text(x.Fest ? Sprache.T("Can't be removed", "Nicht entfernbar") : x.Version ?? "", stil == "technik" && !x.Fest ? "Ak" : "Leise", false, "FsKlein"); v.Margin = new Thickness(12, 0, 0, 0);
-                    var z = Zeile(Symbol(x.Symbol ?? x.K, x.Name), x.Name, null, 0, false, v); var c = Haken(x.K, (x.Name + " " + x.Version).Trim(), z, () => PostenEntfernen(x));
+                    var am = x.Datum == null ? null : x.Datum.Text;
+                    var z = Zeile(Symbol(x.Symbol ?? x.K, x.Name), x.Name, am, 0, false, v); var c = Haken(x.K, (x.Name + " " + x.Version).Trim() + (am == null ? "" : ", " + am), z, () => PostenEntfernen(x));
                     if (x.Fest) { c.IsEnabled = false; Graue(z); } i.Children.Add(c);
                 }
-            });
+            }, Sortierwahl());
+        }
+        // Neben dem Suchfeld. Nur die Liste wird neu gefüllt: Suche, Vorgemerktes und Fokus bleiben.
+        FrameworkElement Sortierwahl()
+        {
+            var t = Text(Sprache.T("Sort by", "Sortieren"), "Leise", false, "FsKlein"); var s = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right }; s.Children.Add(t);
+            Func<string, string, bool, Seitenknopf> wahl = (text, name, neueste) =>
+            {
+                var k = new Seitenknopf { Content = text, Style = (Style)FindResource("Wahl"), Margin = new Thickness(8, 0, 0, 0), Offen = neuesteZuerst == neueste }; AutomationProperties.SetName(k, name); s.Children.Add(k); return k;
+            };
+            var a = wahl(Sprache.T("Name", "Name"), Sprache.T("Sort by name", "Nach Name sortieren"), false); var n = wahl(Sprache.T("Newest first", "Neueste zuerst"), Sprache.T("Sort by date, newest first", "Nach Datum sortieren, neueste zuerst"), true);
+            Action<bool> stelle = neueste => { if (neuesteZuerst == neueste) return; neuesteZuerst = neueste; a.Offen = !neueste; n.Offen = neueste; Merker.Schreib(Einstellungen, "Reihenfolge", neueste ? "neueste" : "name"); FuelleErgebnisse(); };
+            a.Click += (o, e) => stelle(false); n.Click += (o, e) => stelle(true); return s;
         }
 
         void SeiteUpdates()

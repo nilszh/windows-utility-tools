@@ -27,6 +27,7 @@ namespace WinUtilityTools
             Console.OutputEncoding = System.Text.Encoding.UTF8;
             Protokoll.Aus = true; // Das echte Protokoll bleibt unberührt.
             if (a.Length > 2 && a[0] == "--setup-probe") return SetupProbe(a);
+            if (a.Length == 2 && a[0] == "--datei-probe") return DateiProbe(a[1]);
             // Kein Lauf fragt die echte GitHub-API, sonst ist deren Stundenlimit schnell aufgebraucht.
             GitHub.Api = Ersatz.Starte();
             if (a.Length > 1) { wurzel = "WUT-Test-" + a[1]; Weg(); try { if (a[1].StartsWith("setup")) Setupbilder(a[0], a[1]); else Bilder(a[0], a[1]); } finally { Weg(); } Console.WriteLine(a[1] + ": " + fehler + " fehlgeschlagen"); return fehler; }
@@ -37,7 +38,7 @@ namespace WinUtilityTools
                 var nurSetup = a.Length == 1 && a[0] == "setup"; if (nurSetup) { Quelltext(); foreach (var de in new[] { false, true }) { Sprache.Deutsch = de; Setuptests(); Weg(); Portabel(); Weg(); Selbstupdate(); Weg(); } Console.WriteLine(gut + " bestanden, " + fehler + " fehlgeschlagen"); return fehler == 0 ? 0 : 1; }
                 Sprachwahl(); Texte(); Quelltext();
                 // Alles in beiden Sprachen: Die Logik darf nicht davon abhängen.
-                foreach (var de in new[] { false, true }) { Sprache.Deutsch = de; Listen(); Rueckgaengig(); Skripte(); Kleines(); Umzug(); Sortierung(); Deinstallieren(); Knopftexte(); Updates(); Versionen(); Abfragen(); Direktes(); Ordner(); Isos(); Startpruefung(); Startloeschen(); Weg(); Setuptests(); Weg(); Portabel(); Weg(); Selbstupdate(); Weg(); Erklaerungen(); Weg(); }
+                foreach (var de in new[] { false, true }) { Sprache.Deutsch = de; Listen(); Rueckgaengig(); Skripte(); Kleines(); Umzug(); Sortierung(); Deinstallieren(); Installationsdatum(); Zwischendateien(); Knopftexte(); Updates(); Versionen(); Abfragen(); Direktes(); Ordner(); Isos(); Startpruefung(); Startloeschen(); Weg(); Setuptests(); Weg(); Portabel(); Weg(); Selbstupdate(); Weg(); Erklaerungen(); Weg(); }
             }
             finally { Weg(); }
             Console.WriteLine(gut + " bestanden, " + fehler + " fehlgeschlagen");
@@ -1078,7 +1079,7 @@ namespace WinUtilityTools
             // Jede Seite im kleinsten Fenster.
             f.Width = f.MinWidth; f.Height = f.MinHeight; foreach (var n in f.SeitenNamen) { f.Oeffne(n); Pumpe(120); Knips(f, System.IO.Path.Combine(ordner, "klein-" + n + ".png")); } f.Width = 1240; f.Height = 800;
             f.Oeffne("Einstellungen"); Pumpe(100); Ist(Steht(f, T("not affiliated with Microsoft", "gehört nicht zu Microsoft")), "Hinweis zu Microsoft"); f.Height = 1300; Pumpe(200); foreach (Laufart x in Enum.GetValues(typeof(Laufart))) { Lage.Art = x; f.Oeffne("Übersicht"); f.Oeffne("Einstellungen"); Pumpe(100); Ist(Steht(f, Lage.ArtName) && Steht(f, Lage.ArtText) && Steht(f, Lage.DatenText), "Einstellungen nennen Art und Datenort: " + x); Lesbar(f, "einstellungen-" + x); } Lage.Art = Laufart.Einzeln; f.Oeffne("Einstellungen"); Pumpe(100); Knips(f, System.IO.Path.Combine(ordner, "einstellungen-" + stil + ".png")); f.Height = 800; Pumpe(100);
-            foreach (var h in stil == "technik" ? new[] { "dark" } : new[] { "light", "dark" }) { f.Stelle(stil, "Türkis", h, false); Boxen(f, System.IO.Path.Combine(ordner, "boxen-" + stil + "-" + h)); Startbilder(f, System.IO.Path.Combine(ordner, "start-" + stil + "-" + h)); Popupdetails(f, System.IO.Path.Combine(ordner, "details-" + stil + "-" + h)); }
+            foreach (var h in stil == "technik" ? new[] { "dark" } : new[] { "light", "dark" }) { f.Stelle(stil, "Türkis", h, false); Boxen(f, System.IO.Path.Combine(ordner, "boxen-" + stil + "-" + h)); Startbilder(f, System.IO.Path.Combine(ordner, "start-" + stil + "-" + h)); Popupdetails(f, System.IO.Path.Combine(ordner, "details-" + stil + "-" + h)); Datumsseite(f, System.IO.Path.Combine(ordner, "datum-" + stil + "-" + h)); }
             Bewegt(); Umschalten(f, de);
             Reihenfolge(f, System.IO.Path.Combine(ordner, "reihenfolge-" + stil));
             foreach (var h in stil == "technik" ? new[] { "dark" } : new[] { "light", "dark" }) { f.Stelle(stil, "Türkis", h, false); UntenLinks(f, System.IO.Path.Combine(ordner, "unten-" + stil + "-" + h)); }
@@ -1474,7 +1475,7 @@ namespace WinUtilityTools
             lief = false; string punkt = null; Func<System.Threading.Tasks.Task> probe = () => f.Fuehre(new List<Posten> { new Posten { K = "x:3", Name = () => "Probe", Art = () => "Probe", Tun = z => { lief = true; } } }, true);
             f.machePunkt = n => { throw new InvalidOperationException("Probe 42."); };
             var a3 = probe(); Pumpe(250); Klick(f, T("Apply now", "Jetzt anwenden")); Pumpe(400); Ist(Steht(f, "Probe 42.") && !lief, "ohne Punkt wird nichts geändert"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-keinpunkt.png")); Klick(f, T("Cancel", "Abbrechen")); Pumpe(300); Ist(!lief && a3.IsCompleted, "Abbrechen nach gescheitertem Punkt ändert nichts");
-            var a4 = probe(); Pumpe(250); Klick(f, T("Apply now", "Jetzt anwenden")); Pumpe(400); Klick(f, T("Continue anyway", "Trotzdem fortfahren")); Pumpe(600); Ist(lief, "nur mit Zustimmung geht es ohne Punkt weiter"); Klick(f, T("Close", "Schließen"));
+            var a4 = probe(); Pumpe(250); Klick(f, T("Apply now", "Jetzt anwenden")); for (var w = 0; w < 100 && !Da(f, T("Continue anyway", "Trotzdem fortfahren")); w++) Pumpe(100); Ist(!lief, "ohne Punkt wartet es auf die Zustimmung"); Klick(f, T("Continue anyway", "Trotzdem fortfahren")); for (var w = 0; w < 100 && !lief; w++) Pumpe(100); Pumpe(500); Ist(lief, "nur mit Zustimmung geht es ohne Punkt weiter"); Klick(f, T("Close", "Schließen"));
             lief = false; f.machePunkt = n => { if (!lief) punkt = n; }; var a5 = probe(); Pumpe(250); Klick(f, T("Apply now", "Jetzt anwenden")); for (var w = 0; w < 100 && !lief; w++) Pumpe(100); Pumpe(500); Ist(lief && punkt == T("Win Utility Tools: before Probe", "Win Utility Tools: vor Probe"), "Punkt kommt vor der Änderung"); Klick(f, T("Close", "Schließen"));
             Klick(f, Alle<System.Windows.Controls.Primitives.ToggleButton>(f).Select(x => System.Windows.Automation.AutomationProperties.GetName(x)).First(x => x.EndsWith(T(" queued", " vorgemerkt")))); Klick(f, T("Discard all", "Alle verwerfen")); Ist(!Da(f, T("Apply", "Anwenden")), "Profil verworfen");
             var ende = DateTime.Now.AddSeconds(60); do Pumpe(300); while (!f.Bereit && DateTime.Now < ende);

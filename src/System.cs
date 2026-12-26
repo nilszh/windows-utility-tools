@@ -28,22 +28,20 @@ namespace WinUtilityTools
         static readonly Regex IdMuster = new Regex(@"^[A-Za-z0-9][A-Za-z0-9.+_-]*$");
         public static bool Gueltig(string id) { return IdMuster.IsMatch(id); }
 
-        static Lauf Rufe(string a, string quelle, Action<string> zeile)
+        static Lauf Rufe(string a, string quelle, Action<string> zeile, Action<System.Diagnostics.Process> gestartet = null)
         {
             if (!Da) throw new Meldung("WinGet is missing. You can repair it under “Tools”.", "WinGet fehlt. Unter „Werkzeuge“ kannst du es reparieren.");
-            return Ausfuehrer.Starte(Exe, a + Still + (quelle == null ? "" : " --source " + quelle), zeile);
+            return Ausfuehrer.Starte(Exe, a + Still + (quelle == null ? "" : " --source " + quelle), zeile, null, gestartet);
         }
 
         public static HashSet<string> Installiert()
         {
-            var datei = Path.Combine(Lage.Temp, "wut-" + Guid.NewGuid().ToString("N") + ".json");
-            try
+            using (var datei = new Zwischendatei(".json"))
             {
-                Rufe("export -o \"" + datei + "\"", "winget", null);
-                if (!File.Exists(datei)) throw new Meldung("WinGet did not return a program list.", "WinGet hat keine Programmliste geliefert.");
-                return LiesExport(File.ReadAllText(datei));
+                Rufe("export -o \"" + datei.Pfad + "\"", "winget", null, datei.Gestartet);
+                if (!File.Exists(datei.Pfad)) throw new Meldung("WinGet did not return a program list.", "WinGet hat keine Programmliste geliefert.");
+                return LiesExport(File.ReadAllText(datei.Pfad));
             }
-            finally { File.Delete(datei); }
         }
 
         public static HashSet<string> LiesExport(string json)
@@ -118,10 +116,34 @@ namespace WinUtilityTools
         }
     }
 
+    // Wann ein Programm installiert wurde. Ersatz: Das ist nicht bekannt, der Tag ist die letzte Änderung des Eintrags oder des Ordners.
+    public class Datum
+    {
+        public readonly DateTime Tag; public readonly bool Ersatz;
+        Datum(DateTime tag, bool ersatz) { Tag = tag; Ersatz = ersatz; }
+        public string Text { get { return (Ersatz ? Sprache.T("Last changed on ", "Zuletzt geändert am ") : Sprache.T("Installed on ", "Installiert am ")) + Zeit.Datum(Tag); } }
+
+        // Vor 1995 gab es kein Windows mit dieser Liste, und in der Zukunft hat niemand etwas installiert. Beides ist ein Fehler des Installers.
+        public static Datum Aus(DateTime d, bool ersatz) { return d.Year >= 1995 && d <= DateTime.Now ? new Datum(d.Date, ersatz) : null; }
+        // „InstallDate“ schreibt jeder Installer selbst: JJJJMMTT, manche als Sekunden seit 1970 oder als M/TT/JJJJ.
+        public static Datum Lies(string wert)
+        {
+            DateTime d;
+            if (Regex.IsMatch(wert, @"^[0-9]{10}\z")) return Aus(new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(long.Parse(wert)).ToLocalTime(), false);
+            return DateTime.TryParseExact(wert, new[] { "yyyyMMdd", "M/d/yyyy" }, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out d) ? Aus(d, false) : null;
+        }
+        // Aus mehreren Einträgen eines Programms: die älteste Installation, sonst die neueste Änderung.
+        public static Datum Aus(IEnumerable<Datum> alle)
+        {
+            var l = alle.Where(d => d != null).OrderBy(d => d.Tag).ToList();
+            return l.FirstOrDefault(d => !d.Ersatz) ?? l.LastOrDefault();
+        }
+    }
+
     // Ein Eintrag aus den Uninstall-Schlüsseln, so wie er in der Registry steht.
-    public class ArpEintrag { public string Arp, Name, Version, Hersteller, Icon; public bool Versteckt, Fest, Msi; }
+    public class ArpEintrag { public Datum Datum; public string Arp, Name, Version, Hersteller, Icon; public bool Versteckt, Fest, Msi; }
     // Ein Programm auf der Seite „Deinstallieren“. App ist gesetzt, wenn es ein Appx-Paket ist.
-    public class Installiertes { public string Name, Version, Hersteller, Icon, App, Symbol; public string[] Arp = new string[0]; public bool Fest; public string K { get { return "d:" + (App ?? Arp[0]); } } }
+    public class Installiertes { public Datum Datum; public string Name, Version, Hersteller, Icon, App, Symbol; public string[] Arp = new string[0]; public bool Fest; public string K { get { return "d:" + (App ?? Arp[0]); } } }
 
     public static class Installierte
     {
@@ -151,7 +173,7 @@ namespace WinUtilityTools
             var msi = t("WindowsInstaller") == "1"; var i = Regex.Replace(t("DisplayIcon"), @",\s*-?\d+\s*$", "").Trim('"', ' ');
             if (i.Length == 0) i = AusOrdner(t("InstallLocation").Trim('"', ' '));
             if (i.Length == 0 && msi) i = MsiIcon(arp.Substring(arp.LastIndexOf('\\') + 1));
-            return new ArpEintrag { Arp = arp, Name = t("DisplayName"), Version = t("DisplayVersion"), Hersteller = t("Publisher"), Icon = Regex.IsMatch(i, @"\.(exe|ico)$", RegexOptions.IgnoreCase) ? i : null, Msi = msi,
+            return new ArpEintrag { Datum = Datum.Lies(t("InstallDate")) ?? Datum.Aus(Registrierung.Geaendert(u), true), Arp = arp, Name = t("DisplayName"), Version = t("DisplayVersion"), Hersteller = t("Publisher"), Icon = Regex.IsMatch(i, @"\.(exe|ico)$", RegexOptions.IgnoreCase) ? i : null, Msi = msi,
                 Versteckt = t("SystemComponent") == "1" || t("ParentKeyName") != "", Fest = t("NoRemove") == "1" || (!msi && t("UninstallString") == "" && t("QuietUninstallString") == "") };
         }
         static string AusOrdner(string o) { try { var p = o.Length == 0 ? "" : Path.Combine(o, "app.ico"); return p.Length > 0 && File.Exists(p) ? p : ""; } catch (ArgumentException) { return ""; } }
@@ -170,8 +192,14 @@ namespace WinUtilityTools
         {
             return alle.Where(e => e.Name != "" && !e.Versteckt && !Projekt.Eigenes(e.Name))
                 .GroupBy(e => e.Name.ToUpperInvariant() + "\n" + e.Version + "\n" + e.Hersteller)
-                .Select(g => { var t = g.OrderBy(e => e.Msi).ToList(); return new Installiertes { Name = t[0].Name, Version = t[0].Version, Hersteller = t[0].Hersteller, Icon = t.Select(e => e.Icon).FirstOrDefault(x => x != null), Arp = t.Select(e => e.Arp).ToArray(), Fest = t.Any(e => e.Fest || !Winget.ArpGueltig(e.Arp)) }; })
+                .Select(g => { var t = g.OrderBy(e => e.Msi).ToList(); return new Installiertes { Datum = Datum.Aus(t.Select(e => e.Datum)), Name = t[0].Name, Version = t[0].Version, Hersteller = t[0].Hersteller, Icon = t.Select(e => e.Icon).FirstOrDefault(x => x != null), Arp = t.Select(e => e.Arp).ToArray(), Fest = t.Any(e => e.Fest || !Winget.ArpGueltig(e.Arp)) }; })
                 .OrderBy(p => p.Name, AbisZ.Regel).ThenBy(p => p.Version, AbisZ.Regel).ToList();
+        }
+
+        // Bei gleichem Tag und ohne Datum gilt der Name.
+        public static List<Installiertes> Sortiert(IEnumerable<Installiertes> l, bool neueste)
+        {
+            return l.OrderByDescending(p => neueste && p.Datum != null ? p.Datum.Tag : DateTime.MinValue).ThenBy(p => p.Name, AbisZ.Regel).ThenBy(p => p.Version, AbisZ.Regel).ToList();
         }
 
         public static void Entferne(Installiertes p, Action<string> z)
@@ -460,6 +488,45 @@ namespace WinUtilityTools
             var t = Ausfuehrer.PowerShell("Get-AppxPackage " + (alleNutzer ? "-AllUsers " : "") + "| ForEach-Object Name | Sort-Object -Unique", null);
             return new HashSet<string>(t.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).Select(s => s.Trim()), StringComparer.OrdinalIgnoreCase);
         }
+        // Wann die Pakete installiert wurden. Windows nennt es je Paket, sonst zählt die letzte Änderung des Paketordners.
+        public static Dictionary<string, Datum> Daten(IEnumerable<string> namen)
+        {
+            var l = new HashSet<string>(namen, StringComparer.OrdinalIgnoreCase); var zeiten = Zeiten(l);
+            return l.ToDictionary(n => n, n => Datum.Aus(zeiten[n].Select(z => Datum.Aus(z, false)).Concat(Ordner(n).Select(OrdnerDatum))), StringComparer.OrdinalIgnoreCase);
+        }
+        internal static Datum OrdnerDatum(string ordner)
+        {
+            // Fehlt der Ordner, nennt Windows das Jahr 1601. Das fällt in Datum.Aus heraus.
+            try { return Datum.Aus(Directory.GetLastWriteTime(ordner), true); } catch (IOException) { return null; } catch (UnauthorizedAccessException) { return null; } catch (ArgumentException) { return null; } catch (NotSupportedException) { return null; }
+        }
+        static IEnumerable<string> Ordner(string name)
+        {
+            var l = new List<string>();
+            try
+            {
+                using (var k = Registry.CurrentUser.OpenSubKey(Symbole.Pakete))
+                    if (k != null) foreach (var n in k.GetSubKeyNames().Where(x => x.StartsWith(name + "_", StringComparison.OrdinalIgnoreCase))) using (var u = k.OpenSubKey(n)) { var o = u == null ? null : u.GetValue("PackageRootFolder") as string; if (!string.IsNullOrEmpty(o)) l.Add(o); }
+            }
+            catch (IOException) { } catch (UnauthorizedAccessException) { } catch (System.Security.SecurityException) { }
+            return l;
+        }
+        // Die Paketverwaltung von Windows, ohne Verweis beim Bauen angesprochen. Klappt etwas nicht, fehlt nur das Datum.
+        static ILookup<string, DateTime> Zeiten(ICollection<string> namen)
+        {
+            var l = new List<KeyValuePair<string, DateTime>>();
+            try
+            {
+                Func<string, string, Type> art = (raum, name) => Type.GetType(raum + "." + name + ", " + raum + ", ContentType=WindowsRuntime", true);
+                var verwaltung = art("Windows.Management.Deployment", "PackageManager"); var paket = art("Windows.ApplicationModel", "Package"); var kennung = art("Windows.ApplicationModel", "PackageId");
+                foreach (var p in (System.Collections.IEnumerable)verwaltung.GetMethod("FindPackagesForUser", new[] { typeof(string) }).Invoke(Activator.CreateInstance(verwaltung), new object[] { "" }))
+                {
+                    try { var n = (string)kennung.GetProperty("Name").GetValue(paket.GetProperty("Id").GetValue(p, null), null); if (namen.Contains(n)) l.Add(new KeyValuePair<string, DateTime>(n, ((DateTimeOffset)paket.GetProperty("InstalledDate").GetValue(p, null)).LocalDateTime)); }
+                    catch (System.Reflection.TargetInvocationException) { } // ein beschädigtes Paket
+                }
+            }
+            catch (Exception x) { Protokoll.Schreib(Sprache.T("Install dates of the apps: ", "Installationsdaten der Apps: ") + x.Message); }
+            return l.ToLookup(x => x.Key, x => x.Value, StringComparer.OrdinalIgnoreCase);
+        }
         public static void Entferne(string name)
         {
             if (!Winget.Gueltig(name)) throw new ArgumentException(Sprache.T("Invalid app name: ", "Ungültiger App-Name: ") + name);
@@ -660,13 +727,13 @@ namespace WinUtilityTools
         public static string PfadFuer(string name) { return Anzeige().Where(x => x.Value != null && x.Key.StartsWith(name, StringComparison.OrdinalIgnoreCase)).OrderBy(x => x.Key.Length).Select(x => x.Value).FirstOrDefault(); }
         public static void Vergiss() { anzeige = null; }
 
+        internal const string Pakete = @"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages";
         // Icon einer Windows-App aus ihrem Paketordner.
         public static ImageSource App(string name)
         {
-            const string pakete = @"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages";
             try
             {
-                using (var k = Registry.CurrentUser.OpenSubKey(pakete))
+                using (var k = Registry.CurrentUser.OpenSubKey(Pakete))
                 {
                     if (k == null) return null;
                     foreach (var n in k.GetSubKeyNames().Where(x => x.StartsWith(name + "_", StringComparison.OrdinalIgnoreCase)))

@@ -37,6 +37,10 @@
       <Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="{DynamicResource Ak}"/><Setter Property="Opacity" Value="0.85"/></Trigger>
     </Style.Triggers>
   </Style>
+  <!-- Für Seitenknöpfe nebeneinander, von denen immer einer gilt. -->
+  <Style x:Key="Wahl" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+    <Style.Triggers><Trigger Property="Tag" Value="hier"><Setter Property="Background" Value="{DynamicResource Zart}"/><Setter Property="BorderBrush" Value="{DynamicResource Ak}"/></Trigger></Style.Triggers>
+  </Style>
   <!-- Wie „Haupt“, aber für Knöpfe, die nur etwas entfernen. -->
   <Style x:Key="HauptWeg" TargetType="Button" BasedOn="{StaticResource Haupt}">
     <Setter Property="Background" Value="{DynamicResource Rot}"/>

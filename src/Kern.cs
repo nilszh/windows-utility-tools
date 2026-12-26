@@ -175,6 +175,14 @@ namespace WinUtilityTools
         static extern int RegQueryValueExW(Microsoft.Win32.SafeHandles.SafeRegistryHandle k, string name, IntPtr frei, out int art, byte[] daten, ref int laenge);
         [DllImport("advapi32.dll", CharSet = CharSet.Unicode)]
         static extern int RegSetValueExW(Microsoft.Win32.SafeHandles.SafeRegistryHandle k, string name, int frei, int art, byte[] daten, int laenge);
+        [DllImport("advapi32.dll", CharSet = CharSet.Unicode)]
+        static extern int RegQueryInfoKeyW(Microsoft.Win32.SafeHandles.SafeRegistryHandle k, IntPtr klasse, IntPtr klasseLaenge, IntPtr frei, IntPtr schluessel, IntPtr schluesselLaenge, IntPtr klassenLaenge, IntPtr werte, IntPtr namenLaenge, IntPtr datenLaenge, IntPtr rechte, out long geaendert);
+        // Wann sich zuletzt ein Wert oder Unterschlüssel geändert hat. Liest nur. Unbekannt ist DateTime.MinValue.
+        public static DateTime Geaendert(RegistryKey k)
+        {
+            long t; var n = IntPtr.Zero;
+            return RegQueryInfoKeyW(k.Handle, n, n, n, n, n, n, n, n, n, n, out t) == 0 && t > 0 ? DateTime.FromFileTime(t) : DateTime.MinValue;
+        }
         static void Pruefe(int code) { if (code != 0) throw new System.ComponentModel.Win32Exception(code); }
 
         // null, wenn es den Wert nicht gibt.
@@ -477,11 +485,37 @@ namespace WinUtilityTools
 
     public class Lauf { public int Code; public string Text; }
 
+    // Eine Datei im Temp-Ordner, die ein anderes Programm füllt. Endet WUT vorher, wird dieses Programm beendet,
+    // sonst schriebe es die Datei erst danach und niemand räumte sie weg.
+    public sealed class Zwischendatei : IDisposable
+    {
+        public readonly string Pfad;
+        readonly object schloss = new object(); Process laeuft; bool zu;
+        public Zwischendatei(string endung)
+        {
+            Pfad = Path.Combine(Lage.Temp, "wut-" + Guid.NewGuid().ToString("N") + endung);
+            AppDomain.CurrentDomain.ProcessExit += Ende;
+        }
+        public void Gestartet(Process p) { lock (schloss) { laeuft = p; if (zu) Halte(); } }
+        void Ende(object o, EventArgs e)
+        {
+            lock (schloss) { zu = true; Halte(); }
+            // Windows gibt die Datei manchmal erst einen Moment später frei. Für alles zusammen bleiben beim Beenden zwei Sekunden.
+            for (int i = 0; i < 10; i++) try { File.Delete(Pfad); return; } catch (IOException) { System.Threading.Thread.Sleep(50); } catch (UnauthorizedAccessException) { System.Threading.Thread.Sleep(50); }
+        }
+        void Halte()
+        {
+            try { if (laeuft != null && !laeuft.HasExited) { laeuft.Kill(); laeuft.WaitForExit(1000); } }
+            catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { }
+        }
+        public void Dispose() { AppDomain.CurrentDomain.ProcessExit -= Ende; File.Delete(Pfad); }
+    }
+
     public static class Ausfuehrer
     {
         public static string System32(string datei) { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), datei); }
 
-        public static Lauf Starte(string exe, string argumente, Action<string> zeile, Func<bool> halt = null)
+        public static Lauf Starte(string exe, string argumente, Action<string> zeile, Func<bool> halt = null, Action<Process> gestartet = null)
         {
             Protokoll.Schreib("Start: " + Path.GetFileName(exe) + " " + (argumente.Contains("-EncodedCommand") ? Sprache.T("(script)", "(Skript)") : argumente));
             var alles = new StringBuilder();
@@ -497,7 +531,7 @@ namespace WinUtilityTools
                     if (zeile != null) zeile(z.Trim());
                 };
                 p.OutputDataReceived += h; p.ErrorDataReceived += h;
-                p.Start(); p.BeginOutputReadLine(); p.BeginErrorReadLine();
+                p.Start(); if (gestartet != null) gestartet(p); p.BeginOutputReadLine(); p.BeginErrorReadLine();
                 while (halt != null && !p.WaitForExit(200)) if (halt()) { try { p.Kill(); } catch (InvalidOperationException) { } break; }
                 p.WaitForExit();
                 Protokoll.Schreib(Sprache.T("End: code ", "Ende: Code ") + p.ExitCode);

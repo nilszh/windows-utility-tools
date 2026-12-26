@@ -42,7 +42,7 @@ namespace WinUtilityTools
         }
     }
 
-    // Ein Knopf, der eine Seite öffnet und zeigt, ob sie offen ist. Vorleseprogramme erfahren das als „ausgewählt“.
+    // Ein Knopf, der eine Seite oder Reihenfolge wählt und zeigt, ob sie gerade gilt. Vorleseprogramme erfahren das als „ausgewählt“.
     public class Seitenknopf : Button
     {
         bool offen;
@@ -68,7 +68,7 @@ namespace WinUtilityTools
             // Wie ein Klick, damit derselbe Weg läuft.
             public void Select() { if (!IsEnabled()) throw new ElementNotEnabledException(); if (!IsSelected) ((Seitenknopf)Owner).OnClick(); }
             public void AddToSelection() { Select(); }
-            public void RemoveFromSelection() { if (IsSelected) throw new InvalidOperationException(); } // Eine Seite ist immer offen.
+            public void RemoveFromSelection() { if (IsSelected) throw new InvalidOperationException(); } // Eine Wahl gilt immer.
         }
     }
 
