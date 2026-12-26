@@ -74,7 +74,7 @@ namespace WinUtilityTools
                 GitHub.ImOrdner(d => { File.WriteAllText(d, "x"); Ist(d.StartsWith(ersatz) && Path.GetFileName(d) == "setup.exe", "Installer im Ersatzordner"); }); Ist(reste() == 0, "Installer-Ersatz weg");
 
                 // Lässt sich nicht anlegen: An der Stelle liegt eine Datei.
-                File.WriteAllText(Path.Combine(o, "Datei"), "x"); Lage.Temp = Path.Combine(o, @"Datei\Temp"); using (var d = new Zwischendatei(".json")) { Ist(d.Pfad.StartsWith(ersatz), "nicht anlegbar: Ersatz"); File.WriteAllText(d.Pfad, "x"); Zugesperrt(Path.GetDirectoryName(d.Pfad), false); } Ist(reste() == 0, "Ersatz weg");
+                File.WriteAllText(Path.Combine(o, "Datei"), "x"); Lage.Temp = Path.Combine(o, @"Datei\Temp"); using (var d = new Zwischendatei(".json")) { Ist(d.Pfad.StartsWith(ersatz), "nicht anlegbar: Ersatz"); File.WriteAllText(d.Pfad, "x"); Zugesperrt(Path.GetDirectoryName(d.Pfad), Fenster.Admin()); } Ist(reste() == 0, "Ersatz weg");
                 // Schreiben verboten.
                 Lage.Temp = Path.Combine(o, "Zu"); Directory.CreateDirectory(Lage.Temp); var verbot = new FileSystemAccessRule(Ich, FileSystemRights.CreateFiles | FileSystemRights.CreateDirectories, AccessControlType.Deny); var recht = Directory.GetAccessControl(Lage.Temp); recht.AddAccessRule(verbot); Directory.SetAccessControl(Lage.Temp, recht);
                 try { using (var d = new Zwischendatei(".json")) Ist(d.Pfad.StartsWith(ersatz), "schreibgeschützt: Ersatz"); } finally { recht.RemoveAccessRule(verbot); Directory.SetAccessControl(Lage.Temp, recht); }
