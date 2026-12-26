@@ -44,7 +44,7 @@ WUT startet auf Englisch. Für Deutsch klickst du unten links auf das Zahnrad (*
 - **Autostart:** festlegen, was mit Windows startet. Defekte Einträge, deren Programm zum Beispiel fehlt, sind markiert und lassen sich zusammen aufräumen. Jeden Eintrag kannst du löschen und über den Verlauf zurückholen.
 - **Windows-Apps, Windows Update, Werkzeuge und Aufräumen**
 - **Installationspaket:** vorgemerkte Programme, Tweaks und Windows-Apps als einzelne .bat für einen anderen PC speichern. Mehr dazu [weiter unten](#installationspaket).
-- **Windows-ISO:** aus einer Original-ISO ein eigenes Installationsmedium für Windows 11 erstellen: ohne vorinstallierte Apps, mit den Treibern dieses PCs oder mit deinen vorgemerkten Tweaks und Programmen. Mehr dazu [weiter unten](#windows-iso).
+- **Windows-ISO:** Windows 11 bei Microsoft herunterladen und daraus oder aus einer vorhandenen ISO ein eigenes Installationsmedium erstellen: ohne vorinstallierte Apps, mit den Treibern dieses PCs oder mit deinen vorgemerkten Tweaks und Programmen. Mehr dazu [weiter unten](#windows-iso).
 - **Wiederherstellung:** Wiederherstellungspunkte erstellen, laden und löschen. Vor jeder Änderung am System legt das Programm einen Punkt an, wenn du den Haken in der Bestätigung nicht entfernst.
 - **Updates:** Das Programm sucht beim Start auf GitHub nach einer neuen Version und installiert sie auf Wunsch. Die Suche lässt sich ausschalten. Ein Klick auf die Version unten links sucht von Hand, installiert das Update oder wechselt zu einer älteren Version (ab 0.4.0, bei der portablen Version ab 0.7.0). Darunter führen drei Symbole zum GitHub-Projekt, zur Webseite und zu Ko-Fi.
 - **Verlauf:** vor jedem Tweak werden die bisherigen Werte gesichert und lassen sich zurückholen, ebenso gelöschte Autostart-Einträge
@@ -64,8 +64,11 @@ Nichts wird sofort geändert. Alles sammelt sich unten rechts als Auftrag und wi
 
 ## Windows-ISO
 
-Lade die Original-ISO bei Microsoft und wähle sie in WUT aus. WUT liest sie nur und speichert das Ergebnis als neue ISO-Datei.
+Lass WUT Windows 11 herunterladen oder wähle eine Original-ISO, die du schon hast. WUT liest das Original nur und speichert das Ergebnis als neue ISO-Datei.
 
+- „Herunterladen“ fragt denselben Dienst von Microsoft wie das Media Creation Tool und schickt nichts über deinen PC mit. Wie bei jedem Download sieht Microsoft deine IP-Adresse. Du wählst die Sprache und x64 oder ARM64. Um Windows zu benutzen, brauchst du eine gültige Lizenz.
+- Microsoft bietet diese Datei als ESD an, nicht als ISO. WUT vergleicht sie mit Größe und SHA-256-Prüfsumme aus der Liste von Microsoft und baut daraus eine vollständige ISO mit allen Editionen aus der Datei. Das dauert eine Weile und braucht etwa 25 GB freien Speicher auf einem Laufwerk mit NTFS oder exFAT. Übrig bleibt nur die ISO.
+- Den Download kannst du anhalten und später fortsetzen. Ist der Dienst von Microsoft nicht erreichbar, gibt es die fertige ISO weiterhin auf der Webseite von Microsoft.
 - Die neue ISO enthält dieselben Dateien wie das Original, dazu eine Antwortdatei für das Windows Setup (`Autounattend.xml`) und auf Wunsch deine Treiber in `$WinPEDriver$`.
 - Laufwerk und Edition wählst du weiterhin selbst im Windows Setup. Kennwörter und Produktschlüssel trägt WUT nie ein.
 - Unter „Windows-Einrichtung“ kannst du mehr festlegen, alles ist anfangs aus: ein lokales Konto anlegen, ohne Internet einrichten, die Datenschutzfragen überspringen, die automatische Geräteverschlüsselung verhindern und die Hardwareprüfung umgehen. Letzteres unterstützt Microsoft nicht, Updates können ausbleiben.

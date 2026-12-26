@@ -44,7 +44,7 @@ WUT starts in English. To switch to German, click the gear in the lower left (**
 - **Startup:** choose what starts with Windows. Broken entries, for example ones whose program is gone, are marked and can be cleaned up together. You can delete any entry and bring it back from the history.
 - **Windows apps, Windows Update, Tools, and Cleanup**
 - **Installation package:** save the queued programs, tweaks, and Windows apps as a single .bat for another PC. See [below](#installation-package).
-- **Windows ISO:** make your own Windows 11 installation medium from an original ISO: without preinstalled apps, with the drivers of this PC, or with the tweaks and programs you queued. See [below](#windows-iso).
+- **Windows ISO:** download Windows 11 from Microsoft and make your own installation medium from it or from an ISO you already have: without preinstalled apps, with the drivers of this PC, or with the tweaks and programs you queued. See [below](#windows-iso).
 - **Restore:** create, load, and delete restore points. The program creates one before every change to the system, unless you clear the check box in the confirmation.
 - **Updates:** at startup, the program checks GitHub for a new version and installs it if you want. You can turn this check off. Click the version in the lower left to check manually, install the update, or switch to an older version (0.4.0 or later, 0.7.0 or later in the portable version). The three icons below it lead to the GitHub project, the website, and Ko-fi.
 - **History:** your previous values are backed up before every tweak, and you can restore them. The same goes for deleted startup entries.
@@ -64,8 +64,11 @@ Nothing changes right away. Everything you choose is queued in the lower right a
 
 ## Windows ISO
 
-Download the original ISO from Microsoft and choose it in WUT. WUT only reads it and saves the result as a new ISO file.
+Let WUT download Windows 11, or choose an original ISO you already have. WUT only reads the original and saves the result as a new ISO file.
 
+- “Download” asks the same Microsoft service as the Media Creation Tool and sends nothing about your PC. As with every download, Microsoft sees your IP address. You choose the language and x64 or ARM64. You need a valid license to use Windows.
+- Microsoft offers this file as an ESD, not as an ISO. WUT compares it with the size and SHA-256 checksum from Microsoft's list and then builds a complete ISO from it, with all editions in the file. This takes a while and needs about 25 GB of free space on a drive with NTFS or exFAT. Only the ISO remains.
+- You can stop the download and continue it later. If Microsoft's service can't be reached, the finished ISO is still available on Microsoft's website.
 - The new ISO holds the same files as the original, plus an answer file for Windows Setup (`Autounattend.xml`) and, if you want, your drivers in `$WinPEDriver$`.
 - You still choose the drive and the edition yourself in Windows Setup. WUT never adds passwords or product keys.
 - Under “Windows setup” you can choose more, all off by default: create a local account, set up without internet, skip the privacy questions, prevent automatic device encryption, and bypass the hardware check. Microsoft doesn't support the last one, and updates may not arrive.
