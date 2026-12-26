@@ -38,6 +38,7 @@ namespace WinUtilityTools
             {
                 var nurSetup = a.Length == 1 && a[0] == "setup"; if (nurSetup) { Quelltext(); foreach (var de in new[] { false, true }) { Sprache.Deutsch = de; Setuptests(); Weg(); Portabel(); Weg(); Selbstupdate(); Weg(); } Console.WriteLine(gut + " bestanden, " + fehler + " fehlgeschlagen"); return fehler == 0 ? 0 : 1; }
                 if (a.Length == 1 && a[0] == "iso") { Texte(); Quelltext(); foreach (var de in new[] { false, true }) { Sprache.Deutsch = de; Isos(); Downloads(); Weg(); } Console.WriteLine(gut + " bestanden, " + fehler + " fehlgeschlagen"); return fehler; }
+                if (a.Length == 1 && a[0] == "ohnerechte") { Texte(); Quelltext(); foreach (var de in new[] { false, true }) { Sprache.Deutsch = de; Paketinhalt(); OhneAdminrechte(); Weg(); } Console.WriteLine(gut + " bestanden, " + fehler + " fehlgeschlagen"); return fehler; }
                 if (a.Length == 1 && a[0] == "paket") { Texte(); Quelltext(); foreach (var de in new[] { false, true }) { Sprache.Deutsch = de; Auswahlen(); Weg(); Pakete(); Weg(); } Console.WriteLine(gut + " bestanden, " + fehler + " fehlgeschlagen"); return fehler; }
                 Sprachwahl(); Texte(); Quelltext(); Zugaenge(); AlterStil();
                 // Alles in beiden Sprachen: Die Logik darf nicht davon abhängen.

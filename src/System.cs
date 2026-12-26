@@ -20,7 +20,7 @@ namespace WinUtilityTools
 
     public static class Winget
     {
-        static readonly string Exe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Microsoft\WindowsApps\winget.exe");
+        internal static string Exe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Microsoft\WindowsApps\winget.exe");
         const string Still = " --accept-source-agreements --disable-interactivity";
         // Kennungen wie 9MV0B5HZVK9Z und XPDCJ80KGNRVSS stehen im Microsoft Store.
         internal static string Quelle(string id) { return Regex.IsMatch(id, "^(9[A-Z0-9]{11}|XP[A-Z0-9]{12})$") ? "msstore" : "winget"; }
@@ -32,6 +32,8 @@ namespace WinUtilityTools
         internal static readonly int[] Fertig = { 0, unchecked((int)0x8A15002B), unchecked((int)0x8A150061) };
         internal const int NeustartFehlt = unchecked((int)0x8A150109); // installiert, ein Neustart schließt es ab
 
+        internal const int NurOhneRechte = unchecked((int)0x8A150056); // der Installer verweigert Administratorrechte, zum Beispiel Spotify
+
         // Diese Befehle ruft WUT auf, und dieselben stehen im Installationspaket.
         static string Argumente(string a, string quelle) { return a + Still + (quelle == null ? "" : " --source " + quelle); }
         static string Befehl(string a, string id) { if (!Gueltig(id)) throw new ArgumentException(Sprache.T("Invalid ID: ", "Ungültige Kennung: ") + id); return a + " --id " + id + " --exact"; }
@@ -42,7 +44,25 @@ namespace WinUtilityTools
         static Lauf Rufe(string a, string quelle, Action<string> zeile, Action<System.Diagnostics.Process> gestartet = null)
         {
             if (!Da) throw new Meldung("WinGet is missing. You can repair it under “Tools”.", "WinGet fehlt. Unter „Werkzeuge“ kannst du es reparieren.");
-            return Ausfuehrer.Starte(Exe, Argumente(a, quelle), zeile, null, gestartet);
+            var r = Ausfuehrer.Starte(Exe, Argumente(a, quelle), zeile, null, gestartet);
+            return r.Code == NurOhneRechte ? OhneAdmin(Argumente(a, quelle), r, zeile) : r;
+        }
+
+        // WUT läuft immer mit Administratorrechten, und WinGet gibt sie nicht selbst ab. Deshalb derselbe Befehl noch genau einmal ohne sie. Es zählt dann dieses Ergebnis.
+        internal static Func<string, string, Action<string>, int, OhneRechte.Ergebnis> ohneRechte = OhneRechte.Starte; // Tests setzen hier etwas anderes ein.
+        internal static Func<bool> anderesKonto = () => Konto.Abweichend;
+        static Lauf OhneAdmin(string argumente, Lauf erster, Action<string> zeile)
+        {
+            Protokoll.Schreib(erster.Text); var text = Sprache.T("This program doesn't allow administrator rights. WinGet starts again without them …", "Dieses Programm erlaubt keine Administratorrechte. WinGet startet noch einmal ohne …");
+            Protokoll.Schreib(text); if (zeile != null) zeile(text);
+            OhneRechte.Ergebnis e;
+            try { e = anderesKonto() ? new OhneRechte.Ergebnis { Grund = "account" } : ohneRechte(Exe, argumente, zeile, 10); }
+            catch (System.ComponentModel.Win32Exception x) { throw new Meldung("This program doesn't allow administrator rights, and WinGet could not be started without them: " + x.Message, "Dieses Programm erlaubt keine Administratorrechte, und ohne sie ließ sich WinGet nicht starten: " + x.Message); }
+            if (e.Grund == "account") throw new Meldung("This program doesn't allow administrator rights and would end up in the wrong account, because WUT is running under a different one than you signed in with. Nothing was installed. Sign in with an administrator account and start WUT there.", "Dieses Programm erlaubt keine Administratorrechte und würde im falschen Konto landen, denn WUT läuft unter einem anderen als dem angemeldeten. Es wurde nichts installiert. Melde dich mit einem Administratorkonto an und starte WUT dort.");
+            if (e.Grund == "elevated") throw new Meldung("This program doesn't allow administrator rights, but Windows gives them to every program here. Either User Account Control (UAC) is turned off, or this is the built-in Administrator account. Turn UAC on and restart the PC, or use a different account.", "Dieses Programm erlaubt keine Administratorrechte, aber Windows gibt sie hier jedem Programm. Entweder ist die Benutzerkontensteuerung (UAC) ausgeschaltet, oder das ist das eingebaute Administratorkonto. Schalte UAC ein und starte den PC neu, oder nimm ein anderes Konto.");
+            if (e.Grund != null) throw new Meldung("This program doesn't allow administrator rights. To start it without them, WUT needs the Windows desktop, and that isn't running. Sign in to Windows normally and try again.", "Dieses Programm erlaubt keine Administratorrechte. Um es ohne sie zu starten, braucht WUT den Windows-Desktop, und der läuft nicht. Melde dich normal bei Windows an und versuch es noch einmal.");
+            Protokoll.Schreib(Sprache.T("End: code ", "Ende: Code ") + e.Code);
+            return new Lauf { Code = e.Code, Text = e.Text };
         }
 
         public static HashSet<string> Installiert()

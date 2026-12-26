@@ -56,7 +56,7 @@ namespace WinUtilityTools
             var werte = new Dictionary<string, string>
             {
                 { "KOPF", "::   " + version.ToString(3) + ", " + Zeit.Jetzt() + "\n::\n" + string.Join("\n", inhalt) }, { "VERSION", Text(version.ToString(3)) }, { "ISO", iso ? "$true" : "$false" },
-                { "FERTIG", "@(" + string.Join(", ", Winget.Fertig.Concat(new[] { Winget.NeustartFehlt })) + ")" }, { "NEUSTART", Winget.NeustartFehlt.ToString() }, { "WINGET", Text(reparatur) },
+                { "FERTIG", "@(" + string.Join(", ", Winget.Fertig.Concat(new[] { Winget.NeustartFehlt })) + ")" }, { "NEUSTART", Winget.NeustartFehlt.ToString() }, { "WINGET", Text(reparatur) }, { "OHNERECHTE", Winget.NurOhneRechte.ToString() }, { "QUELLE", Quelle },
                 { "INHALT", string.Join("\n", zeilen.Select(z => "    " + z)) }, { "VORSPANN", Vorspann }
             };
             // In einem Durchgang ersetzt: Eingesetztes wird nicht noch einmal durchsucht.
@@ -64,6 +64,8 @@ namespace WinUtilityTools
             return s.Replace("\r\n", "\n").Replace("\n", "\r\n");
         }
 
+        // Derselbe Code, mit dem WUT ein Programm ohne Adminrechte startet. Die Kommentare gibt es nur auf Deutsch, deshalb bleiben sie weg.
+        static string Quelle { get { return Regex.Replace(Json.Ressource("OhneRechte.cs").TrimStart('\uFEFF').Replace("\r", ""), @"^[ \t]*//.*\n|[ \t]+//.*$", "", RegexOptions.Multiline).Trim(); } }
         static string Programm(string[] p) { return "@{ Art = 'Programm'; Name = " + Text(p[1]) + "; Suche = " + Text(Winget.Suche(p[0])) + "; Befehl = " + Text(Winget.Installation(p[0])) + " }"; }
         static string App(string[] a) { return "@{ Art = 'App'; Name = " + Text(Eintrag.AppName(a)) + "; Id = " + Text(a[0]) + "; Befehl = " + Text(WindowsApps.Skript(a[0]).Replace("\n", "; ")) + " }"; }
         // „vorher“ sind die anderen Modi von Windows Update. Ihre Werte kommen weg, wenn sie gesetzt sind.

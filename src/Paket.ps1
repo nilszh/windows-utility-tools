@@ -26,6 +26,7 @@ $Version = ##VERSION##
 $AusIso = ##ISO##
 $Fertig = ##FERTIG##   # «WinGet: installed or already up to date|WinGet: installiert oder schon aktuell»
 $NeustartFehlt = ##NEUSTART##   # «WinGet: installed, restart missing|WinGet: installiert, Neustart fehlt»
+$NurOhneRechte = ##OHNERECHTE##   # «WinGet: the installer refuses administrator rights|WinGet: Der Installer verweigert Adminrechte»
 $WingetEinrichten = ##WINGET##
 $Schritte = @(
 ##INHALT##
@@ -40,6 +41,7 @@ if (-not $WutDatei) { $WutDatei = $env:WUT_DATEI; $WutArt = $env:WUT_ART }
 $Pause = 5
 $WarteNetz = $(if ($WutArt -eq 'ISO') { 600 } else { 30 })
 $WarteWinget = $(if ($WutArt -eq 'ISO') { 600 } else { 120 })
+$WarteOberflaeche = $(if ($WutArt -eq 'ISO') { 120 } else { 10 })
 $Stand = @{ Code = 0; Log = $null; Sicherung = $null; Gesichert = @{}; Ergebnis = New-Object Collections.ArrayList; Neustart = $false; Explorer = $false }
 
 # ---------- «Tools|Hilfen» ----------
@@ -79,6 +81,28 @@ function Rufe-Winget([string]$Argumente) {
     # «WinGet writes its progress straight to this window.|WinGet zeigt seinen Fortschritt direkt in diesem Fenster.»
     $p = Start-Process $WingetExe $Argumente -NoNewWindow -PassThru; $null = $p.Handle; $p.WaitForExit(); $p.ExitCode
 }
+# «C# code that starts a program without administrator rights, with the rights of the running desktop. Its output comes through a pipe as plain text, so nothing is left behind.|C#-Code, der ein Programm ohne Adminrechte startet, mit den Rechten der laufenden Oberfläche. Die Ausgabe kommt als reiner Text durch eine Pipe, deshalb bleibt nichts zurück.»
+$OhneRechteCode = @'
+##QUELLE##
+'@
+function Starte-OhneRechte([string]$Exe, [string]$Argumente) {
+    if (-not ('WinUtilityTools.OhneRechte' -as [type])) {
+        # «Windows PowerShell compiles through a temporary folder. This one can only be changed by administrators.|Windows PowerShell übersetzt den Code über einen Ordner für Zwischendateien. In diesem können nur Administratoren etwas ändern.»
+        $tmp = $env:TMP; $temp = $env:TEMP
+        try { $env:TMP = $Ordner; $env:TEMP = $Ordner; Add-Type -TypeDefinition $OhneRechteCode } finally { $env:TMP = $tmp; $env:TEMP = $temp }
+    }
+    [WinUtilityTools.OhneRechte]::Starte($Exe, $Argumente, [Action[string]] { param($z) if ($z -notmatch '[\u2580-\u259F]') { Sag "  $z" } }, $WarteOberflaeche)
+}
+# «The same command once more without administrator rights, in the account that is signed in.|Derselbe Befehl noch einmal ohne Adminrechte, im angemeldeten Konto.»
+function Rufe-WingetOhneRechte([string]$Argumente) {
+    Sag '  «This program does not allow administrator rights. WinGet starts again without them …|Dieses Programm erlaubt keine Adminrechte. WinGet startet noch einmal ohne …»'
+    if ($WutSid -and $WutSid -ne (Hole-Sid)) { $e = @{ Grund = 'account' } }
+    else { try { $e = Starte-OhneRechte $WingetExe $Argumente } catch { throw ('«WinGet could not be started without administrator rights|WinGet ließ sich ohne Adminrechte nicht starten»: ' + $_.Exception.GetBaseException().Message) } }
+    if ($e.Grund -eq 'account') { throw '«This program does not allow administrator rights and would end up in the wrong account, because you confirmed with a different one. It was not installed. Sign in with an administrator account and start the package there.|Dieses Programm erlaubt keine Adminrechte und würde im falschen Konto landen, weil du mit einem anderen bestätigt hast. Es wurde nicht installiert. Melde dich mit einem Administratorkonto an und starte das Paket dort.»' }
+    if ($e.Grund -eq 'elevated') { throw '«This program does not allow administrator rights, but Windows gives them to every program here. Either User Account Control (UAC) is turned off, or this is the built-in Administrator account. Turn UAC on and restart the PC, or use a different account.|Dieses Programm erlaubt keine Adminrechte, aber Windows gibt sie hier jedem Programm. Entweder ist die Benutzerkontensteuerung (UAC) ausgeschaltet, oder das ist das eingebaute Administratorkonto. Schalte UAC ein und starte den PC neu, oder nimm ein anderes Konto.»' }
+    if ($e.Grund) { throw '«This program does not allow administrator rights. To start it without them, the package needs the Windows desktop, and that is not running. Sign in to Windows normally and try again.|Dieses Programm erlaubt keine Adminrechte. Um es ohne sie zu starten, braucht das Paket den Windows-Desktop, und der läuft nicht. Melde dich normal bei Windows an und versuch es noch einmal.»' }
+    $e.Code
+}
 function Test-Winget { Test-Path -LiteralPath $WingetExe }
 function Bereite-WingetVor {
     # «Checked only once, and only if there are programs to install.|Nur einmal geprüft, und nur wenn es Programme gibt.»
@@ -94,6 +118,7 @@ function Mach-Programm($s) {
     if ($Stand.Grund) { throw $Stand.Grund }
     if ((Starte-Leise $WingetExe $s.Suche) -eq 0) { return 'schon' }
     $code = Rufe-Winget $s.Befehl
+    if ($code -eq $NurOhneRechte) { $code = Rufe-WingetOhneRechte $s.Befehl }
     if ($code -eq $NeustartFehlt) { $Stand.Neustart = $true }
     if ($Fertig -notcontains $code) { throw ('«WinGet reports an error|WinGet meldet einen Fehler» (0x{0:X8}).' -f $code) }
     'fertig'

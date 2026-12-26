@@ -34,7 +34,7 @@ namespace WinUtilityTools
             public string Dienste { get { return Zeile("dienste.txt"); } } public string Weg { get { return Zeile("weg.txt"); } } public string Energie { get { return Zeile("energie.txt"); } }
             // Alles, was den PC berühren könnte, ist hier ersetzt. Greift ein Ersatz nicht, bricht der Lauf sofort ab.
             string Vorspann { get { return @"
-$Probe = '" + Ort.Replace("'", "''") + @"'; $Ordner = ""$Probe\WUT Package""; $WingetExe = ""$Probe\winget.cmd""; $WingetEinrichten = ''; $Pause = 0; $WarteNetz = 0; $WarteWinget = 0
+$Probe = '" + Ort.Replace("'", "''") + @"'; $Ordner = ""$Probe\WUT Package""; $WingetExe = ""$Probe\winget.cmd""; $WingetEinrichten = ''; $Pause = 0; $WarteNetz = 0; $WarteWinget = 0; $WarteOberflaeche = 0
 function Test-Admin { $true }
 function Test-Windows11 { $true }
 function Test-Netz { $true }
@@ -76,7 +76,7 @@ foreach ($f in 'powercfg.exe', 'Get-AppxPackage', 'Remove-AppxPackage', 'Get-App
         static void Probewert(string pfad, string name, object wert) { using (var k = Registry.CurrentUser.CreateSubKey(Paketprobe.Baum + "\\" + pfad)) k.SetValue(name, wert); }
 
         static readonly string[] Paketmodi = { "u:update-sicherheit", "u:update-aus" };
-        static void Pakete() { Paketinhalt(); Paketablauf(); Paketfehler(); Paketrechte(); Paketzeichen(); PaketIso(); }
+        static void Pakete() { Paketinhalt(); Paketablauf(); OhneAdminrechte(); Paketfehler(); Paketrechte(); Paketzeichen(); PaketIso(); }
 
         // ---------- Was hineinkommt ----------
         static void Paketinhalt()
@@ -134,6 +134,73 @@ foreach ($f in 'powercfg.exe', 'Get-AppxPackage', 'Remove-AppxPackage', 'Get-App
                 o.VergissRufe(); File.Delete(o.Ort + "\\Valve.Steam.code"); var dienste = o.Dienste; foreach (var x in new[] { "Google.Chrome", "Mozilla.Firefox" }) File.WriteAllText(o.Ort + "\\" + x + ".da", ""); r = o.Laufe(skript, "/s", null, ordner);
                 Ist(r.Code == 0 && o.Installiert.SequenceEqual(new[] { "Valve.Steam" }) && o.Dienste == dienste, "zweiter Start holt nur das Fehlende nach: " + r.Code + " " + string.Join("|", o.Installiert)); Ist(r.Text.Contains(T("Done: 1, already in place: " + (k.Length - 1) + ", failed: 0", "Fertig: 1, war schon so: " + (k.Length - 1) + ", nicht geklappt: 0")), "Zusammenfassung beim zweiten Start"); Ist(Directory.GetFiles(o.Ablage, "Backup_*.reg").Length == 1, "ohne Änderung keine neue Sicherung");
             }
+        }
+
+        // ---------- Installer, die keine Adminrechte erlauben ----------
+        // Der erste Lauf ist die Attrappe, der zweite ohne Adminrechte ist nachgestellt. Es wird nie etwas installiert.
+        static void OhneAdminrechte()
+        {
+            var verboten = Winget.NurOhneRechte.ToString(); Ist(Winget.NurOhneRechte.ToString("X8") == "8A150056", "der richtige Code"); const string id = "Spotify.Spotify"; string konto = T("wrong account", "falschen Konto"), uac = "(UAC)", desktop = T("the Windows desktop", "den Windows-Desktop"), hinweis = T("starts again without", "startet noch einmal ohne");
+
+            // In WUT: Installieren, Aktualisieren und Entfernen.
+            var exe = Winget.Exe; var echt = Winget.ohneRechte; var anders = Winget.anderesKonto;
+            using (var o = new Paketprobe()) try
+            {
+                Winget.Exe = o.Winget; var zweite = new List<string>(); var zeilen = new List<string>(); OhneRechte.Ergebnis erg = null; Exception wirf = null; Winget.anderesKonto = () => false;
+                Winget.ohneRechte = (x, a, z, w) => { Ist(x == o.Winget && w > 0, "startet nur WinGet"); zweite.Add(a); if (wirf != null) throw wirf; z("Zeile ohne Rechte"); return erg; };
+                var u = new ProgrammUpdate { Id = id, Name = "Spotify", Alt = "1", Neu = "2" };
+                Func<string, OhneRechte.Ergebnis, Action, string> lauf = (code, e, tu) => { o.VergissRufe(); zweite.Clear(); zeilen.Clear(); erg = e; File.WriteAllText(o.Ort + "\\" + id + ".code", code); try { tu(); return "ok"; } catch (InvalidOperationException x) { return x.Message; } };
+                Func<int, OhneRechte.Ergebnis> mit = c => new OhneRechte.Ergebnis { Code = c, Text = "Text vom zweiten Lauf\n" }; Action rein = () => Winget.Installiere(id, zeilen.Add), neu = () => Winget.Aktualisiere(u, zeilen.Add);
+                foreach (var tu in new[] { rein, neu })
+                {
+                    var r = lauf(verboten, mit(0), tu); Ist(r == "ok" && o.Rufe.Length == 1 && zweite.Count == 1 && zweite[0] == o.Rufe[0] && zeilen.Any(z => z.Contains(hinweis)) && zeilen.Contains("Zeile ohne Rechte"), "genau einmal derselbe Befehl ohne Adminrechte: " + r + " " + string.Join("|", o.Rufe) + " / " + string.Join("|", zweite));
+                    r = lauf(verboten, mit(1603), tu); Ist(r.Contains("0x00000643") && r.Contains("Text vom zweiten Lauf") && zweite.Count == 1, "das Ergebnis des zweiten Laufs zählt: " + r); r = lauf(verboten, mit(Winget.NurOhneRechte), tu); Ist(r.Contains("0x8A150056") && zweite.Count == 1, "kein dritter Versuch: " + r);
+                    foreach (var f in Winget.Fertig) Ist(lauf(verboten, mit(f), tu) == "ok", "auch hier ist schon aktuell kein Fehler: " + f.ToString("X8"));
+                    foreach (var c in new[] { "0", "-1978335189", "1603", "5", "-1978335145", "-1978335147" }) { lauf(c, mit(0), tu); Ist(zweite.Count == 0 && o.Rufe.Length == 1 && !zeilen.Any(z => z.Contains(hinweis)), "anderer Code, kein zweiter Weg: " + c); }
+                    foreach (var g in new[] { new[] { "account", konto }, new[] { "elevated", uac }, new[] { "shell", desktop } }) { r = lauf(verboten, new OhneRechte.Ergebnis { Grund = g[0] }, tu); Ist(r.Contains(g[1]) && !r.Contains("0x"), "verständliche Meldung, " + g[0] + ": " + r); }
+                    wirf = new System.ComponentModel.Win32Exception(1058); r = lauf(verboten, null, tu); wirf = null; Ist(r.Contains(new System.ComponentModel.Win32Exception(1058).Message) && r.Contains(T("could not be started", "nicht starten")), "der Start selbst scheitert: " + r);
+                    Winget.anderesKonto = () => true; r = lauf(verboten, mit(0), tu); Winget.anderesKonto = () => false; Ist(r.Contains(konto) && zweite.Count == 0, "anderes Konto: nichts gestartet: " + r);
+                }
+                bool nein = false; try { Winget.Installiere("a & calc", zeilen.Add); } catch (ArgumentException) { nein = true; } Ist(nein, "ungültige Kennung kommt gar nicht so weit");
+            }
+            finally { Winget.Exe = exe; Winget.ohneRechte = echt; Winget.anderesKonto = anders; }
+
+            // Befehlszeile und Pipe wie beim echten zweiten Lauf, nur mit den Rechten dieses Tests.
+            Func<string, string, List<string>, Lauf> roh = (x, a, z) =>
+            {
+                using (var p = Process.Start(new ProcessStartInfo(Ausfuehrer.System32("cmd.exe"), OhneRechte.Befehl(x, a)) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true }))
+                { var t = OhneRechte.Lies(((FileStream)p.StandardOutput.BaseStream).SafeFileHandle.DangerousGetHandle(), p.Handle, z.Add); return new Lauf { Code = p.ExitCode, Text = t }; }
+            };
+            using (var o = new Paketprobe())
+            {
+                var ordner = Directory.CreateDirectory(o.Ort + "\\Ä b & (c) ^ 'd'").FullName; var x = ordner + "\\winget.cmd"; File.Copy(o.Winget, x); File.WriteAllText(ordner + "\\" + id + ".code", verboten); var z = new List<string>();
+                var r = roh(x, Winget.Installation(id), z); Ist(r.Code == Winget.NurOhneRechte && File.ReadAllText(ordner + "\\rufe.txt").Trim() == Winget.Installation(id) && z.SequenceEqual(new[] { "Installiert " + id }), "Befehl, Rückgabewert und Zeilen kommen richtig an: " + r.Code + r.Text);
+                var arp = "upgrade --id \"ARP\\User\\X64\\A & b! (c)\" --exact"; roh(x, arp, z); Ist(File.ReadAllLines(ordner + "\\rufe.txt").Last().Trim() == arp, "auch mit Sonderzeichen im Namen");
+                File.WriteAllText(o.Ort + "\\viel.cmd", "@echo off\r\nfor /l %%i in (1,1,6) do type \"%~dp0viel.txt\"\r\nexit /b 7\r\n", Encoding.ASCII); File.WriteAllText(o.Ort + "\\viel.txt", new string('x', 5000) + "\u001b[31m Ä\u0007\r\n12 %\r" + "Zeile ü\n" + string.Concat(Enumerable.Repeat(new string('y', 1000) + "\n", 250)), new UTF8Encoding(false)); z.Clear();
+                r = roh(o.Ort + "\\viel.cmd", "", z); Ist(r.Code == 7 && r.Text.Length <= (1 << 20) + 5000 && r.Text.Length > 1000000 && z.All(q => q.Length <= 2000) && z[0] == new string('x', 2000) && z[1] == "Zeile ü" && r.Text.Contains("12 %") && !r.Text.Any(c => char.IsControl(c) && c != '\r' && c != '\n'), "Ausgabe ist begrenzt und ohne Steuerzeichen: " + r.Code + " " + r.Text.Length);
+                // Ein Programm, das der Installer offen lässt, hält die Pipe noch fest.
+                File.WriteAllText(o.Ort + "\\offen.cmd", "@echo off\r\nstart \"\" /b ping.exe -n 6 127.0.0.1\r\necho Fertig\r\nexit /b 0\r\n", Encoding.ASCII); var uhr = Stopwatch.StartNew(); r = roh(o.Ort + "\\offen.cmd", "", z); Ist(r.Code == 0 && r.Text.Contains("Fertig") && uhr.ElapsedMilliseconds < 4000, "wartet nicht auf ein Programm, das offen bleibt: " + uhr.ElapsedMilliseconds);
+                // Der Verweis auf die App, nur mit der Frage nach der Version.
+                if (Winget.Da) { r = roh(Winget.Exe, "--version", z); Ist(r.Code == 0 && Regex.IsMatch(r.Text, @"v\d+\.\d+"), "WinGet startet auf diesem Weg: " + r.Code + r.Text); }
+            }
+
+            // Im Paket. „zweiter“ ist, was der zweite Lauf ergibt.
+            Func<string, string> ersatz = zweiter => "function Starte-OhneRechte($Exe, $A) { if ($Exe -ne $WingetExe) { exit 98 }; Add-Content \"$Probe\\zweite.txt\" $A; " + zweiter + " }\n";
+            using (var o = new Paketprobe())
+            {
+                Func<string, string, string, Paketlauf> lauf = (code, zweiter, zusatz) => { o.Leere(); o.VergissRufe(); File.Delete(o.Ort + "\\zweite.txt"); File.WriteAllText(o.Ort + "\\" + id + ".code", code); o.Zusatz = ersatz(zweiter) + zusatz; return o.Laufe(o.Skript(false, "p:" + id, "p:Valve.Steam")); };
+                Func<string[]> zweite = () => File.Exists(o.Ort + "\\zweite.txt") ? File.ReadAllLines(o.Ort + "\\zweite.txt") : new string[0]; Action weg = () => { foreach (var d in Directory.GetFiles(o.Ort, "*.da")) File.Delete(d); };
+                var r = lauf(verboten, "@{ Code = 0 }", ""); Ist(r.Code == 0 && zweite().SequenceEqual(new[] { Winget.Installation(id) }) && o.Installiert.SequenceEqual(new[] { id, "Valve.Steam" }) && r.Text.Contains(hinweis), "Paket: genau einmal derselbe Befehl ohne Adminrechte, danach geht es weiter: " + r.Code + r.Text); weg();
+                r = lauf(verboten, "@{ Code = 1603 }", ""); Ist(r.Code == 1 && r.Text.Contains("0x00000643") && zweite().Length == 1, "Paket: das Ergebnis des zweiten Laufs zählt: " + r.Code + r.Text); weg();
+                r = lauf(verboten, "@{ Code = $NeustartFehlt }", ""); Ist(r.Code == 0 && r.Text.Contains(T("after you restart the PC", "wenn du den PC neu startest")), "Paket: Neustart nach dem zweiten Lauf: " + r.Code + r.Text); weg();
+                r = lauf("1603", "@{ Code = 0 }", ""); Ist(r.Code == 1 && zweite().Length == 0 && r.Text.Contains("0x00000643"), "Paket: anderer Code, kein zweiter Weg: " + r.Code + r.Text); weg();
+                r = lauf(verboten, "@{ Code = 0 }", "$WutSid = 'S-1-5-18'"); Ist(r.Code == 1 && zweite().Length == 0 && r.Text.Contains(konto) && r.Text.Contains(T("failed: 1", "nicht geklappt: 1")), "Paket: anderes Konto, nichts gestartet: " + r.Code + r.Text); weg();
+                foreach (var g in new[] { new[] { "account", konto }, new[] { "elevated", uac }, new[] { "shell", desktop } }) { r = lauf(verboten, "@{ Grund = '" + g[0] + "' }", ""); Ist(r.Code == 1 && r.Text.Contains(g[1]) && !r.Text.Contains("0x8A150056"), "Paket: verständliche Meldung, " + g[0] + ": " + r.Code + r.Text); weg(); }
+                // Der echte Code aus dem Paket, nur mit „whoami“. Ohne Adminrechte darf dieser Test keinen Prozess mit fremdem Token starten, dann zählt die Meldung von Windows.
+                o.Leere(); o.Zusatz = "$Schritte = @(@{ Art = 'Probe'; Name = 'x' })\nfunction Mach-Probe($s) { try { $e = Starte-OhneRechte (Join-Path $env:SystemRoot 'System32\\whoami.exe') '/groups' } catch { $x = $_.Exception.GetBaseException(); $e = @{ Grund = $x.GetType().Name + $x.NativeErrorCode } }; Write-Host \"<$($e.Grund)|$($e.Code)|$($e.Text -match 'S-1-16-8192')>\"; 'fertig' }"; r = o.Laufe(o.Skript(false, "p:" + id));
+                Ist(Regex.IsMatch(r.Text, @"<(\|0\|True|(shell|account|elevated)\|0\|False|Win32Exception1314\|\|False)>"), "Paket: der echte Code läuft: " + r.Code + r.Text); Ist(Directory.GetFiles(o.Ablage).All(d => d.EndsWith(".log")), "und lässt nichts zurück: " + string.Join("|", Directory.GetFiles(o.Ablage)));
+            }
+            var skript = Paket.Skript(new[] { "p:" + id }, new Version(1, 0, 0), false); var kern = skript.Substring(skript.IndexOf("$OhneRechteCode = @'")); kern = kern.Substring(0, kern.IndexOf("\r\n'@\r\n")); Ist(kern.Contains("CreateProcessWithTokenW(token") && !kern.Contains("//"), "derselbe Code wie in WUT, ohne Kommentare");
         }
 
         // ---------- Wenn etwas fehlt ----------
