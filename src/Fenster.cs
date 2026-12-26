@@ -130,7 +130,7 @@ namespace WinUtilityTools
             var l = Registrierung.Lies(@"HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme");
             hell = Gemerkt("Helligkeit", l is int && (int)l == 1 ? "light" : "dark", new[] { "light", "dark" });
             SourceInitialized += (o, e) => Titelleiste();
-            Closing += (o, e) => { if (beschaeftigt) { e.Cancel = true; Melde(Sprache.T("Please wait until the current change is finished.", "Bitte warte, bis die laufende Änderung fertig ist.")); } };
+            Closing += (o, e) => { if (beschaeftigt) { e.Cancel = true; Melde(Sprache.T("Please wait until the current change is finished.", "Bitte warte, bis die laufende Änderung fertig ist.")); } else if (isoHalt != null) { e.Cancel = true; var y = IsoSchliessen(); } };
             PreviewKeyDown += (o, e) =>
             {
                 var r = Zugang.Richtung(e.Key, Zugang.Tasten()); if (r != null) { Schritt(r.Value); e.Handled = true; return; }

@@ -28,9 +28,12 @@ namespace WinUtilityTools
         void SeiteIso()
         {
             Kopf(Seite("Windows-ISO"), Sprache.T("Create your own Windows 11 installation medium. Your original ISO is not changed.", "Erstelle ein eigenes Installationsmedium für Windows 11. Deine Original-ISO wird dabei nicht verändert."));
-            var i = Abschnitt(inhalt, Sprache.T("1. Original ISO", "1. Original-ISO"));
-            i.Children.Add(Karte(Zeile(null, iso == null ? Sprache.T("No file chosen", "Keine Datei gewählt") : Path.GetFileName(iso.Pfad), iso == null ? Sprache.T("You can get the ISO for free from Microsoft.", "Du bekommst die ISO kostenlos bei Microsoft.") : Groesse(iso.Groesse) + ", " + IsoEditionen(iso), 0, true,
-                Knopf(Sprache.T("Get it from Microsoft", "Bei Microsoft laden"), () => oeffne(WindowsIso.Seite)), Knopf(iso == null ? Sprache.T("Choose file", "Datei wählen") : Sprache.T("Choose another", "Andere wählen"), () => { var y = IsoWaehlen(); }, iso == null ? "Haupt" : null)), true));
+            LiesIsoStand(); var i = Abschnitt(inhalt, Sprache.T("1. Original ISO", "1. Original-ISO"));
+            var waehlen = Knopf(iso == null ? Sprache.T("Choose file", "Datei wählen") : Sprache.T("Choose another", "Andere wählen"), () => { var y = IsoWaehlen(); }, iso == null && isoStand == null && isoFehler == null ? "Haupt" : null);
+            var laden = isoStand != null || isoHalt != null ? null : Knopf(Sprache.T("Download", "Herunterladen"), () => { var y = IsoHerunterladen(); }); if (laden != null) AutomationProperties.SetName(laden, Sprache.T("Download Windows 11", "Windows 11 herunterladen"));
+            i.Children.Add(Karte(Zeile(null, iso == null ? Sprache.T("No file chosen", "Keine Datei gewählt") : Path.GetFileName(iso.Pfad), iso == null ? Sprache.T("Choose an ISO you already have, or let WUT download Windows 11 from Microsoft for free.", "Wähle eine ISO, die du schon hast, oder lass WUT Windows 11 kostenlos bei Microsoft laden.") : Groesse(iso.Groesse) + ", " + IsoEditionen(iso), 0, true, laden, waehlen)));
+            ZeichneIsoLaden(i);
+            i.Children.Add(Karte(Zeile(null, Sprache.T("Get it yourself", "Selbst laden"), Sprache.T("Microsoft also offers the finished ISO on its website.", "Microsoft bietet die fertige ISO auch auf seiner Webseite an."), 0, true, Knopf(Sprache.T("Microsoft website", "Webseite von Microsoft"), () => oeffne(WindowsIso.Seite)))));
             if (iso == null) return;
 
             i = Abschnitt(inhalt, Sprache.T("2. Customize", "2. Anpassen")); var tw = IsoTweaks; var pr = IsoProgramme; var ohne = IsoOhne; Button los = null;

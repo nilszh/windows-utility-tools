@@ -983,7 +983,7 @@ namespace WinUtilityTools
         // „gefragt“: Der Nutzer hat schon zugestimmt.
         async Task Wechsle(GitHub.Release gewaehlt, bool gefragt = false)
         {
-            if (beschaeftigt) return;
+            if (beschaeftigt) return; if (isoHalt != null) { Melde(Sprache.T("Please stop the Windows download first. You can continue it afterwards.", "Bitte halte zuerst den Windows-Download an. Danach kannst du ihn fortsetzen.")); return; }
             var v = Aktualisierung.LiesVersion(gewaehlt.tag_name); var zurueck = v < laufend; GitHub.Release r = null;
             if (!await Warte(zurueck ? Sprache.T("Switch version", "Version wechseln") : Sprache.T("Update", "Update"), Sprache.T("Getting version " + v + " from GitHub …", "Version " + v + " wird bei GitHub abgefragt …"), z => r = holeVersion(gewaehlt.tag_name))) return;
             if (!gefragt && !await FrageWechsel(r, false)) return;

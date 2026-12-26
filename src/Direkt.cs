@@ -175,7 +175,7 @@ namespace WinUtilityTools
         {
             return e => Regex.IsMatch(e.Name, name, RegexOptions.IgnoreCase) && (e.Hersteller ?? "").StartsWith(hersteller, StringComparison.OrdinalIgnoreCase);
         }
-        static readonly Dictionary<string, Func<ArpEintrag, bool>> Regeln = new Dictionary<string, Func<ArpEintrag, bool>>
+        internal static readonly Dictionary<string, Func<ArpEintrag, bool>> Regeln = new Dictionary<string, Func<ArpEintrag, bool>>
         {
             { "TeamSpeakSystems.TeamSpeakClient", Regel(@"^TeamSpeak 3\b", "TeamSpeak") },
             { "XPDCJ80KGNRVSS", e => Regel(@"^TeamSpeak( 6\b.*)?$", "TeamSpeak")(e) && (e.Version ?? "").StartsWith("6.") },

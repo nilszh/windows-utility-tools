@@ -107,7 +107,8 @@ namespace WinUtilityTools
 
             Merken(f); Kuerzelprobe(f); Farbwechsel(f, stil); Rundgang(f, stil);
             // Ab hier mit allen Optionen der Windows-Einrichtung, damit auch das Namensfeld überall geprüft wird. Dazu noch einmal der Rundgang und die Meldung bei einem falschen Namen.
-            f.Oeffne("Windows-ISO"); Pumpe(50); foreach (var x in Einrichtungsoptionen) Klick(f, x); Pumpe(50); Kontofehler(f, stil, helligkeiten, datei); Kontofeld(f).Text = "Max Muster"; Pumpe(50); Namen(f, "Windows-ISO mit Einrichtung"); Kreis(f, "Windows-ISO mit Einrichtung", false);
+            // Auch ein angehaltener Download steht auf der Seite.
+            f.Oeffne("Windows-ISO"); f.isoStand = ProbeStand(2L << 30); f.Oeffne("Windows-ISO"); Pumpe(50); Ist(Da(f, T("Continue the Windows download", "Windows-Download fortsetzen")), "angehaltener Download zu sehen"); foreach (var x in Einrichtungsoptionen) Klick(f, x); Pumpe(50); Kontofehler(f, stil, helligkeiten, datei); Kontofeld(f).Text = "Max Muster"; Pumpe(50); Namen(f, "Windows-ISO mit Einrichtung"); Kreis(f, "Windows-ISO mit Einrichtung", false);
             Ist(Alle<TextBlock>(f).Count(x => x.IsVisible && AutomationProperties.GetHeadingLevel(x) == AutomationHeadingLevel.Level3) == 1, "Windows-Einrichtung ist eine Überschrift"); foreach (var x in Einrichtungsoptionen) Ist(AutomationProperties.GetHelpText(Haken(f, x)).Length > 30, "Folge für Vorleseprogramme: " + x);
             // Jede Seite in jeder Größe, im üblichen und im kleinsten Fenster auf einem kleinen Notebook.
             foreach (var g in new[] { 80, 100, 150, 200 }) foreach (var klein in new[] { false, true })
@@ -280,6 +281,9 @@ namespace WinUtilityTools
             f.Oeffne("Wiederherstellung"); Pumpe(50); if (Da(f, T("Create restore point", "Punkt erstellen"))) auf(T("Create restore point", "Punkt erstellen"), "punkt", true); auf(T("Restore Probe from 25-12-2026 01:02:03", "Probe vom 25-12-2026 01:02:03 laden"), "laden", true); auf(T("Delete Probe from 25-12-2026 01:02:03", "Probe vom 25-12-2026 01:02:03 löschen"), "loeschen", true);
             f.Oeffne("Übersicht"); Pumpe(50); auf(T("Update now", "Jetzt aktualisieren"), "update", true); var version = Alle<Button>(f).Select(x => AutomationProperties.GetName(x)).First(x => x.StartsWith("WUT ")); auf(version, "menue", true); Klick(f, version); auf(T("Older version …", "Ältere Version …"), "aeltere", false); f.Taste(Key.Escape, false); Pumpe(150); Ist(Fokus(f) == version, "Fokus zurück auf der Version: " + Fokus(f));
             f.isoZiel = () => @"C:\ISO\Win11_25H2_WUT.iso"; f.Oeffne("Windows-ISO"); Pumpe(50); auf(T("Create ISO", "ISO erstellen"), "iso", true); f.isoZiel = null;
+            var stand = f.isoStand; f.isoStand = null; f.holeKatalog = t => ProbeKatalog(); f.isoOrdner = () => @"C:\Windows"; f.Oeffne("Windows-ISO"); Pumpe(50); auf(T("Download Windows 11", "Windows 11 herunterladen"), "iso-laden", true); f.isoStand = stand;
+            f.Oeffne("Windows-ISO"); Pumpe(50); auf(T("Discard the Windows download", "Windows-Download verwerfen"), "iso-verwerfen", true);
+            using (var halt = new System.Threading.CancellationTokenSource()) { f.isoHalt = halt; f.Close(); Pumpe(150); Ist(f.IsVisible && Raum(f) != f.Content, "offen: iso-schliessen"); pruefe("iso-schliessen"); Ist(f.Taste(Key.Escape, false) && !halt.IsCancellationRequested, "Escape lädt weiter"); Pumpe(120); Ist(Raum(f) == f.Content, "zu: iso-schliessen"); f.isoHalt = null; }
             using (var weiter = new System.Threading.ManualResetEvent(false))
             {
                 var t = f.Fuehre(new List<Posten> { new Posten { K = "x:1", Name = () => "Probe", Art = () => "Probe", Tun = z => { z("Probe"); weiter.WaitOne(20000); } }, new Posten { K = "x:2", Name = () => "Probe 2", Art = () => "Probe", Tun = z => { throw new InvalidOperationException("Probe 42."); } } }, false); Pumpe(150); Ist(!f.Taste(Key.Escape, false) && Raum(f) != f.Content, "Escape bricht eine laufende Änderung nicht ab"); pruefe("laeuft"); weiter.Set(); for (var i = 0; i < 100 && !Steht(f, "Probe 42."); i++) Pumpe(50); Pumpe(100); pruefe("ergebnis"); Klick(f, T("Close", "Schließen")); Pumpe(100);
@@ -293,7 +297,7 @@ namespace WinUtilityTools
         static void Drin(Fenster f, string wo)
         {
             var c = (FrameworkElement)f.Content; var raum = Raum(f);
-            foreach (var e in Alle<FrameworkElement>(raum).Where(x => x.IsVisible && x.ActualWidth > 0 && (x is ButtonBase || x is TextBox || x is ProgressBar || x is TextBlock && ((TextBlock)x).Text.Trim() != "") && !(x is RepeatButton)))
+            foreach (var e in Alle<FrameworkElement>(raum).Where(x => x.IsVisible && x.ActualWidth > 0 && (x is ButtonBase || x is TextBox || x is ComboBox || x is ProgressBar || x is TextBlock && ((TextBlock)x).Text.Trim() != "") && !(x is RepeatButton)))
             {
                 FrameworkElement was = e; ScrollContentPresenter s = null; for (DependencyObject o = VisualTreeHelper.GetParent(e); o != null && o != c; o = VisualTreeHelper.GetParent(o)) if ((s = o as ScrollContentPresenter) != null) break;
                 if (s != null) { var r = e.TransformToAncestor(s).TransformBounds(new Rect(e.RenderSize)); if (r.Left < -1 || r.Right > s.ActualWidth + 1 || r.Top + s.VerticalOffset < -1 || r.Bottom + s.VerticalOffset > s.ExtentHeight + 1) if (gemeldet.Add("drin" + wo + Heisst(e))) Ist(false, "seitlich oder unten unerreichbar, " + wo + ": " + Heisst(e) + (e is TextBlock ? ((TextBlock)e).Text : "") + " " + r + " in " + s.ActualWidth); if (s.ActualHeight < 24 && s.ExtentHeight > s.ActualHeight + 1 && gemeldet.Add("flach" + wo)) Ist(false, "Rolle zu flach, " + wo + ": " + s.ActualHeight); was = s; }
@@ -318,9 +322,16 @@ namespace WinUtilityTools
                 var feld = Alle<TextBox>(f).First(x => x.IsVisible); var m = feld.ContextMenu; Ist(m != null, "Suchfeld mit eigenem Kontextmenü"); if (m == null) continue; m.PlacementTarget = feld; m.IsOpen = true; Pumpe(150); b = Alle<Border>(m).First(); Ist(Math.Abs(b.LayoutTransform.Value.M11 - g / 100.0) < .001 && Farbton(b.Background) == Farbton((Brush)f.Resources["Hoch"]), "Kontextmenü in der Größe " + g);
                 Ist(Alle<TextBlock>(m).Select(x => x.Text).SequenceEqual(new[] { T("Cut", "Ausschneiden"), T("Copy", "Kopieren"), T("Paste", "Einfügen"), T("Select all", "Alles auswählen") }), "Kontextmenü in der richtigen Sprache"); if (g == 200) { var r = new RenderTargetBitmap((int)m.ActualWidth, (int)m.ActualHeight, 96, 96, PixelFormats.Pbgra32); r.Render(m); Sichere(r, datei(stil + "-kontextmenue")); } m.IsOpen = false; Pumpe(50);
             }
-            f.StelleGroesse(100, false);
+            // Auch die aufgeklappte Auswahl ist ein eigenes Fenster.
+            var stand = f.isoStand; f.isoStand = null; f.holeKatalog = t => ProbeKatalog(); f.isoOrdner = () => @"C:\Windows";
+            foreach (var g in new[] { 80, 100, 200 })
+            {
+                f.StelleGroesse(g, false); f.Oeffne("Windows-ISO"); Pumpe(80); Klick(f, T("Download Windows 11", "Windows 11 herunterladen")); Pumpe(150); var l = Alle<ComboBox>(f).First(x => x.IsVisible); l.Focus(); l.IsDropDownOpen = true; Pumpe(200);
+                var e = (ComboBoxItem)l.ItemContainerGenerator.ContainerFromIndex(l.SelectedIndex); Ist(e != null && e.IsVisible, "Auswahl aufgeklappt, " + g); if (e != null) { var hoch = e.PointToScreen(new Point(0, e.ActualHeight)).Y - e.PointToScreen(new Point()).Y; var soll = l.PointToScreen(new Point(0, e.ActualHeight)).Y - l.PointToScreen(new Point()).Y; Ist(Math.Abs(hoch - soll) < 1.5, "Auswahl in der Größe " + g + ": " + hoch + " statt " + soll); DependencyObject w = e; while (VisualTreeHelper.GetParent(w) != null) w = VisualTreeHelper.GetParent(w); var liste = (FrameworkElement)w; if (g != 80) { var r = new RenderTargetBitmap((int)liste.ActualWidth, (int)liste.ActualHeight, 96, 96, PixelFormats.Pbgra32); r.Render(liste); Sichere(r, datei(stil + "-auswahl-" + g)); } }
+                Ist(f.Taste(Key.Escape, false) && !l.IsDropDownOpen, "Escape schließt die Auswahl"); Pumpe(80); f.Taste(Key.Escape, false); Pumpe(120);
+            }
+            f.isoStand = stand; f.StelleGroesse(100, false);
         }
-
         // Rahmen bleiben in jeder Größe scharf.
         static void Scharf(Fenster f, string stil)
         {

@@ -16,17 +16,40 @@ using Microsoft.Win32.SafeHandles;
 namespace WinUtilityTools
 {
     // Eine Datei in der ISO. Teile: Anfang und Länge der Stücke, in denen sie dort liegt.
-    public class IsoDatei { public string Pfad; public long Groesse; public List<long[]> Teile = new List<long[]>(); }
+    public class IsoDatei { public string Pfad; public long Groesse; public List<long[]> Teile = new List<long[]>(); public FileStream Aus; } // Aus: eine andere Datei als die ISO selbst
     public class IsoStart { public int Plattform; public long Ort; } // 0 = BIOS, 239 = UEFI
 
-    // Liest das Dateisystem UDF (ECMA-167) direkt aus der Datei, so wie Microsoft und IMAPI es schreiben.
-    public sealed class IsoLeser : IDisposable
+    // Woraus eine neue ISO entsteht: eine vorhandene ISO (IsoLeser) oder das Setup-Medium aus einer ESD (WimMedium in IsoLaden.cs).
+    public abstract class Medium : IDisposable
     {
-        const int Block = 2048;
-        readonly FileStream f; long anfang; // Beginn der Partition
+        protected FileStream f;
         public readonly Dictionary<string, IsoDatei> Dateien = new Dictionary<string, IsoDatei>(StringComparer.OrdinalIgnoreCase);
         public readonly List<string> Ordner = new List<string>(); // jeder steht hinter dem, in dem er liegt
         public string Name = "";
+        public virtual void Dispose() { f.Dispose(); }
+
+        protected static uint U32(byte[] b, int i) { return BitConverter.ToUInt32(b, i); }
+        protected static int U16(byte[] b, int i) { return BitConverter.ToUInt16(b, i); }
+        protected static void Fordere(bool w) { if (!w) throw new InvalidDataException(); }
+        public byte[] Lies(long ort, int laenge)
+        {
+            var b = new byte[laenge]; int n = 0; Fordere(ort >= 0); f.Position = ort;
+            while (n < laenge) { var k = f.Read(b, n, laenge - n); if (k == 0) throw new EndOfStreamException(); n += k; }
+            return b;
+        }
+        public byte[] Lies(IsoDatei d) { Fordere(d.Groesse <= 1 << 26); using (var s = new IsoStrom(this, d)) { var b = new byte[d.Groesse]; int n = 0, k; while (n < b.Length && (k = s.Read(b, n, b.Length - n)) > 0) n += k; Fordere(n == b.Length); return b; } }
+        internal int Teilweise(IsoDatei d, long stelle, byte[] b, int i, int n)
+        {
+            var aus = d.Aus ?? f; foreach (var t in d.Teile) { if (stelle < t[1]) { aus.Position = t[0] + stelle; return aus.Read(b, i, (int)Math.Min(n, t[1] - stelle)); } stelle -= t[1]; }
+            return 0;
+        }
+    }
+
+    // Liest das Dateisystem UDF (ECMA-167) direkt aus der Datei, so wie Microsoft und IMAPI es schreiben.
+    public sealed class IsoLeser : Medium
+    {
+        const int Block = 2048;
+        long anfang; // Beginn der Partition
 
         public IsoLeser(string pfad)
         {
@@ -38,19 +61,6 @@ namespace WinUtilityTools
                 Protokoll.Schreib("ISO: " + x); throw new Meldung("This file is not a readable Windows ISO, or it is damaged.", "Diese Datei ist keine lesbare Windows-ISO oder sie ist beschädigt.");
             }
         }
-        public void Dispose() { f.Dispose(); }
-
-        static uint U32(byte[] b, int i) { return BitConverter.ToUInt32(b, i); }
-        static int U16(byte[] b, int i) { return BitConverter.ToUInt16(b, i); }
-        static void Fordere(bool w) { if (!w) throw new InvalidDataException(); }
-
-        public byte[] Lies(long ort, int laenge)
-        {
-            var b = new byte[laenge]; int n = 0; Fordere(ort >= 0); f.Position = ort;
-            while (n < laenge) { var k = f.Read(b, n, laenge - n); if (k == 0) throw new EndOfStreamException(); n += k; }
-            return b;
-        }
-        public byte[] Lies(IsoDatei d) { Fordere(d.Groesse <= 1 << 26); using (var s = new IsoStrom(this, d)) { var b = new byte[d.Groesse]; int n = 0, k; while (n < b.Length && (k = s.Read(b, n, b.Length - n)) > 0) n += k; Fordere(n == b.Length); return b; } }
         byte[] Eintrag(long nummer, params int[] arten) { var b = Lies(anfang + nummer * Block, Block); Fordere(arten.Contains(U16(b, 0))); return b; }
 
         void LiesAufbau()
@@ -112,19 +122,13 @@ namespace WinUtilityTools
             for (int i = 64; i + 32 <= Block && (b[i] == 0x90 || b[i] == 0x91);) { int p = b[i + 1], n = U16(b, i + 2), letzter = b[i]; for (i += 32; n > 0 && i + 32 <= Block; n--, i += 32) dazu(i, p); if (letzter == 0x91) break; }
             return l;
         }
-
-        internal int Teilweise(IsoDatei d, long stelle, byte[] b, int i, int n)
-        {
-            foreach (var t in d.Teile) { if (stelle < t[1]) { f.Position = t[0] + stelle; return f.Read(b, i, (int)Math.Min(n, t[1] - stelle)); } stelle -= t[1]; }
-            return 0;
-        }
     }
 
     // Eine Datei in der ISO als Datenstrom, zum Lesen und für die Windows-Schnittstelle IMAPI.
     sealed class IsoStrom : Stream, IStream
     {
-        readonly IsoLeser l; readonly IsoDatei d; long stelle;
-        public IsoStrom(IsoLeser l, IsoDatei d) { this.l = l; this.d = d; }
+        readonly Medium l; readonly IsoDatei d; long stelle;
+        public IsoStrom(Medium l, IsoDatei d) { this.l = l; this.d = d; }
         public override bool CanRead { get { return true; } }
         public override bool CanSeek { get { return true; } }
         public override bool CanWrite { get { return false; } }
@@ -167,11 +171,17 @@ namespace WinUtilityTools
 
         // ---------- Prüfen ----------
         public static IsoInfo Pruefe(string pfad) { using (var l = new IsoLeser(pfad)) return Pruefe(l, pfad); }
+        static IsoDatei Hauptabbild(Medium l) { IsoDatei d; if (!l.Dateien.TryGetValue(@"sources\install.wim", out d)) l.Dateien.TryGetValue(@"sources\install.esd", out d); return d; }
+        // Alles da, damit der PC davon starten und Windows Setup laufen kann?
+        internal static bool Vollstaendig(Medium l, bool arm)
+        {
+            return Hauptabbild(l) != null && l.Dateien.ContainsKey(@"sources\boot.wim") && l.Dateien.ContainsKey("setup.exe") && l.Dateien.ContainsKey(UefiStart) && (arm ? l.Dateien.ContainsKey(@"efi\boot\bootaa64.efi") : l.Dateien.ContainsKey(@"efi\boot\bootx64.efi") && l.Dateien.ContainsKey(BiosStart));
+        }
         static IsoInfo Pruefe(IsoLeser l, string pfad)
         {
-            IsoDatei abbild; if (!l.Dateien.TryGetValue(@"sources\install.wim", out abbild)) l.Dateien.TryGetValue(@"sources\install.esd", out abbild);
+            var abbild = Hauptabbild(l);
             var arm = l.Dateien.ContainsKey(@"efi\boot\bootaa64.efi");
-            if (abbild == null || !l.Dateien.ContainsKey(@"sources\boot.wim") || !l.Dateien.ContainsKey("setup.exe") || !l.Dateien.ContainsKey(UefiStart) || !(arm || l.Dateien.ContainsKey(@"efi\boot\bootx64.efi") && l.Dateien.ContainsKey(BiosStart)))
+            if (!Vollstaendig(l, arm))
                 throw new Meldung("This is not a Windows 11 installation ISO. Files that belong to it are missing.", "Das ist keine Installations-ISO von Windows 11. Es fehlen Dateien, die dazugehören.");
             // Fremde Antwortdateien könnten zum Beispiel Datenträger löschen. Deshalb nur unveränderte ISOs.
             if (l.Dateien.Keys.Concat(l.Ordner).Any(p => Regex.IsMatch(p, @"^((sources\\)?(auto)?unattend\.xml|\$WinPEDriver\$|(sources\\)?\$OEM\$)$", RegexOptions.IgnoreCase)))
@@ -183,18 +193,16 @@ namespace WinUtilityTools
         }
 
         // Kopf eines Windows-Abbilds (WIM oder ESD). Darin steht, wo die Beschreibung der Editionen liegt.
-        static List<XElement> Abbilder(IsoLeser l, IsoDatei d)
+        static List<XElement> Abbilder(IsoLeser l, IsoDatei d) { using (var s = new IsoStrom(l, d)) return Abbilder(s); }
+        internal static List<XElement> Abbilder(Stream s)
         {
             var kaputt = new Meldung("The Windows image in this ISO can't be read.", "Das Windows-Abbild in dieser ISO ist nicht lesbar.");
             try
             {
-                using (var s = new IsoStrom(l, d))
-                {
-                    var k = new byte[208]; if (s.Read(k, 0, 208) != 208 || Encoding.ASCII.GetString(k, 0, 8) != "MSWIM\0\0\0") throw kaputt;
-                    long n = BitConverter.ToInt64(k, 72) & 0xFFFFFFFFFFFFFF, ort = BitConverter.ToInt64(k, 80); if (n < 2 || n > 1 << 24 || ort < 208 || ort + n > d.Groesse) throw kaputt;
-                    var b = new byte[n]; s.Position = ort; int i = 0, m; while (i < n && (m = s.Read(b, i, (int)n - i)) > 0) i += m;
-                    using (var r = XmlReader.Create(new StringReader(Encoding.Unicode.GetString(b).TrimStart('\uFEFF').TrimEnd('\0')))) return XDocument.Load(r).Root.Elements("IMAGE").ToList();
-                }
+                var k = new byte[208]; s.Position = 0; if (s.Read(k, 0, 208) != 208 || Encoding.ASCII.GetString(k, 0, 8) != "MSWIM\0\0\0") throw kaputt;
+                long n = BitConverter.ToInt64(k, 72) & 0xFFFFFFFFFFFFFF, ort = BitConverter.ToInt64(k, 80); if (n < 2 || n > 1 << 24 || ort < 208 || ort + n > s.Length) throw kaputt;
+                var b = new byte[n]; s.Position = ort; int i = 0, m; while (i < n && (m = s.Read(b, i, (int)n - i)) > 0) i += m;
+                using (var r = XmlReader.Create(new StringReader(Encoding.Unicode.GetString(b).TrimStart('\uFEFF').TrimEnd('\0')))) return XDocument.Load(r).Root.Elements("IMAGE").ToList();
             }
             catch (XmlException) { throw kaputt; }
         }
@@ -304,7 +312,7 @@ namespace WinUtilityTools
         internal static string DieserPc { get { return (Registrierung.Lies(@"HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment", "PROCESSOR_ARCHITECTURE") as string ?? "").ToLowerInvariant(); } }
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool GetDiskFreeSpaceEx(string ordner, out ulong frei, out ulong alles, out ulong freiAlle);
-        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool MoveFileEx(string von, string nach, int art);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] internal static extern bool MoveFileEx(string von, string nach, int art);
         [DllImport("kernel32.dll", SetLastError = true)] static extern bool GetFileInformationByHandle(SafeFileHandle h, [Out] uint[] info);
 
         // Erkennt dieselbe Datei auch über einen anderen Weg, zum Beispiel über eine Verknüpfung im Dateisystem oder einen anderen Laufwerksbuchstaben.
@@ -315,11 +323,11 @@ namespace WinUtilityTools
             Func<string, string> kennung = p => { using (var f = new FileStream(p, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) { var i = new uint[13]; if (!GetFileInformationByHandle(f.SafeFileHandle, i)) throw new System.ComponentModel.Win32Exception(); return i[7] + "|" + i[11] + "|" + i[12]; } };
             return kennung(a) == kennung(b);
         }
-        static Meldung ZuGross() { return new Meldung("The file is too large for this drive (FAT32). Please choose a drive with NTFS or exFAT.", "Die Datei ist zu groß für dieses Laufwerk (FAT32). Bitte wähle ein Laufwerk mit NTFS oder exFAT."); }
-        static void PruefePlatz(string ordner, long braucht)
+        internal static Meldung ZuGross() { return new Meldung("The file is too large for this drive (FAT32). Please choose a drive with NTFS or exFAT.", "Die Datei ist zu groß für dieses Laufwerk (FAT32). Bitte wähle ein Laufwerk mit NTFS oder exFAT."); }
+        internal static Func<string, bool> IstFat = ordner => { try { return new DriveInfo(ordner).DriveFormat.StartsWith("FAT"); } catch (ArgumentException) { return false; } }; // Netzwerkordner haben keinen Laufwerksbuchstaben. Tests setzen hier etwas anderes ein.
+        internal static void PruefePlatz(string ordner, long braucht, bool gross = false)
         {
-            var fat = false; try { fat = new DriveInfo(ordner).DriveFormat.StartsWith("FAT"); } catch (ArgumentException) { } // Netzwerkordner haben keinen Laufwerksbuchstaben.
-            if (fat && braucht >= 1L << 32) throw ZuGross();
+            if ((gross || braucht >= 1L << 32) && IstFat(ordner)) throw ZuGross();
             var frei = Frei(ordner); if (frei >= braucht) return;
             throw new Meldung("There is not enough free space. Needed: " + Fenster.Groesse(braucht) + ", free: " + Fenster.Groesse(frei) + ".", "Der freie Speicherplatz reicht nicht. Nötig: " + Fenster.Groesse(braucht) + ", frei: " + Fenster.Groesse(frei) + ".");
         }
@@ -329,7 +337,7 @@ namespace WinUtilityTools
         {
             if (Gleich(quelle, ziel)) throw new Meldung("The new ISO can't replace the original. Please choose a different name.", "Die neue ISO darf das Original nicht ersetzen. Bitte wähle einen anderen Namen.");
             ziel = Path.GetFullPath(ziel); var daneben = Path.GetDirectoryName(ziel); Action weiter = () => { if (halt()) throw new OperationCanceledException(); };
-            var kennung = Guid.NewGuid().ToString("N"); var teil = Path.Combine(daneben, "wut-" + kennung + ".tmp"); var arbeit = Path.Combine(Lage.Temp, "wut-iso-" + kennung); var angelegt = false;
+            var kennung = Guid.NewGuid().ToString("N"); var teil = Path.Combine(daneben, "wut-" + kennung + ".tmp"); var arbeit = Path.Combine(Lage.Temp, "wut-iso-" + kennung); var imapi = arbeit + "-imapi"; var angelegt = false;
             try
             {
                 using (var l = new IsoLeser(quelle))
@@ -345,7 +353,7 @@ namespace WinUtilityTools
                     }
                     weiter(); zeile(Sprache.T("Writing the new ISO …", "Die neue ISO wird geschrieben …"));
                     var antwort = !w.Antwort ? null : new UTF8Encoding(false).GetBytes(Antwortdatei(w, info.Architektur));
-                    using (var aus = new FileStream(teil, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16)) { angelegt = true; Schreibe(l, info, antwort, w.Treiber ? arbeit : null, aus, anteil, weiter); }
+                    using (var aus = new FileStream(teil, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16)) { angelegt = true; Schreibe(l, info, antwort, w.Treiber ? arbeit : null, imapi, aus, anteil, weiter); }
                     weiter(); zeile(Sprache.T("Checking the new ISO …", "Die neue ISO wird geprüft …")); Vergleiche(l, info, antwort, w.Treiber ? arbeit : null, teil);
                 }
                 weiter();
@@ -362,16 +370,32 @@ namespace WinUtilityTools
             {
                 GC.Collect(); GC.WaitForPendingFinalizers(); // IMAPI gibt die Treiberdateien erst dann frei.
                 Raeume(() => { if (angelegt) File.Delete(teil); });
+                Raeume(() => { if (Directory.Exists(imapi)) Directory.Delete(imapi, true); });
                 Raeume(() => { if (!Directory.Exists(arbeit)) return; foreach (var d in new DirectoryInfo(arbeit).GetFiles("*", SearchOption.AllDirectories)) d.Attributes = FileAttributes.Normal; Directory.Delete(arbeit, true); });
             }
         }
-        static void Raeume(Action a) { try { a(); } catch (IOException x) { Protokoll.Schreib("ISO: " + x); } catch (UnauthorizedAccessException x) { Protokoll.Schreib("ISO: " + x); } }
+        // IMAPI und Virenscanner geben Dateien manchmal erst einen Moment später frei.
+        internal static void Raeume(Action a)
+        {
+            for (var n = 0; ; n++)
+                try { a(); return; }
+                catch (Exception x) { if (!(x is IOException || x is UnauthorizedAccessException)) throw; if (n == 5) { Protokoll.Schreib("ISO: " + x); return; } GC.Collect(); GC.WaitForPendingFinalizers(); System.Threading.Thread.Sleep(40 << n); }
+        }
 
+        // Ein eigener Ordner für jeden Vorgang: IMAPI vergibt immer dieselben Dateinamen, zwei gleichzeitige stören sich sonst.
+        // Beim Anlegen nimmt es trotzdem kurz den Temp-Ordner. Ist dort gerade ein anderer (0xC0AAB138), hilft ein neuer Versuch.
+        internal static object NeuesBild(string eigener)
+        {
+            Directory.CreateDirectory(eigener);
+            for (var n = 0; ; n++)
+                try { dynamic b = Activator.CreateInstance(Type.GetTypeFromProgID("IMAPI2FS.MsftFileSystemImage", true)); b.WorkingDirectory = eigener; return b; }
+                catch (COMException x) { if (x.ErrorCode != unchecked((int)0xC0AAB138) || n >= 50) throw; System.Threading.Thread.Sleep(20 + n * 7 % 50); }
+        }
         [MethodImpl(MethodImplOptions.NoInlining)]
-        static void Schreibe(IsoLeser l, IsoInfo info, byte[] antwort, string treiber, Stream aus, Action<double> anteil, Action weiter)
+        internal static void Schreibe(Medium l, IsoInfo info, byte[] antwort, string treiber, string eigener, Stream aus, Action<double> anteil, Action weiter)
         {
             Func<string, object> neu = n => Activator.CreateInstance(Type.GetTypeFromProgID("IMAPI2FS." + n, true));
-            dynamic bild = neu("MsftFileSystemImage");
+            dynamic bild = NeuesBild(eigener);
             bild.FileSystemsToCreate = 4; bild.UDFRevision = 0x102; // Nur UDF: ISO 9660 kann keine Dateien ab 4 GB.
             bild.FreeMediaBlocks = 0; bild.StageFiles = false; // keine Obergrenze, keine Zwischenkopie
             if (l.Name != "") bild.VolumeName = l.Name.Length > 32 ? l.Name.Substring(0, 32) : l.Name;
@@ -398,14 +422,14 @@ namespace WinUtilityTools
             if (da != alles) throw new InvalidDataException("IMAPI: " + da + " / " + alles);
         }
         [DllImport("shlwapi.dll")] static extern IStream SHCreateMemStream(byte[] b, int n);
-        static List<KeyValuePair<int, IsoDatei>> Startdateien(IsoLeser l, IsoInfo i)
+        static List<KeyValuePair<int, IsoDatei>> Startdateien(Medium l, IsoInfo i)
         {
             var s = new List<KeyValuePair<int, IsoDatei>>(); if (i.Architektur == "amd64") s.Add(new KeyValuePair<int, IsoDatei>(0, l.Dateien[BiosStart]));
             s.Add(new KeyValuePair<int, IsoDatei>(0xEF, l.Dateien[UefiStart])); return s;
         }
 
         // Liest die neue ISO wieder und vergleicht Namen, Größen, Antwortdatei und Startdateien.
-        static void Vergleiche(IsoLeser alt, IsoInfo info, byte[] antwort, string treiber, string datei)
+        internal static void Vergleiche(Medium alt, IsoInfo info, byte[] antwort, string treiber, string datei)
         {
             var soll = alt.Dateien.Values.ToDictionary(d => d.Pfad, d => d.Groesse, StringComparer.OrdinalIgnoreCase); if (antwort != null) soll[Antwort] = antwort.Length;
             if (treiber != null) foreach (var d in new DirectoryInfo(treiber).GetFiles("*", SearchOption.AllDirectories)) soll[TreiberOrdner + d.FullName.Substring(treiber.TrimEnd('\\').Length)] = d.Length;

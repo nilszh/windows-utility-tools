@@ -37,10 +37,11 @@ namespace WinUtilityTools
             try
             {
                 var nurSetup = a.Length == 1 && a[0] == "setup"; if (nurSetup) { Quelltext(); foreach (var de in new[] { false, true }) { Sprache.Deutsch = de; Setuptests(); Weg(); Portabel(); Weg(); Selbstupdate(); Weg(); } Console.WriteLine(gut + " bestanden, " + fehler + " fehlgeschlagen"); return fehler == 0 ? 0 : 1; }
+                if (a.Length == 1 && a[0] == "iso") { Texte(); Quelltext(); foreach (var de in new[] { false, true }) { Sprache.Deutsch = de; Isos(); Downloads(); Weg(); } Console.WriteLine(gut + " bestanden, " + fehler + " fehlgeschlagen"); return fehler; }
                 if (a.Length == 1 && a[0] == "paket") { Texte(); Quelltext(); foreach (var de in new[] { false, true }) { Sprache.Deutsch = de; Pakete(); Weg(); } Console.WriteLine(gut + " bestanden, " + fehler + " fehlgeschlagen"); return fehler; }
                 Sprachwahl(); Texte(); Quelltext(); Zugaenge();
                 // Alles in beiden Sprachen: Die Logik darf nicht davon abhängen.
-                foreach (var de in new[] { false, true }) { Sprache.Deutsch = de; Listen(); Rueckgaengig(); Skripte(); Kleines(); Umzug(); Sortierung(); Deinstallieren(); Installationsdatum(); Zwischendateien(); Knopftexte(); Updates(); Versionen(); Abfragen(); Direktes(); Ordner(); Isos(); Pakete(); Startpruefung(); Startloeschen(); Weg(); Setuptests(); Weg(); Portabel(); Weg(); Selbstupdate(); Weg(); Erklaerungen(); Weg(); }
+                foreach (var de in new[] { false, true }) { Sprache.Deutsch = de; Listen(); Rueckgaengig(); Skripte(); Kleines(); Umzug(); Sortierung(); Deinstallieren(); Installationsdatum(); Zwischendateien(); Knopftexte(); Updates(); Versionen(); Abfragen(); Direktes(); Ordner(); Isos(); Downloads(); Pakete(); Startpruefung(); Startloeschen(); Weg(); Setuptests(); Weg(); Portabel(); Weg(); Selbstupdate(); Weg(); Erklaerungen(); Weg(); }
             }
             finally { Weg(); }
             Console.WriteLine(gut + " bestanden, " + fehler + " fehlgeschlagen");
@@ -97,7 +98,7 @@ namespace WinUtilityTools
                     for (int i = m.Index; i < m.Index + m.Length; i++) leer[i] = ' ';
                 }
                 var g = leer.ToString(); var inAufruf = new HashSet<int>();
-                foreach (Match m in Regex.Matches(g, @"(Sprache\.T|Sprache\.Anzahl|new Meldung|new Fehlschlag|(?<=[=w] )nein)\("))
+                foreach (Match m in Regex.Matches(g, @"(Sprache\.T|Sprache\.Anzahl|new Meldung|new Unbrauchbar|new Fehlschlag|(?<=[=w] )nein)\("))
                 {
                     int tiefe = 1, i = m.Index + m.Length, von = i; var teile = new List<int[]>();
                     for (; tiefe > 0; i++) { var c = g[i]; if (c == '(' || c == '[' || c == '{') tiefe++; else if (c == ')' || c == ']' || c == '}') { if (--tiefe == 0) teile.Add(new[] { von, i }); } else if (c == ',' && tiefe == 1) { teile.Add(new[] { von, i }); von = i + 1; } }
@@ -885,7 +886,13 @@ namespace WinUtilityTools
         // Erzeugt eine kleine ISO, aufgebaut wie die von Microsoft, aber ohne Windows darin. Namen mit „\“ am Ende sind leere Ordner.
         static void TestIso(string datei, Dictionary<string, byte[]> inhalt, bool startfaehig = true)
         {
-            dynamic b = Activator.CreateInstance(Type.GetTypeFromProgID("IMAPI2FS.MsftFileSystemImage")); b.FileSystemsToCreate = 4; b.UDFRevision = 0x102; b.VolumeName = "PROBE_X64";
+            // Mehrere Läufe zugleich: IMAPI braucht je Vorgang einen eigenen Ordner.
+            var o = NeuerOrdner(); try { TestIso(datei, inhalt, startfaehig, o); } finally { GC.Collect(); GC.WaitForPendingFinalizers(); WindowsIso.Raeume(() => { if (Directory.Exists(o)) Directory.Delete(o, true); }); }
+        }
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        static void TestIso(string datei, Dictionary<string, byte[]> inhalt, bool startfaehig, string eigener)
+        {
+            dynamic b = WindowsIso.NeuesBild(eigener); b.FileSystemsToCreate = 4; b.UDFRevision = 0x102; b.VolumeName = "PROBE_X64";
             if (startfaehig) { dynamic s = Activator.CreateInstance(Type.GetTypeFromProgID("IMAPI2FS.BootOptions")); s.AssignBootImage(SHCreateMemStream(new byte[2048], 2048)); b.BootImageOptions = s; }
             dynamic w = b.Root; var da = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var x in inhalt)
@@ -1095,7 +1102,7 @@ namespace WinUtilityTools
             try
             {
                 TestIso(quelle, TestInhalt()); File.WriteAllText(System.IO.Path.Combine(o, "falsch.iso"), "x"); f.oeffne = ziele.Add; f.isoZiel = () => ziel;
-                f.Oeffne("Windows-ISO"); Pumpe(150); Ist(Steht(f, T("No file chosen", "Keine Datei gewählt")) && !Steht(f, T("2. Customize", "2. Anpassen")), "ohne ISO nur der erste Schritt"); Klick(f, T("Get it from Microsoft", "Bei Microsoft laden")); Ist(ziele.Count == 1 && ziele[0].StartsWith("https://www.microsoft.com/") && ziele[0].EndsWith("/software-download/windows11"), "Seite von Microsoft: " + string.Join("|", ziele));
+                f.Oeffne("Windows-ISO"); Pumpe(150); Ist(Steht(f, T("No file chosen", "Keine Datei gewählt")) && !Steht(f, T("2. Customize", "2. Anpassen")), "ohne ISO nur der erste Schritt"); Klick(f, T("Microsoft website", "Webseite von Microsoft")); Ist(ziele.Count == 1 && ziele[0].StartsWith("https://www.microsoft.com/") && ziele[0].EndsWith("/software-download/windows11"), "Seite von Microsoft: " + string.Join("|", ziele));
                 f.isoQuelle = () => null; Klick(f, T("Choose file", "Datei wählen")); Ist(f.iso == null, "Auswahl abgebrochen"); f.isoQuelle = () => System.IO.Path.Combine(o, "falsch.iso"); Klick(f, T("Choose file", "Datei wählen")); warteAuf(T("not a readable Windows ISO", "keine lesbare Windows-ISO")); Klick(f, T("Close", "Schließen")); Ist(f.iso == null, "falsche ISO nicht übernommen");
                 f.isoQuelle = () => quelle; Klick(f, T("Choose file", "Datei wählen")); warteAuf("Windows 11 Home, Pro"); Ist(Steht(f, "Win11.iso") && !Haken(f, tweaks).IsEnabled && Da(f, erstellen), "ISO übernommen"); Klick(f, apps); Ist(!Da(f, erstellen), "ohne Auswahl nichts zu erstellen"); Klick(f, apps); Ist(Da(f, erstellen), "Knopf wieder an");
                 // Zwei Tweaks mit Warnung, die auf diesem PC noch aus sind. Vormerken ändert nichts.
@@ -1239,7 +1246,7 @@ namespace WinUtilityTools
                 Ist(orte.All(o => !orte.Any(p => p != o && p.IntersectsWith(o))), "Abstand zwischen den Boxen: " + seite);
             }
             // Ohne eigene Rahmen im Rahmen: ein einzelner Eintrag auf einer Fläche.
-            f.Oeffne("Windows-ISO"); Pumpe(150); Ist(boxen().Count == (bild.Contains("technik") ? 9 : 11), "kein doppelter Rahmen um einzelne Karten");
+            f.Oeffne("Windows-ISO"); Pumpe(150); Ist(boxen().Count == (bild.Contains("technik") ? 11 : 12), "kein doppelter Rahmen um einzelne Karten");
 
             // Windows-Apps
             f.Oeffne("Windows-Apps"); Pumpe(200); Ist(Steht(f, T("Remove Windows apps", "Windows-Apps entfernen")) && warnung(T("removed for all users. You can get them back from the Microsoft Store.", "für alle Benutzer entfernt. Über den Microsoft Store bekommst du sie zurück.")), "Windows-Apps als Entfernen gekennzeichnet");
@@ -1554,7 +1561,7 @@ namespace WinUtilityTools
             Klick(f, Sprache.Name("Browser")); Ist(!Steht(f, "LibreWolf") && Steht(f, "Discord"), "Browser eingeklappt"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-zu.png")); Klick(f, Sprache.Name("Browser")); Ist(Steht(f, "LibreWolf"), "Browser ausgeklappt");
             Klick(f, T("Collapse all", "Alle einklappen")); Ist(!Steht(f, "Discord") && !Steht(f, "Blender"), "alle eingeklappt"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-allezu.png")); Klick(f, T("Expand all", "Alle ausklappen")); Ist(Steht(f, "Discord"), "alle ausgeklappt");
             var gross = f.Height; f.Height = 3400; Pumpe(400); Knips(f, System.IO.Path.Combine(ordner, "ablauf-lang.png")); f.Oeffne("Deinstallieren"); Pumpe(300); Knips(f, System.IO.Path.Combine(ordner, "ablauf-deinstallieren.png")); f.Oeffne("Windows-Apps"); Pumpe(300); Knips(f, System.IO.Path.Combine(ordner, "ablauf-apps.png")); f.Height = gross;
-            Entfernen(f, ordner); Aktualisieren(f, ordner); IsoAblauf(f, ordner); VomHersteller(f, ordner);
+            Entfernen(f, ordner); Aktualisieren(f, ordner); IsoAblauf(f, ordner); LadeAblauf(f, ordner); VomHersteller(f, ordner);
             f.Oeffne("Tweaks"); Pumpe(200); Klick(f, T("Turn off activity history", "Aktivitätsverlauf ausschalten")); Klick(f, T("Block location", "Standort sperren")); Ist(Steht(f, T("2 changes", "2 Änderungen")), "zwei vorgemerkt");
             f.Oeffne("Programme"); Pumpe(200); if (!Symbole.Installiert("TailRemote")) { Klick(f, "TailRemote"); Ist(Steht(f, T("3 changes", "3 Änderungen")) || Steht(f, T("4 changes", "4 Änderungen")), "TailRemote bringt Tailscale mit"); } Knips(f, System.IO.Path.Combine(ordner, "ablauf-tailremote.png"));
             Klick(f, T("Apply", "Anwenden")); Ist(Steht(f, T("This will be changed", "Das wird geändert")) && Steht(f, "EnableActivityFeed"), "Vorschau"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-vorschau.png")); Klick(f, T("Cancel", "Abbrechen"));
@@ -1659,11 +1666,12 @@ namespace WinUtilityTools
         // Programme direkt vom Hersteller: alter Export, Vorschau, Fehler mit Weg zur Webseite, Verlauf. Es wird nichts gestartet.
         static void VomHersteller(Fenster f, string ordner)
         {
-            var inst = f.installiert; var pakete = f.vorhandeneApps; var um = Direkt.Umleitung; var oeffne = f.oeffne; var ziele = new List<string>(); var api = GitHub.Api; var fuehre = GitHub.Fuehre;
+            var inst = f.installiert; var pakete = f.vorhandeneApps; var um = Direkt.Umleitung; var oeffne = f.oeffne; var ziele = new List<string>(); var api = GitHub.Api; var fuehre = GitHub.Fuehre; var amd = Erkennung.Regeln["direkt:amd-software"];
             Func<string, bool> warte = s => { var ende = DateTime.Now.AddSeconds(20); while (!Steht(f, s) && DateTime.Now < ende) Pumpe(100); return Steht(f, s); };
             try
             {
-                Direkt.Umleitung = u => new Uri(api + u.Host + u.PathAndQuery); GitHub.Fuehre = d => { Ist(false, "Installer gestartet"); return 0; }; f.oeffne = ziele.Add;
+                Direkt.Umleitung = u => new Uri(api + u.Host + u.PathAndQuery); GitHub.Fuehre = d => { Ist(false, "Installer gestartet"); return 0; }; f.oeffne = ziele.Add; // Der Test darf nicht davon abhängen, ob AMD Software auf diesem PC installiert ist: Dann fiele die Vormerkung beim Einlesen heraus.
+                Erkennung.Regeln["direkt:amd-software"] = e => false;
                 f.installiert = new HashSet<string>(StringComparer.OrdinalIgnoreCase); f.vorhandeneApps = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 f.Oeffne("Programme"); Pumpe(200); Ist(Steht(f, "Version 11.0.9.603") && Steht(f, "Version 26.12.1") && Steht(f, T("Always the latest version", "Immer die neueste Version")), "Versionen in der Liste");
                 var rolle = Alle<System.Windows.Controls.ScrollViewer>(f).Where(x => x.IsVisible).OrderByDescending(x => x.ActualWidth * x.ActualHeight).First(); rolle.ScrollToEnd(); Pumpe(200); Knips(f, System.IO.Path.Combine(ordner, "direkt-liste.png")); rolle.ScrollToTop();
@@ -1690,7 +1698,7 @@ namespace WinUtilityTools
                 }
                 finally { q.firma = firma; Signatur.Widerruf = true; }
             }
-            finally { Ersatz.Roh = null; Ersatz.Antworte = Ersatz.Standard; Direkt.Umleitung = um; GitHub.Fuehre = fuehre; f.oeffne = oeffne; }
+            finally { Erkennung.Regeln["direkt:amd-software"] = amd; Ersatz.Roh = null; Ersatz.Antworte = Ersatz.Standard; Direkt.Umleitung = um; GitHub.Fuehre = fuehre; f.oeffne = oeffne; }
             var bis = DateTime.Now.AddSeconds(90); do Pumpe(300); while (!f.Bereit && DateTime.Now < bis); f.installiert = inst; f.vorhandeneApps = pakete; f.OhneLadefehler(); f.Oeffne("Programme"); Pumpe(100);
         }
         // Benutzt erfundene Programme. Die Vorschau wird immer abgebrochen.
