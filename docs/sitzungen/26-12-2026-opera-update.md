@@ -7,6 +7,6 @@
 - **Lösung:** Meldet WinGet genau diesen Fehler, nimmt WUT den Uninstall-Eintrag des Programms. Bedingung: Der Eintrag ist eindeutig, und WinGet ordnet ihn demselben Paket zu. Sonst bleibt es beim Fehler.
 - **Geänderte Dateien:** src/System.cs, src/Seiten.cs, tests/Tests.cs, webseite/changelog.html, webseite/de/neuerungen.html
 - **Tests:** 40405 schnelle Prüfungen bestanden, 0 fehlgeschlagen. Bildläufe technik, technik-de, win-de und ablauf ohne Fehler. Mit dem echten WinGet nur gelesen: Über den Eintrag wird Opera GX samt neuer Version gefunden.
-- **Nicht geprüft:** das echte Update von Opera GX
-- **Schritte für Nils:** Update von Opera GX mit dem neuen Bau noch einmal anwenden.
+- **Bestätigt:** Das echte Update von Opera GX hat bei Nils mit dem neuen Bau geklappt (26-12-2026).
+- **Schritte für Nils:** keine
 - **Commit:** Program updates: find programs by their own entry when WinGet loses the package ID
