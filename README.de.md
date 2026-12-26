@@ -4,6 +4,15 @@
 
 [English](README.md) | **Deutsch**
 
+[![CI](https://github.com/nilszh/win-utility-tools/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/nilszh/win-utility-tools/actions/workflows/build.yml)
+[![Release](https://img.shields.io/github/v/release/nilszh/win-utility-tools?label=release&color=0d9488)](https://github.com/nilszh/win-utility-tools/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/nilszh/win-utility-tools/total?label=downloads&color=8b5cf6)](https://github.com/nilszh/win-utility-tools/releases)
+[![Lizenz: alle Rechte vorbehalten](https://img.shields.io/badge/license-all%20rights%20reserved-64748b)](LICENSE)
+[![Windows 11](https://img.shields.io/badge/Windows-11-0078d4)](#starten)
+[![C#](https://img.shields.io/badge/C%23-.NET%20Framework%204.8-512bd4)](src)
+
+[**Download**](https://github.com/nilszh/win-utility-tools/releases/latest) · [**Webseite**](https://wut.nilszh.de/de) · [Neuerungen](https://wut.nilszh.de/de/neuerungen) · [Programm oder Funktion vorschlagen](https://github.com/nilszh/win-utility-tools/issues/new/choose) · [Ko-fi](https://ko-fi.com/nilszh)
+
 Programme installieren, Windows anpassen, aufräumen und Treiber finden. Alles in einem Fenster, auf Englisch oder Deutsch, für Windows 11.
 
 ## Starten

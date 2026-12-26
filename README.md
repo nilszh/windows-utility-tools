@@ -4,6 +4,15 @@
 
 **English** | [Deutsch](README.de.md)
 
+[![CI](https://github.com/nilszh/win-utility-tools/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/nilszh/win-utility-tools/actions/workflows/build.yml)
+[![Release](https://img.shields.io/github/v/release/nilszh/win-utility-tools?label=release&color=0d9488)](https://github.com/nilszh/win-utility-tools/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/nilszh/win-utility-tools/total?label=downloads&color=8b5cf6)](https://github.com/nilszh/win-utility-tools/releases)
+[![License: all rights reserved](https://img.shields.io/badge/license-all%20rights%20reserved-64748b)](LICENSE)
+[![Windows 11](https://img.shields.io/badge/Windows-11-0078d4)](#get-started)
+[![C#](https://img.shields.io/badge/C%23-.NET%20Framework%204.8-512bd4)](src)
+
+[**Download**](https://github.com/nilszh/win-utility-tools/releases/latest) · [**Website**](https://wut.nilszh.de) · [Changelog](https://wut.nilszh.de/changelog) · [Suggest a program or feature](https://github.com/nilszh/win-utility-tools/issues/new/choose) · [Ko-fi](https://ko-fi.com/nilszh)
+
 Install programs, tweak Windows, clean up, and find drivers. All in one window, in English or German, for Windows 11.
 
 ## Get started
