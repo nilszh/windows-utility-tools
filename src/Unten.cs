@@ -77,7 +77,7 @@ namespace WinUtilityTools
         const double Spalte = 232;
         Border popup;
         // Rechts bleibt die Bildlaufleiste frei.
-        readonly Grid schwebe = new Grid { Margin = new Thickness(0, 0, 26, 20), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Visibility = Visibility.Collapsed };
+        readonly Bereich schwebe = new Bereich(AutomationControlType.Group) { Margin = new Thickness(0, 0, 26, 20), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Visibility = Visibility.Collapsed };
         readonly ScrollViewer popupRolle = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
         readonly HashSet<string> popupOffen = new HashSet<string>(); // Einträge mit aufgeklappten Details
         double platzRechts; // Breite neben dem Menü
@@ -91,7 +91,7 @@ namespace WinUtilityTools
 
         void BaueUnten()
         {
-            popupZahl = Text("", "Text", true, "FsPopup"); AutomationProperties.SetLiveSetting(popupZahl, AutomationLiveSetting.Polite);
+            KeyboardNavigation.SetTabNavigation(symbole, KeyboardNavigationMode.Local); popupZahl = Text("", "Text", true, "FsPopup"); AutomationProperties.SetLiveSetting(popupZahl, AutomationLiveSetting.Polite);
             popupKopf = new Aufklapper { Style = (Style)FindResource("Gruppe"), Content = popupZahl };
             popupKopf.Click += (o, e) => ZeichneUnten();
             // Lange Details lassen sich auch mit den Pfeiltasten rollen.
@@ -103,9 +103,11 @@ namespace WinUtilityTools
             // Die Liste klappt nach oben auf, Anzahl und „Anwenden“ bleiben an ihrem Platz.
             var zeile = new DockPanel(); zeile.Children.Add(popupAn); zeile.Children.Add(popupKopf);
             var s = new StackPanel(); s.Children.Add(popupMehr); s.Children.Add(zeile);
+            // Mit Tab in der Reihenfolge, in der man es liest: Anzahl, Liste, „Alle verwerfen“, „Anwenden“.
+            KeyboardNavigation.SetTabNavigation(s, KeyboardNavigationMode.Local); KeyboardNavigation.SetTabNavigation(popupRolle, KeyboardNavigationMode.Local); popupKopf.TabIndex = 0; popupRolle.TabIndex = 1; popupLeeren.TabIndex = 2; popupAn.TabIndex = 3;
             popup = Schwebend(s, new Thickness(), "AkRand"); popup.SetResourceReference(Border.PaddingProperty, "Pp"); schwebe.Children.Add(Schatten()); schwebe.Children.Add(popup);
 
-            versionStand = Text("", "Leise", false, "FsKlein");
+            versionStand = Text("", "Leise", false, "FsKlein"); AutomationProperties.SetLiveSetting(versionStand, AutomationLiveSetting.Polite);
             var t = new StackPanel(); t.Children.Add(versionName = Text("", "Text", true)); t.Children.Add(versionStand); t.Margin = new Thickness(0, 0, 38, 0); // Platz für den Knopf zum Suchen
             var pfeil = Bild("M6 15 L12 9 L18 15", 12); Farbe(pfeil, Shape.StrokeProperty, "Leise"); DockPanel.SetDock(pfeil, Dock.Right);
             var d = new DockPanel(); d.Children.Add(pfeil); d.Children.Add(t);
@@ -149,7 +151,7 @@ namespace WinUtilityTools
 
         internal void ZeichneUnten()
         {
-            versionName.Text = "WUT " + laufend; versionStand.Text = VersionStand; Farbe(versionStand, TextBlock.ForegroundProperty, neueVersion != null && !sucht ? "Ak" : "Leise");
+            versionName.Text = "WUT " + laufend; Zugang.Sag(versionStand, VersionStand); Farbe(versionStand, TextBlock.ForegroundProperty, neueVersion != null && !sucht ? "Ak" : "Leise");
             versionStand.FontWeight = neueVersion != null && !sucht ? FontWeights.SemiBold : FontWeights.Normal;
             version.ToolTip = updateStand == null ? null : updateStand(); version.IsEnabled = !beschaeftigt; AutomationProperties.SetName(version, "WUT " + laufend + ", " + VersionStand + Sprache.T(", open menu", ", Menü öffnen"));
             var name = Sprache.T("Check for updates", "Nach Updates suchen"); suchen.ToolTip = name; AutomationProperties.SetName(suchen, name); suchen.IsEnabled = !beschaeftigt && !sucht;
@@ -167,19 +169,19 @@ namespace WinUtilityTools
             if (auftrag.Count > 0 && schwebe.Visibility != Visibility.Visible) Blende(schwebe);
             schwebe.Visibility = auftrag.Count > 0 ? Visibility.Visible : Visibility.Collapsed; popup.IsEnabled = !beschaeftigt;
             popupMehr.Visibility = auf ? Visibility.Visible : Visibility.Collapsed;
-            popupZahl.Text = Zahl(auftrag.Count); AutomationProperties.SetName(popupKopf, Zahl(auftrag.Count) + Sprache.T(" queued", " vorgemerkt")); popupKopf.ToolTip = auf ? Sprache.T("Collapse", "Zuklappen") : Sprache.T("Show all changes", "Alle Änderungen zeigen");
+            Zugang.Sag(popupZahl, Zahl(auftrag.Count)); AutomationProperties.SetName(schwebe, Sprache.T("Queue", "Auftrag")); AutomationProperties.SetName(popupKopf, Zahl(auftrag.Count) + Sprache.T(" queued", " vorgemerkt")); popupKopf.ToolTip = auf ? Sprache.T("Collapse", "Zuklappen") : Sprache.T("Show all changes", "Alle Änderungen zeigen");
             Platziere(); popupOffen.IntersectWith(auftrag.Select(p => p.K)); AutomationProperties.SetName(popupRolle, Sprache.T("Queued changes", "Vorgemerkte Änderungen"));
             // Beim Neuzeichnen bleibt der Fokus auf demselben Knopf.
             var hier = FocusManager.GetFocusedElement(this) as Control; var fokus = hier != null && popupListe.IsAncestorOf(hier) ? hier.Tag as string : null;
             popupListe.Children.Clear(); if (!auf) return;
             foreach (var p in auftrag) popupListe.Children.Add(PopupZeile(p));
-            var neu = fokus == null ? null : PopupKnopf(fokus); if (neu != null) neu.Focus();
+            var neu = fokus == null ? null : PopupKnopf(fokus); if (neu != null) neu.Focus(); else if (fokus != null) popupKopf.Focus();
         }
 
         // Etwas breiter als nötig ist gut lesbar. Im schmalen Fenster bleibt trotzdem ein Teil der Seite frei.
         void Platziere()
         {
-            var b = Kompakt ? 384.0 : 430; schwebe.Width = platzRechts > 0 ? Math.Min(b, Math.Max(336, platzRechts * .68)) : b;
+            var b = Kompakt ? 384.0 : 430; schwebe.Width = platzRechts > 0 ? Math.Min(b, Math.Max(Math.Min(336, platzRechts - 40), platzRechts * .68)) : b;
             // Kurze Meldungen erscheinen neben dem Popup. Ist dort zu wenig Platz, darüber.
             var da = auftrag.Count > 0; var daneben = platzRechts - schwebe.Width > 330;
             meldung.Margin = !da ? new Thickness(Spalte + 16, 0, 16, 24) : daneben ? new Thickness(Spalte + 16, 0, schwebe.Width + 42, 24) : new Thickness(Spalte + 16, 0, 16, schwebe.ActualHeight + 32);
@@ -211,7 +213,7 @@ namespace WinUtilityTools
                 UpdateLayout(); var oben = z.TranslatePoint(new Point(), popupListe).Y; var unten = oben + z.ActualHeight;
                 if (unten > popupRolle.VerticalOffset + popupRolle.ViewportHeight) popupRolle.ScrollToVerticalOffset(Math.Min(oben, unten - popupRolle.ViewportHeight));
             };
-            var d = new DockPanel(); d.Children.Add(x); d.Children.Add(b); d.Children.Add(t); z.Children.Add(d); z.Children.Add(platz); zeig();
+            var d = new DockPanel(); KeyboardNavigation.SetTabNavigation(d, KeyboardNavigationMode.Local); b.TabIndex = 0; x.TabIndex = 1; d.Children.Add(x); d.Children.Add(b); d.Children.Add(t); z.Children.Add(d); z.Children.Add(platz); zeig();
             var r = new Border { Child = z, Padding = new Thickness(0, luft, 0, luft), BorderThickness = new Thickness(0, 0, 0, 1) }; Farbe(r, Border.BorderBrushProperty, "Rand"); return r;
         }
 
@@ -245,8 +247,9 @@ namespace WinUtilityTools
             if (neueVersion != null) dazu(Sprache.T("Install update to " + Aktualisierung.LiesVersion(neueVersion.tag_name), "Update auf " + Aktualisierung.LiesVersion(neueVersion.tag_name) + " installieren"), () => { var x = Wechsle(neueVersion); }, !sucht, true);
             dazu(Sprache.T("Check for updates", "Nach Updates suchen"), () => { var x = SucheUpdate(true); }, !sucht, false);
             dazu(Sprache.T("Older version …", "Ältere Version …"), () => { var x = AeltereVersion(); }, true, false);
-            var r = new Grid { MinWidth = Spalte - 16, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(8, 8, 8, fuss.ActualHeight + 4) };
+            var r = new Bereich(AutomationControlType.Menu) { MinWidth = Spalte - 16, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(8, 8, 8, fuss.ActualHeight + 4) };
             r.Children.Add(Schatten()); r.Children.Add(Schwebend(s, new Thickness(5), "KnRand")); Blende(r);
+            AutomationProperties.SetName(r, "WUT " + laufend);
             r.MouseLeftButtonDown += (o, e) => e.Handled = true;
             menue.Children.Clear(); menue.Children.Add(r); menue.Visibility = Visibility.Visible;
             KeyboardNavigation.SetTabNavigation(flaeche, KeyboardNavigationMode.None); abbrechen = MenueZu;
@@ -279,7 +282,7 @@ namespace WinUtilityTools
             {
                 if (vorher == null || decke.Visibility == Visibility.Visible || menue.Visibility == Visibility.Visible) return;
                 var e = vorher as UIElement; vorher = null;
-                if (e == null || !e.IsVisible || !e.IsEnabled) e = navHier;
+                if (e == null || !e.IsVisible || !e.IsEnabled) e = Finde(flaeche, e as Control) ?? navHier; // neu gezeichnet: derselbe Knopf
                 e.Focus();
             }), DispatcherPriority.Input);
         }

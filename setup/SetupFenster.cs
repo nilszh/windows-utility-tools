@@ -7,6 +7,7 @@ using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Markup;
@@ -17,7 +18,7 @@ namespace WinUtilityTools
     public class SetupFenster : Window
     {
         readonly Angaben angaben; readonly StackPanel inhalt = new StackPanel(), knoepfe = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-        readonly TextBlock unterzeile = Fenster.Text("", "Leise", false, "FsKlein"); readonly Button sprache;
+        readonly TextBlock unterzeile = Fenster.Text("", "Leise", false, "FsKlein"); readonly Button sprache; readonly Bereich flaeche = new Bereich(AutomationControlType.Group) { FocusVisualStyle = null };
         Action seite; string ordner, fertigIn; bool desktop, daten, starten = true, bleibt, laeuft; Exception fehler;
         internal int Ergebnis = Code.Abgebrochen;
         internal bool Beschaeftigt { get { return laeuft; } }
@@ -33,8 +34,8 @@ namespace WinUtilityTools
 
         public SetupFenster(Angaben a)
         {
-            angaben = a; Width = 640; Height = 520; ResizeMode = ResizeMode.CanMinimize; WindowStartupLocation = WindowStartupLocation.CenterScreen; UseLayoutRounding = true; TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
-            Resources.MergedDictionaries.Add((ResourceDictionary)XamlReader.Parse(Json.Ressource("Stil.xaml"))); Fenster.Faerbe(Resources, "technik", true, "Türkis");
+            angaben = a; Width = Math.Min(640, SystemParameters.WorkArea.Width); Height = Math.Min(520, SystemParameters.WorkArea.Height); ResizeMode = ResizeMode.CanMinimize; WindowStartupLocation = WindowStartupLocation.CenterScreen; UseLayoutRounding = true; TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
+            Resources.MergedDictionaries.Add((ResourceDictionary)XamlReader.Parse(Json.Ressource("Stil.xaml"))); Faerbe();
             Fenster.Farbe(this, BackgroundProperty, "Bg"); Fenster.Farbe(this, ForegroundProperty, "Text"); SetResourceReference(FontFamilyProperty, "Schrift"); SetResourceReference(FontSizeProperty, "Fs");
             ordner = a.Ordner ?? Einrichtung.Vorhanden ?? Einrichtung.Standard; desktop = Einrichtung.DesktopVorwahl;
 
@@ -43,15 +44,29 @@ namespace WinUtilityTools
             kopf.Children.Add(Fenster.Zeichen(44)); var n = new StackPanel { Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center }; var name = Fenster.Text(Projekt.Name, "Text", true); name.FontSize = 19; n.Children.Add(name); n.Children.Add(unterzeile); kopf.Children.Add(n);
             var unten = new Border { Child = knoepfe, Padding = new Thickness(28, 14, 28, 16), BorderThickness = new Thickness(0, 1, 0, 0) }; Fenster.Farbe(unten, Border.BorderBrushProperty, "Rand"); Fenster.Farbe(unten, Border.BackgroundProperty, "Fl");
             var d = new DockPanel(); DockPanel.SetDock(kopf, Dock.Top); DockPanel.SetDock(unten, Dock.Bottom); d.Children.Add(kopf); d.Children.Add(unten);
-            d.Children.Add(new ScrollViewer { Content = inhalt, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Padding = new Thickness(28, 6, 28, 12) }); Content = d;
+            flaeche.Children.Add(inhalt); // hält den Fokus, solange es keinen Knopf gibt
+            var rolle = new ScrollViewer { Content = flaeche, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, FocusVisualStyle = (Style)FindResource("FokusInnen"), Padding = new Thickness(28, 6, 28, 12) }; AutomationProperties.SetName(rolle, "Setup"); rolle.ScrollChanged += (o, e) => rolle.Focusable = rolle.ScrollableHeight > 0; // lässt sich dann mit den Pfeiltasten rollen
+            d.Children.Add(rolle); Content = d;
 
-            SourceInitialized += (o, e) => { int an = 1; DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, 20, ref an, 4); };
+            SourceInitialized += (o, e) => Titelleiste(); Zugang.Horche(this, Faerbe, () => { });
+            Loaded += (o, e) => FokusSetzen();
             Closing += (o, e) => { if (laeuft) e.Cancel = true; }; // mitten im Kopieren nicht abbrechen
             if (a.Weg) { ordner = Einrichtung.Ziel(a.Ordner); seite = SeiteWeg; } else seite = SeiteStart;
             Zeichne();
         }
 
-        void Gehe(Action s) { seite = s; Zeichne(); }
+        // Immer dunkel, außer ein Kontrastdesign von Windows gibt etwas anderes vor.
+        void Faerbe() { Fenster.Faerbe(Resources, "technik", true, "Türkis"); Titelleiste(); }
+        void Titelleiste() { var h = new WindowInteropHelper(this).Handle; int an = Zugang.Helligkeit(((SolidColorBrush)Resources["Bg"]).Color) < .18 ? 1 : 0; if (h != IntPtr.Zero) DwmSetWindowAttribute(h, 20, ref an, 4); }
+
+        // Mit der Seite verschwindet der Knopf, der den Fokus hatte. Er geht auf den wichtigsten neuen Knopf, aber nie auf einen, der etwas entfernt.
+        void Gehe(Action s) { seite = s; Zeichne(); FokusSetzen(); Zugang.Ansage(this, titel); }
+        void FokusSetzen()
+        {
+            if (!IsLoaded) return; var l = knoepfe.Children.OfType<Button>().ToList(); knoepfe.UpdateLayout();
+            flaeche.Focusable = l.Count == 0; if (l.Count == 0) flaeche.Focus(); else (l.FirstOrDefault(b => b.IsDefault) ?? l[0]).Focus();
+        }
+        string titel = "";
         void Zeichne()
         {
             Language = XmlLanguage.GetLanguage(Sprache.Kultur.Name);
@@ -62,7 +77,7 @@ namespace WinUtilityTools
         }
 
         // ---------- Bausteine ----------
-        void Titel(string s) { var t = Fenster.Text(s, "Text", true); t.FontSize = 22; t.Margin = new Thickness(0, 0, 0, 8); AutomationProperties.SetHeadingLevel(t, AutomationHeadingLevel.Level1); inhalt.Children.Add(t); }
+        void Titel(string s) { titel = s; AutomationProperties.SetName(flaeche, s); var t = Fenster.Text(s, "Text", true); t.FontSize = 22; t.Margin = new Thickness(0, 0, 0, 8); AutomationProperties.SetHeadingLevel(t, AutomationHeadingLevel.Level1); inhalt.Children.Add(t); }
         void Absatz(string s) { var t = Fenster.Text(s); t.Margin = new Thickness(0, 0, 0, 12); inhalt.Children.Add(t); }
         void Leise(string s) { inhalt.Children.Add(Fenster.Hinweis(s)); }
         Button Knopf(string s, Action a, string art = null) { var b = new Button { Content = s, Margin = new Thickness(8, 0, 0, 0) }; if (art != null) b.Style = (Style)FindResource(art); b.Click += (o, e) => a(); return b; }
@@ -82,7 +97,7 @@ namespace WinUtilityTools
             Absatz(da == null ? Sprache.T("Programs, tweaks, and driver pages for Windows 11 in one window. WUT works with administrator rights, so its folder is protected against changes by others.", "Programme, Tweaks und Treiberseiten für Windows 11 in einem Fenster. WUT arbeitet mit Adminrechten, deshalb wird sein Ordner vor Änderungen durch andere geschützt.")
                 : Sprache.T("Installed: ", "Installiert: ") + (alt == null ? "?" : alt.ToString()) + Sprache.T(". This setup: ", ". Dieses Setup: ") + neu + Sprache.T(". Your settings, history, and backups are kept.", ". Einstellungen, Verlauf und Sicherungen bleiben erhalten."));
             var l = Fenster.Text(Sprache.T("Folder", "Ordner"), "Text", true); l.Margin = new Thickness(0, 4, 0, 6); inhalt.Children.Add(l);
-            var feld = new TextBox { Text = ordner, IsEnabled = da == null }; AutomationProperties.SetName(feld, Sprache.T("Folder", "Ordner")); feld.TextChanged += (o, e) => ordner = feld.Text;
+            var feld = Fenster.Feld(ordner, Sprache.T("Folder", "Ordner")); feld.IsEnabled = da == null; feld.TextChanged += (o, e) => ordner = feld.Text;
             var z = new DockPanel { Margin = new Thickness(0, 0, 0, 14) }; if (da == null) { var w = Knopf(Sprache.T("Browse …", "Durchsuchen …"), () => Waehle(feld)); DockPanel.SetDock(w, Dock.Right); z.Children.Add(w); } z.Children.Add(feld); inhalt.Children.Add(z);
             Haken(Sprache.T("Create a desktop icon", "Symbol auf dem Desktop anlegen"), desktop, w => desktop = w);
             var einzeln = Einrichtung.Einzelne; if (da == null && einzeln != null) Leise(Sprache.T("There is also a WUT that you started through PowerShell, in " + einzeln + ". It stays there, and both use the same settings.", "Es gibt schon eine WUT, die du über PowerShell gestartet hast, in " + einzeln + ". Sie bleibt dort, und beide benutzen dieselben Einstellungen."));
@@ -130,11 +145,11 @@ namespace WinUtilityTools
             laeuft = true; TextBlock text = null; Stand = Sprache.T("One moment …", "Einen Moment …");
             Gehe(() =>
             {
-                Titel(angaben.Weg ? Sprache.T("Uninstalling WUT", "WUT wird deinstalliert") : Sprache.T("Installing WUT", "WUT wird installiert")); var b = new ProgressBar { Margin = new Thickness(0, 10, 0, 12) }; Fenster.Endlos(b, true); inhalt.Children.Add(b);
+                Titel(angaben.Weg ? Sprache.T("Uninstalling WUT", "WUT wird deinstalliert") : Sprache.T("Installing WUT", "WUT wird installiert")); var b = new ProgressBar { Margin = new Thickness(0, 10, 0, 12) }; AutomationProperties.SetName(b, titel); Fenster.Endlos(b, true); inhalt.Children.Add(b);
                 text = Fenster.Text(Stand); AutomationProperties.SetLiveSetting(text, AutomationLiveSetting.Polite); inhalt.Children.Add(text);
             });
             fehler = null;
-            try { await Task.Run(() => tu(s => Dispatcher.BeginInvoke(new Action(() => text.Text = Stand = s)))); }
+            try { await Task.Run(() => tu(s => Dispatcher.BeginInvoke(new Action(() => { Stand = s; Zugang.Sag(text, s); })))); }
             catch (Exception x) { fehler = x; }
             laeuft = false;
             if (fehler == null) { Ergebnis = Code.Gut; if (!angaben.Weg) Einrichtung.MerkeSprache(); Gehe(danach); return; }

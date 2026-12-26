@@ -7,6 +7,7 @@ using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
@@ -46,7 +47,15 @@ namespace WinUtilityTools
             { "win-light", "#f3f3f3 #fdfdfd #eaeaea #dedede #1b1b1b #5d5d5d #835400 #fff1ce #b3261e #fde7e5 #ffffff #fdfdfd #d3d3d3 #f4f4f4 #eaeaea #f7f7f7" },
             { "win-dark", "#202020 #2b2b2b #363636 #3d3d3d #ffffff #c2c2c2 #fcd975 #433519 #ffa79f #4a2523 #2c2c2c #363636 #454545 #404040 #303030 #323232" },
             { "kompakt-light", "#ffffff #ffffff #efefef #dcdcdc #111111 #5c5c5c #835400 #fff1ce #b3261e #fde7e5 #ffffff #f7f7f7 #dcdcdc #eeeeee #e4e4e4 #f5f5f5" },
-            { "kompakt-dark", "#181818 #181818 #2a2a2a #363636 #eeeeee #adadad #fcd975 #433519 #ffa79f #4a2523 #202020 #242424 #3a3a3a #2e2e2e #1e1e1e #212121" }
+            { "kompakt-dark", "#181818 #181818 #2a2a2a #363636 #eeeeee #adadad #fcd975 #433519 #ffa79f #4a2523 #202020 #242424 #3a3a3a #2e2e2e #1e1e1e #212121" },
+            // Hoher Kontrast, für alle Stile: Text mindestens 7:1, Rahmen und Symbole mindestens 3:1. Gemessen wird das in den Tests.
+            { "kontrast-dark", "#000000 #000000 #1c1c1c #9a9a9a #ffffff #e6e6e6 #ffe27a #2b2200 #ffb8b2 #330d0b #000000 #0d0d0d #c8c8c8 #2a2a2a #333333 #1a1a1a" },
+            { "kontrast-light", "#ffffff #ffffff #efefef #6b6b6b #000000 #2e2e2e #4f3200 #fff3d1 #7d0f0a #ffeceb #ffffff #ffffff #4a4a4a #ececec #dedede #f2f2f2" }
+        };
+        // Dieselben Akzentfarben, heller auf dunklem und dunkler auf hellem Grund.
+        static readonly Dictionary<string, string[]> KontrastAkzente = new Dictionary<string, string[]>
+        {
+            { "Türkis", new[] { "#5eead4", "#00463f" } }, { "Blau", new[] { "#a3d0ff", "#003a75" } }, { "Grün", new[] { "#8cf0a4", "#0b4520" } }, { "Violett", new[] { "#d9caff", "#43248a" } }, { "Rot", new[] { "#ffbcc3", "#74101f" } }
         };
         public static readonly Dictionary<string, Func<string>> Stile = new Dictionary<string, Func<string>> { { "technik", () => Sprache.T("Dark and technical", "Dunkel und technisch") }, { "win", () => Sprache.T("Windows 11", "Windows 11") }, { "kompakt", () => Sprache.T("Compact", "Kompakt") } };
         // Gespeicherter Schlüssel: Farbe auf dunklem Grund, Farbe auf hellem Grund, Name englisch und deutsch
@@ -57,10 +66,12 @@ namespace WinUtilityTools
         };
 
         string stil, hell, akzent, seite = "Übersicht", suche = "";
-        bool Dunkel { get { return stil == "technik" || hell == "dark"; } }
+        bool Dunkel { get { var s = Zugang.Systemfarben(); return s != null ? Zugang.Helligkeit(s[0]) < .18 : stil == "technik" || hell == "dark"; } }
         bool Kompakt { get { return stil == "kompakt"; } }
         double Luft { get { return Abstand(stil); } } // Abstand zwischen zwei Boxen
 
+        readonly Grid alles = new Grid(); // der ganze Inhalt, hier wirkt die eingestellte Größe
+        readonly Bereich links = new Bereich(AutomationControlType.Group) { Width = Spalte };
         readonly StackPanel nav = new StackPanel { Margin = new Thickness(8, 10, 8, 12) };
         readonly StackPanel inhalt = new StackPanel { MaxWidth = 1120, HorizontalAlignment = HorizontalAlignment.Stretch };
         readonly ScrollViewer rolle = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false };
@@ -82,42 +93,52 @@ namespace WinUtilityTools
         {
             Sprache.Lies(); Ordne();
             Title = "WUT – " + Projekt.Name;
-            Width = 1240; Height = 800; MinWidth = 820; MinHeight = 520;
+            LiesZugang(); PasseFenster(true);
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             UseLayoutRounding = true;
-            TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
             Resources.MergedDictionaries.Add((ResourceDictionary)XamlReader.Parse(Json.Ressource("Stil.xaml")));
 
             BaueUnten();
-            var n = new DockPanel { Width = Spalte }; DockPanel.SetDock(n, Dock.Left);
-            DockPanel.SetDock(fuss, Dock.Bottom); n.Children.Add(fuss);
-            n.Children.Add(new ScrollViewer { Content = nav, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false });
+            // Mit Tab kommt zuerst das Menü, dann die Version darunter.
+            links.RowDefinitions.Add(new RowDefinition()); links.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); DockPanel.SetDock(links, Dock.Left);
+            links.Children.Add(new ScrollViewer { Content = nav, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false }); Grid.SetRow(fuss, 1); links.Children.Add(fuss);
             var rahmen = new Border { Padding = new Thickness(26, 18, 26, 36), Child = inhalt };
             rolle.Content = rahmen;
             // Das Popup schwebt über der Seite. Sie bekommt unten so viel Platz dazu, dass sich alles darunter hervorrollen lässt.
             var rechts = new Grid(); rechts.Children.Add(rolle); rechts.Children.Add(schwebe);
             rechts.SizeChanged += (o, e) => { popupRolle.MaxHeight = e.NewSize.Height * .45; platzRechts = e.NewSize.Width; Platziere(); };
-            Action platz = () => { rahmen.Padding = new Thickness(26, 18, 26, 36 + (schwebe.IsVisible ? schwebe.ActualHeight : 0)); Platziere(); };
+            // Auch Seiten ohne Knöpfe lassen sich mit den Pfeiltasten rollen.
+            rolle.FocusVisualStyle = (Style)FindResource("FokusInnen"); rolle.ScrollChanged += (o, e) => rolle.Focusable = rolle.ScrollableHeight > 0;
+            Action platz = () => { rahmen.Padding = new Thickness(Eng ? 14 : 26, 18, Eng ? 14 : 26, 36 + (schwebe.IsVisible ? schwebe.ActualHeight : 0)); Platziere(); };
             schwebe.SizeChanged += (o, e) => platz(); schwebe.IsVisibleChanged += (o, e) => platz();
-            flaeche.Children.Add(n); flaeche.Children.Add(rechts);
+            flaeche.Children.Add(links); flaeche.Children.Add(rechts);
             meldung.Children.Add(Schatten()); meldung.Children.Add(Schwebend(meldungText, new Thickness(16, 10, 16, 10), "AkRand"));
             AutomationProperties.SetLiveSetting(meldungText, AutomationLiveSetting.Polite);
             meldungUhr.Tick += (o, e) => { meldungUhr.Stop(); meldung.Visibility = Visibility.Collapsed; };
             decke.Background = new SolidColorBrush(Color.FromArgb(150, 0, 0, 0));
-            KeyboardNavigation.SetTabNavigation(decke, KeyboardNavigationMode.Cycle);
-            var alles = new Grid(); alles.Children.Add(flaeche); alles.Children.Add(menue); alles.Children.Add(decke); alles.Children.Add(meldung);
-            Content = alles;
+            // Auch Pfeiltasten und Strg + Tab führen nicht aus dem Dialog.
+            KeyboardNavigation.SetTabNavigation(decke, KeyboardNavigationMode.Cycle); KeyboardNavigation.SetDirectionalNavigation(decke, KeyboardNavigationMode.Cycle); KeyboardNavigation.SetControlTabNavigation(decke, KeyboardNavigationMode.Cycle);
+            alles.SizeChanged += (o, e) => { platz(); PasseDialog(); };
+            alles.Children.Add(flaeche); alles.Children.Add(menue); alles.Children.Add(decke); alles.Children.Add(meldung);
+            Content = alles; Vergroessere();
             Farbe(this, BackgroundProperty, "Bg"); Farbe(this, ForegroundProperty, "Text");
             SetResourceReference(FontFamilyProperty, "Schrift"); SetResourceReference(FontSizeProperty, "Fs");
             Farbe(meldungText, TextBlock.ForegroundProperty, "Text");
 
+            trefferUhr = new DispatcherTimer(TimeSpan.FromMilliseconds(700), DispatcherPriority.Background, (o, e) => SagTreffer(), Dispatcher); trefferUhr.Stop();
             stil = Gemerkt("Stil", "technik", Stile.Keys); akzent = Gemerkt("Akzent", "Türkis", Akzente.Keys);
             var l = Registrierung.Lies(@"HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme");
             hell = Gemerkt("Helligkeit", l is int && (int)l == 1 ? "light" : "dark", new[] { "light", "dark" });
             SourceInitialized += (o, e) => Titelleiste();
             Closing += (o, e) => { if (beschaeftigt) { e.Cancel = true; Melde(Sprache.T("Please wait until the current change is finished.", "Bitte warte, bis die laufende Änderung fertig ist.")); } };
-            PreviewKeyDown += (o, e) => e.Handled = Taste(e.Key, e.IsRepeat);
-            Loaded += (o, e) => LadeAlles();
+            PreviewKeyDown += (o, e) =>
+            {
+                var r = Zugang.Richtung(e.Key, Zugang.Tasten()); if (r != null) { Schritt(r.Value); e.Handled = true; return; }
+                e.Handled = (e.Key == Key.F6 && (Zugang.Tasten() & ~ModifierKeys.Shift) == 0 && NaechsterBereich(Zugang.Tasten() == ModifierKeys.Shift)) || Taste(e.Key, e.IsRepeat);
+            };
+            PreviewMouseWheel += (o, e) => Rad(e);
+            Zugang.Horche(this, SystemGeaendert, () => PasseFenster(false));
+            Loaded += (o, e) => { PasseFenster(false, true); LadeAlles(); };
             StilAnwenden();
         }
 
@@ -151,26 +172,40 @@ namespace WinUtilityTools
         static Color C(string s) { return (Color)ColorConverter.ConvertFromString(s); }
         static Color Misch(Color a, Color b, double t) { return Color.FromRgb((byte)(a.R * t + b.R * (1 - t)), (byte)(a.G * t + b.G * (1 - t)), (byte)(a.B * t + b.B * (1 - t))); }
 
-        void StilAnwenden() { Faerbe(Resources, stil, Dunkel, akzent); Titelleiste(); Zeichne(); }
+        void StilAnwenden()
+        {
+            // Kurzinfo und Kontextmenü blendet Windows ein, außer hier steht etwas anderes.
+            foreach (var k in new[] { SystemParameters.ToolTipPopupAnimationKey, SystemParameters.MenuPopupAnimationKey }) if (Zugang.Ruhig) Resources[k] = System.Windows.Controls.Primitives.PopupAnimation.None; else Resources.Remove(k);
+            systemfarben = Systemstand(); Faerbe(Resources, stil, stil == "technik" || hell == "dark", akzent, kontrast, fokusStark); Titelleiste(); Zeichne();
+        }
         static double Abstand(string stil) { return stil == "kompakt" ? 3 : stil == "technik" ? 6 : 4; }
 
         // Farben und Maße für Stil.xaml. Auch das Setup sieht so aus.
-        internal static void Faerbe(ResourceDictionary r, string stil, bool dunkel, string akzent)
+        internal static void Faerbe(ResourceDictionary r, string stil, bool dunkel, string akzent, bool kontrast = false, bool fokusStark = false)
         {
+            // Ist in Windows ein Kontrastdesign an, gelten dessen Farben, immer als Paar: Text auf Grund und Text auf Auswahl.
+            var s = Zugang.Systemfarben(); if (s != null) { kontrast = true; dunkel = Zugang.Helligkeit(s[0]) < .18; }
             var kompakt = stil == "kompakt";
             Action<string, Color> f = (k, c) => { var b = new SolidColorBrush(c); b.Freeze(); r[k] = b; };
-            var p = Paletten[stil + (dunkel ? "-dark" : "-light")].Split(' ').Select(C).ToArray();
+            var p = Paletten[(kontrast ? "kontrast" : stil) + (dunkel ? "-dark" : "-light")].Split(' ').Select(C).ToArray();
+            if (s != null) p = Farben.Select(k => new[] { "Rand", "Text", "Leise", "Gelb", "Rot", "KnRand" }.Contains(k) ? s[1] : s[0]).ToArray();
             for (int i = 0; i < Farben.Length; i++) f(Farben[i], p[i]);
-            var ak = kompakt ? p[4] : C(Akzente[akzent][dunkel ? 0 : 1]);
+            var ak = kompakt ? p[4] : C(kontrast ? KontrastAkzente[akzent][dunkel ? 0 : 1] : Akzente[akzent][dunkel ? 0 : 1]); var aufAk = kontrast ? p[0] : dunkel ? C("#0a1214") : Colors.White;
+            // Hebt sich die Auswahlfarbe zu wenig vom Grund ab, gilt die Schriftfarbe.
+            if (s != null) { var gut = Zugang.Kontrast(s[2], s[0]) >= 4.5 && Zugang.Kontrast(s[2], s[3]) >= 4.5; ak = gut ? s[2] : s[1]; aufAk = gut ? s[3] : s[0]; }
             // GitHub erlaubt sein Zeichen nur in reinem Schwarz oder Weiß, die beiden daneben passen sich an.
             f("Zeichen", dunkel ? Colors.White : Colors.Black);
-            f("Ak", ak); f("AufAk", dunkel ? C("#0a1214") : Colors.White); f("Zart", Misch(ak, p[1], stil == "technik" ? .16 : .11));
-            f("AkHover", Misch(ak, dunkel == kompakt ? Colors.Black : Colors.White, dunkel ? .84 : .82)); f("AkRand", Misch(ak, p[10], .55));
-            f("RotZart", Misch(p[8], p[1], .15)); f("RotRand", Misch(p[8], p[10], .5)); f("RotHover", Misch(p[8], dunkel == kompakt ? Colors.Black : Colors.White, dunkel ? .84 : .82)); f("RandHover", Misch(p[5], p[3], .3));
+            f("Ak", ak); f("AufAk", aufAk); f("AufRot", kontrast ? p[0] : aufAk); f("Zart", Misch(ak, p[1], s != null ? 0 : stil == "technik" ? .16 : .11));
+            f("AkHover", Misch(ak, dunkel == kompakt ? Colors.Black : Colors.White, dunkel ? .84 : .82)); f("AkRand", kontrast ? ak : Misch(ak, p[10], .55));
+            f("RotZart", Misch(p[8], p[1], s != null ? 0 : .15)); f("RotRand", kontrast ? p[8] : Misch(p[8], p[10], .5)); f("RotHover", Misch(p[8], dunkel == kompakt ? Colors.Black : Colors.White, dunkel ? .84 : .82)); f("RandHover", kontrast ? ak : Misch(p[5], p[3], .3)); f("KnRandHover", kontrast ? ak : p[12]);
+            if (s != null) { f("AkHover", ak); f("RotHover", p[8]); }
+            // Mit hohem Kontrast bleibt auch Gesperrtes lesbar. Deutlicher Fokus: doppelt so dick und in der Schriftfarbe.
+            r["Matt"] = kontrast ? .75 : .45; r["Leiste"] = kontrast ? 1.0 : .4; f("Spur", kontrast ? p[4] : Colors.Transparent);
+            f("Fk", fokusStark ? p[4] : ak); r["FkD"] = fokusStark ? 4.0 : 2.0; r["FkT"] = new Thickness(fokusStark ? 4 : 2); r["FkM"] = new Thickness(fokusStark ? -7 : -4);
             // Jede Zeile ist eine Box mit feinem Rahmen. „technik“: Boxen liegen zusammen auf einer runden Fläche. „win“: große, helle Karten. „kompakt“: flache Boxen, dicht beieinander.
             var t = stil == "technik"; var win = stil == "win";
-            f("ZeFl", t ? C("#191e25") : p[1]); f("KaRand", t ? Colors.Transparent : p[3]);
-            f("NavHier", t ? Misch(ak, p[1], .16) : p[2]); f("NavHover", win ? p[2] : p[15]); f("NavStrich", win ? ak : Colors.Transparent); f("NavStrichWeg", win ? p[8] : Colors.Transparent);
+            f("ZeFl", t && !kontrast ? C("#191e25") : p[1]); f("KaRand", t && !kontrast ? Colors.Transparent : p[3]);
+            f("NavHier", t && s == null ? Misch(ak, p[1], .16) : p[2]); f("NavHover", win ? p[2] : p[15]); f("NavStrich", win || kontrast ? ak : Colors.Transparent); f("NavStrichWeg", win || kontrast ? p[8] : Colors.Transparent);
             // Die drei Stufen für runde Ecken: klein, mittel, groß.
             double r1 = t ? 5 : 4, r2 = t ? 8 : kompakt ? 5 : 7, r3 = t ? 13 : kompakt ? 8 : 10;
             r["R1"] = new CornerRadius(r1); r["R2"] = new CornerRadius(r2); r["R3"] = new CornerRadius(r3);
@@ -233,8 +268,9 @@ namespace WinUtilityTools
             Farbe(b, Border.BackgroundProperty, "Hoch"); b.SetResourceReference(Border.CornerRadiusProperty, "R3"); return b;
         }
 
-        // Kurzes Einblenden. Wer Animationen in Windows ausgeschaltet hat, bekommt keine. Tests setzen hier etwas anderes ein.
-        internal static Func<bool> Bewegung = () => SystemParameters.ClientAreaAnimation;
+        // Kurzes Einblenden. Wer Animationen in Windows oder in WUT ausgeschaltet hat, bekommt keine. Tests setzen hier etwas anderes ein.
+        internal static bool BewegungVorgabe() { return !Zugang.Ruhig && SystemParameters.ClientAreaAnimation; }
+        internal static Func<bool> Bewegung = BewegungVorgabe;
         internal static void Blende(UIElement e) { if (Bewegung()) e.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(120)) { FillBehavior = FillBehavior.Stop }); }
         // Balken ohne bekanntes Ende: ruhiges Auf und Ab, ohne Animationen ein halb heller Balken.
         internal static void Endlos(ProgressBar b, bool an)
@@ -258,29 +294,33 @@ namespace WinUtilityTools
         }
 
         // ---------- Zeichnen ----------
-        void Gehe(string s) { seite = s; suche = ""; Zeichne(); rolle.ScrollToTop(); }
+        void Gehe(string s) { seite = s; suche = ""; wartetAuf = null; Zeichne(); rolle.ScrollToTop(); navHier.BringIntoView(); } // auch im niedrigen Fenster zeigt das Menü, wo man ist
 
         void Zeichne()
         {
             Language = XmlLanguage.GetLanguage(Sprache.Kultur.Name); // für Vorleseprogramme
             ZeichneNav(); ZeichneUnten();
-            var stand = rolle.VerticalOffset;
+            var stand = rolle.VerticalOffset; var alt = FokusIn(inhalt); AutomationProperties.SetName(rolle, Seite(seite));
             inhalt.Children.Clear();
             Seiten[seite]();
+            // Der Fokus bleibt auf demselben Knopf. Gibt es ihn nicht mehr, geht er ins Menü statt ins Leere.
+            if (alt != null) { inhalt.UpdateLayout(); (Finde(inhalt, alt) ?? navHier).Focus(); }
             rolle.ScrollToVerticalOffset(stand);
         }
 
         void ZeichneNav()
         {
+            var alt = FokusIn(nav); AutomationProperties.SetName(links, Sprache.T("Menu", "Menü"));
             nav.Children.Clear();
             nav.Children.Add(Kopf());
             nav.Children.Add(NavKnopf("Übersicht"));
             foreach (var g in Gruppen)
             {
-                var t = Text(g.Item1(), "Leise", true); t.FontSize = 12; t.Margin = new Thickness(12, 14, 0, 4);
+                var t = Text(g.Item1(), "Leise", true); t.FontSize = 12; t.Margin = new Thickness(12, 14, 0, 4); AutomationProperties.SetHeadingLevel(t, AutomationHeadingLevel.Level2);
                 nav.Children.Add(t);
                 foreach (var s in g.Item2) nav.Children.Add(NavKnopf(s));
             }
+            if (alt != null) (Finde(nav, alt) ?? navHier).Focus();
         }
 
         // Zeichen und Kürzel über dem Menü. Die Pfade sind dieselben wie in marke/wut.svg.
@@ -309,9 +349,9 @@ namespace WinUtilityTools
             var farbe = !hier || stil != "technik" ? "Text" : weg ? "Rot" : "Ak";
             if (!Kompakt) { var i = Bild(Info[s].Icon, 17); i.Margin = new Thickness(0, 0, 11, 0); Farbe(i, Shape.StrokeProperty, farbe); d.Children.Add(i); }
             var n = auftrag.Count(p => Info[s].Kenn != null && p.K.StartsWith(Info[s].Kenn));
-            if (n > 0) { var z = Text(n.ToString(), auftrag.Where(p => p.K.StartsWith(Info[s].Kenn)).All(p => p.Weg) ? "Rot" : "Ak", true); DockPanel.SetDock(z, Dock.Right); d.Children.Add(z); }
+            if (n > 0) { var nurWeg = auftrag.Where(p => p.K.StartsWith(Info[s].Kenn)).All(p => p.Weg); var z = Text((nurWeg ? "−" : "") + n, nurWeg ? "Rot" : "Ak", true); /* nicht nur an der Farbe erkennbar */ DockPanel.SetDock(z, Dock.Right); d.Children.Add(z); }
             d.Children.Add(Text(Seite(s), farbe, hier));
-            var b = new Button { Content = d, Style = (Style)FindResource("Nav"), HorizontalContentAlignment = HorizontalAlignment.Stretch };
+            var b = new Seitenknopf { Content = d, Style = (Style)FindResource("Nav"), HorizontalContentAlignment = HorizontalAlignment.Stretch, Offen = hier, Uid = s };
             if (hier) navHier = b;
             if (hier) b.Tag = weg ? "hierweg" : "hier";
             AutomationProperties.SetName(b, Seite(s) + (n > 0 ? ", " + n + Sprache.T(" queued", " vorgemerkt") : ""));
@@ -327,7 +367,7 @@ namespace WinUtilityTools
         void Melde(string s)
         {
             if (meldung.Visibility != Visibility.Visible) Blende(meldung);
-            meldungText.Text = s; meldung.Visibility = Visibility.Visible; meldungUhr.Stop(); meldungUhr.Start();
+            meldungText.Text = s; meldung.Visibility = Visibility.Visible; meldungUhr.Stop(); meldungUhr.Start(); Zugang.Melde(meldungText);
         }
 
         // ---------- Auftrag ----------
@@ -342,22 +382,34 @@ namespace WinUtilityTools
         {
             MenueZu(); MerkeFokus();
             var s = new DockPanel();
-            var t = Text(titel, "Text", true); t.FontSize = 19; t.Margin = new Thickness(0, 0, 0, 12);
+            var t = Text(titel, "Text", true); t.FontSize = 19; t.Margin = new Thickness(0, 0, 0, 12); AutomationProperties.SetHeadingLevel(t, AutomationHeadingLevel.Level1);
             DockPanel.SetDock(t, Dock.Top); s.Children.Add(t);
-            var k = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 18, 0, 0) };
+            var k = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 18, 0, 0) }; // Passen nicht alle Knöpfe nebeneinander, brechen sie um.
             foreach (var x in knoepfe) k.Children.Add(x);
             DockPanel.SetDock(k, Dock.Bottom); s.Children.Add(k);
             if (unten != null) { DockPanel.SetDock(unten, Dock.Bottom); s.Children.Add(unten); }
             // Was nicht ganz hineinpasst, lässt sich mit Tab ansteuern und mit den Pfeiltasten rollen.
             var r = new ScrollViewer { Content = mitte, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, FocusVisualStyle = (Style)FindResource("Fokus") };
-            KeyboardNavigation.SetTabIndex(r, 0); r.ScrollChanged += (o, e) => r.Focusable = r.ScrollableHeight > 0; s.Children.Add(r);
-            var b = new Grid { MaxWidth = 680, Margin = new Thickness(24), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, MinWidth = 460 };
+            KeyboardNavigation.SetTabIndex(r, 0); KeyboardNavigation.SetTabNavigation(r, KeyboardNavigationMode.Local); AutomationProperties.SetName(r, titel); r.ScrollChanged += (o, e) => r.Focusable = r.ScrollableHeight > 0; s.Children.Add(r);
+            var b = new Bereich(AutomationControlType.Window) { MaxWidth = 680, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, FocusVisualStyle = null }; AutomationProperties.SetName(b, titel); AutomationProperties.SetIsDialog(b, true);
+            var m = mitte as FrameworkElement; dialogBreite = m != null && m.Tag is double ? (double)m.Tag + 50 : 460; dialog = b;
             b.Children.Add(Schatten()); b.Children.Add(Schwebend(s, new Thickness(24, 20, 24, 20), "KnRand")); if (decke.Visibility != Visibility.Visible) Blende(decke);
-            decke.Children.Clear(); decke.Children.Add(b); decke.Visibility = Visibility.Visible;
+            decke.Children.Clear(); decke.Children.Add(b); decke.Visibility = Visibility.Visible; PasseDialog();
             KeyboardNavigation.SetTabNavigation(flaeche, KeyboardNavigationMode.None);
-            Dispatcher.BeginInvoke(new Action(() => decke.MoveFocus(new TraversalRequest(FocusNavigationDirection.Last))), DispatcherPriority.Input);
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (dialog != b || b.IsAncestorOf(FocusManager.GetFocusedElement(this) as Visual ?? this)) return;
+                // Ohne Knopf bekommt der Dialog selbst den Fokus, sonst bliebe er auf der Seite dahinter.
+                decke.MoveFocus(new TraversalRequest(FocusNavigationDirection.Last)); if (!Hat(decke)) { b.Focusable = true; b.Focus(); }
+            }), DispatcherPriority.Input);
         }
-        void Weg() { decke.Visibility = Visibility.Collapsed; decke.Children.Clear(); abbrechen = null; KeyboardNavigation.SetTabNavigation(flaeche, KeyboardNavigationMode.Continue); FokusZurueck(); }
+        Bereich dialog; double dialogBreite;
+        void PasseDialog()
+        {
+            if (dialog == null) return; double b = alles.ActualWidth, h = alles.ActualHeight; if (b <= 0) return;
+            dialog.Margin = new Thickness(h < 440 || b < 560 ? 8 : 24); dialog.MinWidth = Math.Max(0, Math.Min(dialogBreite, b - 2 * dialog.Margin.Left));
+        }
+        void Weg() { decke.Visibility = Visibility.Collapsed; decke.Children.Clear(); dialog = null; abbrechen = null; KeyboardNavigation.SetTabNavigation(flaeche, KeyboardNavigationMode.Continue); FokusZurueck(); }
 
         Task<bool> Frage(string titel, UIElement mitte, string ja) { return Frage(titel, mitte, ja, Sprache.T("Cancel", "Abbrechen")); }
         Task<bool> Frage(string titel, UIElement mitte, string ja, string nein)
@@ -441,11 +493,11 @@ namespace WinUtilityTools
             try
             {
                 var t = Text(text); AutomationProperties.SetLiveSetting(t, AutomationLiveSetting.Polite);
-                var s = new StackPanel { Width = 480 }; var balken = new ProgressBar { Margin = new Thickness(0, 4, 0, 12) }; Endlos(balken, true); s.Children.Add(balken); s.Children.Add(t);
-                Button halt = null; if (stopp != null) halt = Knopf(Sprache.T("Cancel", "Abbrechen"), () => { halt.IsEnabled = false; t.Text = Sprache.T("Cancelling …", "Wird abgebrochen …"); stopp(); });
+                var s = new StackPanel { Tag = 480.0 }; var balken = new ProgressBar { Margin = new Thickness(0, 4, 0, 12) }; AutomationProperties.SetName(balken, titel); Endlos(balken, true); s.Children.Add(balken); s.Children.Add(t);
+                Button halt = null; if (stopp != null) halt = Knopf(Sprache.T("Cancel", "Abbrechen"), () => { halt.IsEnabled = false; Zugang.Sag(t, Sprache.T("Cancelling …", "Wird abgebrochen …")); stopp(); });
                 Decke(titel, s, halt == null ? new UIElement[0] : new UIElement[] { halt }); if (halt != null) abbrechen = () => { if (halt.IsEnabled) halt.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); };
                 Action<Action> hier = a => Dispatcher.BeginInvoke(new Action(() => { if (halt == null || halt.IsEnabled) a(); }));
-                await Task.Run(() => tu(z => hier(() => { t.Text = z; Endlos(balken, true); }), w => hier(() => { if (balken.IsIndeterminate) Endlos(balken, false); balken.Maximum = 1; balken.Value = w; })));
+                await Task.Run(() => tu(z => hier(() => { Zugang.Sag(t, z); Endlos(balken, true); }), w => hier(() => { if (balken.IsIndeterminate) Endlos(balken, false); balken.Maximum = 1; balken.Value = w; })));
             }
             catch (OperationCanceledException) { gestoppt = true; }
             catch (Exception x) { Protokoll.Schreib(titel + ": " + x); fehler = x.Message; }
@@ -469,13 +521,13 @@ namespace WinUtilityTools
                 var balken = new ProgressBar { Maximum = l.Count, Margin = new Thickness(0, 4, 0, 12) };
                 var schritt = Text("", "Text"); var ausgabe = Text(" ", "Leise", false, "FsKlein"); ausgabe.TextWrapping = TextWrapping.NoWrap; ausgabe.TextTrimming = TextTrimming.CharacterEllipsis;
                 AutomationProperties.SetLiveSetting(schritt, AutomationLiveSetting.Polite);
-                var mitte = new StackPanel { Width = 560 }; mitte.Children.Add(balken); mitte.Children.Add(schritt); mitte.Children.Add(ausgabe);
+                AutomationProperties.SetName(balken, Sprache.T("Applying changes", "Wird angewendet")); var mitte = new StackPanel { Tag = 560.0 }; mitte.Children.Add(balken); mitte.Children.Add(schritt); mitte.Children.Add(ausgabe);
                 Button stopp = null; stopp = Knopf(Sprache.T("Stop after this step", "Nach diesem Schritt anhalten"), () => { halt = true; stopp.IsEnabled = false; });
                 stopp.Visibility = l.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
                 Action<string> zeile = z => Dispatcher.BeginInvoke(new Action(() => ausgabe.Text = z));
                 if (mitPunkt)
                 {
-                    schritt.Text = Sprache.T("Creating a restore point …", "Wiederherstellungspunkt wird erstellt …"); Endlos(balken, true);
+                    Zugang.Sag(schritt, Sprache.T("Creating a restore point …", "Wiederherstellungspunkt wird erstellt …")); Endlos(balken, true);
                     Decke(Sprache.T("Applying changes", "Wird angewendet"), mitte);
                     string grund = null;
                     try { await Task.Run(() => machePunkt(Projekt.Name + Sprache.T(": before ", ": vor ") + (l.Count == 1 ? l[0].Name() : Zahl(l.Count)))); }
@@ -488,7 +540,7 @@ namespace WinUtilityTools
                 foreach (var p in l)
                 {
                     if (halt) break;
-                    var q = p; schritt.Text = Sprache.T("Step ", "Schritt ") + (fertig + 1) + Sprache.T(" of ", " von ") + l.Count + ": " + q.Name(); ausgabe.Text = " ";
+                    var q = p; Zugang.Sag(schritt, Sprache.T("Step ", "Schritt ") + (fertig + 1) + Sprache.T(" of ", " von ") + l.Count + ": " + q.Name()); ausgabe.Text = " ";
                     try
                     {
                         await Task.Run(() => { q.Tun(zeile); if (q.VerlaufArt != null) Speicher.Vermerke(q.Name(), q.VerlaufArt(), q.VerlaufSchluessel); });

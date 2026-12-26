@@ -147,6 +147,7 @@ namespace WinUtilityTools
         }
         static bool Admin() { using (var i = System.Security.Principal.WindowsIdentity.GetCurrent()) return new System.Security.Principal.WindowsPrincipal(i).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator); }
 
+        string wartetAuf; // Diese Seite zeigte „Wird gelesen …“. Ist sie da, erfährt es auch das Vorleseprogramm.
         async void Lade<T>(string name, Func<T> hole, Action<T> setze, params string[] auch)
         {
             var r = runde; ladezahl++;
@@ -156,6 +157,7 @@ namespace WinUtilityTools
             // Während jemand tippt, nicht dazwischen neu zeichnen: nur die Ergebnisse erneuern.
             if (r != runde || beschaeftigt || (seite != name && !auch.Contains(seite))) return;
             if (ergebnisse != null && ergebnisse.IsLoaded) Erneuere(); else Zeichne();
+            if (wartetAuf == name) { wartetAuf = null; if (seite == name || seite == "Übersicht") Zugang.Ansage(this, Seite(seite) + ": " + (ladefehler.ContainsKey(name) ? Sprache.T("Loading failed", "Laden fehlgeschlagen") : Sprache.T("loaded", "geladen"))); }
         }
 
         internal IEnumerable<Tweak> AlleTweaks { get { return tweaks.Values.SelectMany(x => x); } }
@@ -318,12 +320,14 @@ namespace WinUtilityTools
         void Gruppe(StackPanel p, string gruppe, int anzahl, UIElement rechts, Action<StackPanel> fuelleSie)
         {
             var k = seite + "/" + gruppe; var name = Sprache.Name(gruppe); var auf = suche != "" || !zugeklappt.Contains(k);
-            var t = Text(name, "Text", true); AutomationProperties.SetHeadingLevel(t, AutomationHeadingLevel.Level2);
+            var t = Text(name, "Text", true);
             var z = Text(anzahl.ToString(), "Leise", false, "FsKlein"); z.Margin = new Thickness(8, 0, 0, 0); z.VerticalAlignment = VerticalAlignment.Center;
             var s = new StackPanel { Orientation = Orientation.Horizontal }; s.Children.Add(t); s.Children.Add(z);
-            var b = new System.Windows.Controls.Primitives.ToggleButton { Style = (Style)FindResource("Gruppe"), Content = s, IsChecked = auf, IsEnabled = suche == "" }; AutomationProperties.SetName(b, name);
-            var d = new DockPanel(); if (rechts != null && auf) { DockPanel.SetDock(rechts, Dock.Right); d.Children.Add(rechts); }
+            var b = new Aufklapper { Style = (Style)FindResource("Gruppe"), Content = s, IsChecked = auf, IsEnabled = suche == "", TabIndex = 0 }; AutomationProperties.SetName(b, name); AutomationProperties.SetHeadingLevel(b, AutomationHeadingLevel.Level2);
+            var d = new DockPanel(); KeyboardNavigation.SetTabNavigation(d, KeyboardNavigationMode.Local); if (rechts != null && auf) { DockPanel.SetDock(rechts, Dock.Right); d.Children.Add(rechts); }
             d.Children.Add(b); var i = new StackPanel();
+            // Bleibt neben dem Knopf kein Platz für die Überschrift, rückt er darunter.
+            if (rechts != null) d.SizeChanged += (o, e) => { var unten = Eng && e.NewSize.Width - rechts.DesiredSize.Width < 230; DockPanel.SetDock(rechts, unten ? Dock.Bottom : Dock.Right); };
             if (stil == "technik") { d.Margin = new Thickness(6, 2, 0, 7); var h = Liste(p, 14); h.Children.Add(d); h.Children.Add(i); } else { p.Children.Add(Rahmen(d)); p.Children.Add(i); }
             if (auf) fuelleSie(i);
             b.Click += (o, e) =>
@@ -351,7 +355,7 @@ namespace WinUtilityTools
             var g = Kompakt ? 20.0 : 32.0; ImageSource b;
             if (bilder.TryGetValue(k, out b) && b != null)
             {
-                var i = new Image { Source = b, Width = g, Height = g, Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
+                var i = new StummesBild { Source = b, Width = g, Height = g, Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
                 RenderOptions.SetBitmapScalingMode(i, BitmapScalingMode.HighQuality);
                 // Schwarze Icons auf dunklem und weiße auf hellem Grund bekommen eine Fläche dahinter.
                 double l; if (!helligkeit.TryGetValue(b, out l)) helligkeit[b] = l = Symbole.Helligkeit((System.Windows.Media.Imaging.BitmapSource)b);
@@ -361,14 +365,14 @@ namespace WinUtilityTools
                 u.SetResourceReference(Border.CornerRadiusProperty, Kompakt ? "R1" : "R2"); return u;
             }
             int h = 7; foreach (var c in name) h = unchecked(h * 31 + c); h = ((h % 360) + 360) % 360;
-            var t = new TextBlock { Text = name.Substring(0, 1).ToUpper(Sprache.Kultur), Foreground = Brushes.White, FontWeight = FontWeights.SemiBold, FontSize = g * .47, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            var t = new StummerText { Text = name.Substring(0, 1).ToUpper(Sprache.Kultur), Foreground = Brushes.White, FontWeight = FontWeights.SemiBold, FontSize = g * .47, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             var r = new Border { Child = t, Width = g, Height = g, Margin = new Thickness(0, 0, 12, 0), Background = new SolidColorBrush(Farbton(h)), VerticalAlignment = VerticalAlignment.Center };
             r.SetResourceReference(Border.CornerRadiusProperty, Kompakt ? "R1" : "R2");
             return r;
         }
         static Color Farbton(double h)
         {
-            Func<double, byte> f = n => { var k = (n + h / 30) % 12; return (byte)(255 * (.36 - .18 * Math.Max(-1, Math.Min(Math.Min(k - 3, 9 - k), 1)))); };
+            Func<double, byte> f = n => { var k = (n + h / 30) % 12; return (byte)(255 * (.29 - .145 * Math.Max(-1, Math.Min(Math.Min(k - 3, 9 - k), 1)))); };
             return Color.FromRgb(f(0), f(8), f(4));
         }
 
@@ -387,7 +391,7 @@ namespace WinUtilityTools
             var kopf = new DockPanel { LastChildFill = false }; var n = Text(name, "Text", true);
             if (m != null) { DockPanel.SetDock(m, Dock.Right); kopf.LastChildFill = true; var g = new Grid { HorizontalAlignment = HorizontalAlignment.Left }; g.ColumnDefinitions.Add(new ColumnDefinition()); g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); Grid.SetColumn(m, 1); g.Children.Add(n); g.Children.Add(m); kopf.Children.Add(g); }
             else kopf.Children.Add(n);
-            if (string.IsNullOrEmpty(text)) { d.Children.Add(kopf); return d; }
+            if (string.IsNullOrEmpty(text)) { d.Children.Add(kopf); Untereinander(d, r); return d; }
             var t = Text(text, "Leise", false, "FsKlein");
             if (Kompakt && !block)
             {
@@ -396,7 +400,17 @@ namespace WinUtilityTools
                 d.Children.Add(w);
             }
             else { var s = new StackPanel { VerticalAlignment = VerticalAlignment.Center }; s.Children.Add(kopf); s.Children.Add(t); d.Children.Add(s); }
-            d.Tag = t; return d;
+            d.Tag = t; Untereinander(d, r); return d;
+        }
+        // Bleibt neben Knöpfen kaum Platz für den Text, rücken sie darunter. Das kommt nur vor, wenn die eingestellte Größe den Bildschirm sprengt.
+        void Untereinander(DockPanel d, StackPanel r)
+        {
+            if (r.Children.Count == 0) return;
+            d.SizeChanged += (o, e) =>
+            {
+                var unten = Eng && e.NewSize.Width - r.DesiredSize.Width < 230; if (unten == (DockPanel.GetDock(r) == Dock.Bottom)) return;
+                DockPanel.SetDock(r, unten ? Dock.Bottom : Dock.Right); r.HorizontalAlignment = unten ? HorizontalAlignment.Right : HorizontalAlignment.Stretch; r.Margin = new Thickness(0, unten ? 6 : 0, 0, 0);
+            };
         }
 
         // „allein“: die einzige Zeile ihres Abschnitts. Bei „technik“ ist die Fläche darunter schon ihre Karte, ein zweiter Rahmen darin wäre doppelt.
@@ -428,7 +442,7 @@ namespace WinUtilityTools
         }
 
         // Graut den Inhalt einer Zeile aus. Was rechts steht, bleibt gut lesbar.
-        static void Graue(FrameworkElement zeile) { foreach (UIElement e in ((DockPanel)zeile).Children) if (DockPanel.GetDock(e) != Dock.Right) e.Opacity = .45; }
+        static void Graue(FrameworkElement zeile) { foreach (FrameworkElement e in ((DockPanel)zeile).Children) if (DockPanel.GetDock(e) != Dock.Right) e.SetResourceReference(OpacityProperty, "Matt"); }
 
         UIElement Schaltzeile(string k, bool an, FrameworkElement symbol, string name, string text, int risiko, Func<Posten> p, UIElement extra = null)
         {
@@ -469,17 +483,19 @@ namespace WinUtilityTools
             return b;
         }
 
-        Panel Gitter(IEnumerable<UIElement> l)
+        Panel Gitter(IEnumerable<UIElement> l, double breite = 0)
         {
             // Rechts steht der Abstand der letzten Spalte über, damit alles mit dem Suchfeld abschließt.
             double a = Kompakt ? 6 : Luft; var rand = new Thickness(0, 0, -a, 0);
-            if (Kompakt) { var k = GitterFrei(l, 340, 1, 2); k.Margin = rand; foreach (FrameworkElement f in k.Children) f.Margin = new Thickness(0, 0, a, Luft); return k; }
+            if (Kompakt) { var k = GitterFrei(l, breite > 0 ? breite : 340, 1, 2); k.Margin = rand; foreach (FrameworkElement f in k.Children) f.Margin = new Thickness(0, 0, a, Luft); return k; }
             var g = new System.Windows.Controls.Primitives.UniformGrid { VerticalAlignment = VerticalAlignment.Top, Columns = 3, Margin = rand };
             foreach (var x in l) { g.Children.Add(x); var f = x as FrameworkElement; if (f != null) f.Margin = new Thickness(0, 0, a, a); }
-            g.SizeChanged += (o, e) => { var n = Math.Max(1, (int)(e.NewSize.Width / 275)); if (g.Columns != n) g.Columns = n; };
+            g.SizeChanged += (o, e) => { var n = Math.Max(1, (int)(e.NewSize.Width / (breite > 0 ? breite : 275))); if (breite > 0) n = Halbe(n); if (g.Columns != n) g.Columns = n; };
             return g;
         }
 
+        // Kurze Auswahl aus acht Feldern: 8, 4, 2 oder 1 je Reihe, damit keins allein übrig bleibt.
+        static int Halbe(int n) { return n >= 8 ? 8 : n >= 4 ? 4 : Math.Min(n, 2); }
         // Hier hat jede Zeile ihre eigene Höhe, damit eine lange Beschreibung nicht alle anderen streckt.
         static Panel GitterFrei(IEnumerable<UIElement> l, double breite, int mindestens, int zuerst)
         {
@@ -491,7 +507,7 @@ namespace WinUtilityTools
                 g.ColumnDefinitions.Clear(); for (int i = 0; i < n; i++) g.ColumnDefinitions.Add(new ColumnDefinition());
                 for (int i = 0; i < g.Children.Count; i++) { Grid.SetColumn(g.Children[i], i % n); Grid.SetRow(g.Children[i], i / n); }
             };
-            lege(zuerst); g.SizeChanged += (o, e) => lege(Math.Max(mindestens, (int)(e.NewSize.Width / breite)));
+            lege(zuerst); g.SizeChanged += (o, e) => { var n = Math.Max(mindestens, (int)(e.NewSize.Width / breite)); lege(breite < 200 ? Halbe(n) : n); };
             return g;
         }
 
@@ -504,7 +520,7 @@ namespace WinUtilityTools
         StackPanel ergebnisse; Action fuelle;
         void Suche(Action<StackPanel> f, params FrameworkElement[] knoepfe)
         {
-            var d = new DockPanel(); if (!knoepfe.Any(b => b.Tag is List<string>)) ergebnisseNeu = null;
+            var d = new DockPanel(); KeyboardNavigation.SetTabNavigation(d, KeyboardNavigationMode.Local); if (!knoepfe.Any(b => b.Tag is List<string>)) ergebnisseNeu = null;
             // Neben den Knöpfen bleibt genug Platz zum Tippen, sonst rutschen sie unter das Suchfeld.
             var r = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right }; foreach (var b in knoepfe) r.Children.Add(b);
             DockPanel.SetDock(r, Dock.Right); d.Children.Add(r); double breite = 0;
@@ -513,13 +529,21 @@ namespace WinUtilityTools
                 breite = Math.Max(breite, r.Children.Cast<UIElement>().Sum(x => x.DesiredSize.Width)); var eng = e.NewSize.Width - breite < 180;
                 DockPanel.SetDock(r, eng ? Dock.Bottom : Dock.Right); foreach (FrameworkElement b in r.Children) b.Margin = new Thickness(8, eng ? 8 : 0, 0, 0);
             };
-            var t = new TextBox { Text = suche }; AutomationProperties.SetName(t, Sprache.T("Search", "Suchen"));
+            var t = Feld(suche, Sprache.T("Search", "Suchen")); t.TabIndex = 0;
             var h = Text(Sprache.T("Search", "Suchen"), "Leise"); h.IsHitTestVisible = false; h.Margin = new Thickness(16, 0, 0, 0); h.Visibility = suche == "" ? Visibility.Visible : Visibility.Hidden;
             var g = new Grid(); g.Children.Add(t); g.Children.Add(h); d.Children.Add(g); inhalt.Children.Add(d);
             var p = new StackPanel(); inhalt.Children.Add(p); ergebnisse = p; fuelle = () => f(p);
-            t.TextChanged += (o, e) => { suche = t.Text; h.Visibility = suche == "" ? Visibility.Visible : Visibility.Hidden; FuelleErgebnisse(); };
+            t.TextChanged += (o, e) => { suche = t.Text; h.Visibility = suche == "" ? Visibility.Visible : Visibility.Hidden; FuelleErgebnisse(); trefferUhr.Stop(); if (suche != "") trefferUhr.Start(); };
             FuelleErgebnisse();
         }
+        // Wie viele Treffer es gibt, sagt das Vorleseprogramm erst, wenn die Eingabe kurz ruht.
+        System.Windows.Threading.DispatcherTimer trefferUhr;
+        void SagTreffer()
+        {
+            trefferUhr.Stop(); if (suche == "" || ergebnisse == null || !ergebnisse.IsLoaded) return;
+            var n = Elemente(ergebnisse).Count(x => x.Style != null && (x.Style == FindResource("Zeile") || x.Style == FindResource("ZeileHaken"))); Zugang.Ansage(this, Sprache.Anzahl(n, "result", "results", "Treffer", "Treffer"));
+        }
+        static IEnumerable<FrameworkElement> Elemente(DependencyObject o) { foreach (var k in LogicalTreeHelper.GetChildren(o).OfType<FrameworkElement>()) { yield return k; foreach (var x in Elemente(k)) yield return x; } }
         void FuelleErgebnisse()
         {
             ergebnisse.Children.Clear(); fuelle(); if (ergebnisseNeu != null) ergebnisseNeu();
@@ -530,7 +554,7 @@ namespace WinUtilityTools
         {
             var stand = rolle.VerticalOffset; var alt = System.Windows.Input.FocusManager.GetFocusedElement(this) as Control; if (alt != null && !ergebnisse.IsAncestorOf(alt)) alt = null;
             FuelleErgebnisse(); ergebnisse.UpdateLayout();
-            var neu = alt == null ? null : Steuerelemente(ergebnisse).FirstOrDefault(x => x.GetType() == alt.GetType() && Benannt(x) == Benannt(alt)); if (neu != null) neu.Focus();
+            var neu = alt == null ? null : Steuerelemente(ergebnisse).FirstOrDefault(x => x.GetType() == alt.GetType() && Benannt(x) == Benannt(alt) && x.IsEnabled); if (alt != null) (neu ?? Steuerelemente(ergebnisse).FirstOrDefault(x => x.Focusable && x.IsEnabled && x.IsVisible) ?? navHier).Focus();
             rolle.ScrollToVerticalOffset(stand);
         }
         static string Benannt(Control c) { var n = AutomationProperties.GetName(c); var i = c as ContentControl; return n != "" || i == null ? n : i.Content as string ?? ""; }
@@ -543,7 +567,7 @@ namespace WinUtilityTools
         {
             Exception f;
             if (ladefehler.TryGetValue(name, out f)) { p.Children.Add(Kasten(Sprache.T("Loading failed: ", "Laden fehlgeschlagen: ") + f.Message)); return false; }
-            if (!da) p.Children.Add(Leer(wartet));
+            if (!da) { p.Children.Add(Leer(wartet)); wartetAuf = name; }
             return da;
         }
 
@@ -571,7 +595,7 @@ namespace WinUtilityTools
                     g.Add(s);
                 }
                 // Jede Zeile ist nur so hoch wie nötig, sonst bleibt unten eine leere Fläche.
-                k.Child = GitterFrei(g, 215, 2, 4);
+                k.Child = GitterFrei(g, 215, 1, 4);
             }
             inhalt.Children.Add(Titel(Sprache.T("At a glance", "Auf einen Blick")));
             var l = new List<UIElement>();
@@ -598,14 +622,14 @@ namespace WinUtilityTools
                 {
                     var l = g.Value.Where(x => Passt(x[1], Eintrag.Text(x))).ToList(); if (l.Count == 0) continue;
                     Button alle = null; var vc = l.Where(x => x[0].StartsWith("Microsoft.VCRedist") && !IstInstalliert(x)).ToList();
-                    if (vc.Count > 1) alle = Knopf(Sprache.T("Queue all Visual C++ runtimes", "Alle Visual-C++-Runtimes vormerken"), () => { foreach (var x in vc) Merke(PostenProgramm(x)); FuelleErgebnisse(); });
+                    if (vc.Count > 1) alle = Knopf(Sprache.T("Queue all Visual C++ runtimes", "Alle Visual-C++-Runtimes vormerken"), () => { foreach (var x in vc) Merke(PostenProgramm(x)); Erneuere(); });
                     Gruppe(p, g.Key, l.Count, alle, i => { foreach (var teil in l.GroupBy(Eintrag.Abschnitt)) { if (i.Children.Count > 0) i.Children.Add(Strich()); i.Children.Add(Gitter(teil.OrderBy(x => allesGeprueft && IstInstalliert(x)).Select(x =>
                     {
                         var k = "p:" + x[0];
                         var fertig = IstInstalliert(x); UIElement da = null; if (fertig) { var t = Text(Sprache.T("Installed", "Installiert"), "Ak", true, "FsKlein"); t.Margin = new Thickness(8, 0, 0, 0); da = t; }
                         // Bei Installiertem wäre die Version irreführend: Auf dem PC kann eine andere sein.
                         var z = Zeile(Symbol(k, x[1]), x[1], Eintrag.Text(x) + (Direkt.Ist(x[0]) && !fertig ? ". " + Direkt.Stand(x[0]) : ""), 0, false, da);
-                        var c = Haken(k, x[1] + (fertig ? Sprache.T(", installed", ", installiert") : ""), z, () => PostenProgramm(x), () => { if (Eintrag.Zusatz(x) != null && Vorgemerkt(k)) { Entmerke(k); MerkeProgramm(x); FuelleErgebnisse(); } }, true);
+                        var c = Haken(k, x[1] + (fertig ? Sprache.T(", installed", ", installiert") : ""), z, () => PostenProgramm(x), () => { if (Eintrag.Zusatz(x) != null && Vorgemerkt(k)) { Entmerke(k); MerkeProgramm(x); Erneuere(); } }, true);
                         var geprueft = installiert != null && (Eintrag.Paket(x) == null || vorhandeneApps != null || ladefehler.ContainsKey("Windows-Apps"));
                         c.IsEnabled = geprueft && !fertig; if (!c.IsEnabled) Graue(z); return (UIElement)c;
                     }))); } });
@@ -624,7 +648,7 @@ namespace WinUtilityTools
                 var b = new Button { Content = Zeile(null, Sprache.Name(q.Key), string.Join(", ", namen), 0, true), Style = (Style)FindResource("Option"), HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(14, 9, 14, 10), Margin = new Thickness(0, 0, 0, 8) };
                 AutomationProperties.SetName(b, Sprache.Name(q.Key)); b.Click += (o, e) => { wahl = q.Key; abbrechen(); }; s.Children.Add(b);
             }
-            await Frage(Sprache.T("Load profile", "Profil laden"), s, null);
+            var frage = Frage(Sprache.T("Load profile", "Profil laden"), s, null); FokusAuf(s.Children[0]); await frage;
             if (wahl != null) Vormerken(profile[wahl], Sprache.T("Profile “" + Sprache.Name(wahl) + "”", "Profil „" + Sprache.Name(wahl) + "“"));
         }
         string NameVon(string k)
@@ -773,7 +797,7 @@ namespace WinUtilityTools
                     {
                         var t = x; var an = TweakKern.Aktiv(t); var platz = new Border();
                         Action zeig = () => { platz.Child = offen.Contains(t.id) ? Kasten(TweakKern.Vorschau(t, !an)) : null; platz.Margin = platz.Child == null ? new Thickness(0) : new Thickness(0, 0, 0, Luft); };
-                        var b = Knopf(Sprache.T("Details", "Details"), () => { if (!offen.Remove(t.id)) offen.Add(t.id); zeig(); }, "Link"); AutomationProperties.SetName(b, Sprache.T("Details about ", "Details zu ") + t.Name);
+                        var b = new Aufklapper { Content = "Details", Style = (Style)FindResource("LinkKlapp"), IsChecked = offen.Contains(t.id), Margin = new Thickness(8, 0, 0, 0) }; b.Click += (o, e) => { if (b.IsChecked == true) offen.Add(t.id); else offen.Remove(t.id); zeig(); }; AutomationProperties.SetName(b, Sprache.T("Details about ", "Details zu ") + t.Name);
                         i.Children.Add(Schaltzeile("t:" + t.id, an, null, t.Name, t.Text, t.risiko, () => PostenTweak(t), b)); i.Children.Add(platz); zeig();
                     } });
                 }
@@ -792,7 +816,7 @@ namespace WinUtilityTools
             {
                 var x = t; UIElement a = null; if (x.id == jetzt) { var s = Text(Sprache.T("Current", "Aktuell"), "Ak", true, "FsKlein"); s.Margin = new Thickness(12, 0, 0, 0); a = s; }
                 var r = new RadioButton { Style = (Style)FindResource("ZeileWahl"), GroupName = "update", IsChecked = x.id == wahl, Content = Zeile(null, x.Name, x.Text, x.risiko, false, a) };
-                AutomationProperties.SetName(r, x.Name);
+                AutomationProperties.SetName(r, x.Name); if (x.id == jetzt) AutomationProperties.SetItemStatus(r, Sprache.T("Current", "Aktuell"));
                 r.Click += (o, e) =>
                 {
                     auftrag.RemoveAll(p => p.K.StartsWith("u:"));
@@ -832,8 +856,8 @@ namespace WinUtilityTools
             Kopf(Seite("Aufräumen"), Sprache.T("Deleted items can't be brought back. Your own files and downloads stay untouched unless they are in the Recycle Bin.", "Gelöschtes lässt sich nicht zurückholen. Deine eigenen Dateien und Downloads bleiben unberührt, solange sie nicht im Papierkorb liegen."));
             if (!Zustand(inhalt, "Aufräumen", muellFertig, Sprache.T("Measuring disk space …", "Der Speicherplatz wird gemessen …"))) return;
             var l = muell.Where(m => m.Groesse > 0).ToList(); if (l.Count == 0) { inhalt.Children.Add(Leer(Sprache.T("There is nothing to clean up here.", "Hier gibt es nichts aufzuräumen."))); return; }
-            var s = Text("", "Text", true); s.Margin = new Thickness(0, 14, 0, 0);
-            Action summe = () => s.Text = Groesse(l.Where(m => Vorgemerkt("c:" + m.Id)).Sum(m => m.Groesse)) + Sprache.T(" selected", " ausgewählt");
+            var s = Text("", "Text", true); s.Margin = new Thickness(0, 14, 0, 0); AutomationProperties.SetLiveSetting(s, AutomationLiveSetting.Polite);
+            Action summe = () => Zugang.Sag(s, Groesse(l.Where(m => Vorgemerkt("c:" + m.Id)).Sum(m => m.Groesse)) + Sprache.T(" selected", " ausgewählt"));
             var liste = Liste(inhalt);
             foreach (var x in l) { var m = x; var g = Text(Groesse(m.Groesse), stil == "technik" ? "Ak" : "Leise"); g.Margin = new Thickness(12, 0, 0, 0); liste.Children.Add(Haken("c:" + m.Id, m.Name(), Zeile(null, m.Name(), m.Text(), m.Risiko, false, g), () => PostenMuell(m), summe)); }
             summe(); inhalt.Children.Add(s);
@@ -914,9 +938,10 @@ namespace WinUtilityTools
         }
         async Task PunktErstellen()
         {
-            var t = new TextBox { Text = Sprache.T("My restore point", "Eigener Punkt"), MaxLength = 100, Margin = new Thickness(0, 6, 0, 0) }; AutomationProperties.SetName(t, Sprache.T("Restore point name", "Name des Punktes"));
+            var t = Feld(Sprache.T("My restore point", "Eigener Punkt"), Sprache.T("Restore point name", "Name des Punktes")); t.MaxLength = 100; t.Margin = new Thickness(0, 6, 0, 0);
             var s = new StackPanel(); s.Children.Add(Text(Sprache.T("Name", "Name"))); s.Children.Add(t);
-            if (!await Frage(Sprache.T("Create a restore point", "Wiederherstellungspunkt erstellen"), s, Sprache.T("Create", "Erstellen"))) return;
+            var frage = Frage(Sprache.T("Create a restore point", "Wiederherstellungspunkt erstellen"), s, Sprache.T("Create", "Erstellen")); t.SelectAll(); FokusAuf(t);
+            if (!await frage) return;
             var n = t.Text.Trim(); if (n == "") n = Sprache.T("My restore point", "Eigener Punkt");
             await PunktArbeit(Sprache.T("Create restore point", "Punkt erstellen"), Sprache.T("Creating the restore point …", "Der Wiederherstellungspunkt wird erstellt …"), () => Wiederherstellung.Erstelle(n));
         }
@@ -1011,23 +1036,25 @@ namespace WinUtilityTools
             Func<string, string, string, bool, FrameworkElement, Action, RadioButton> wahl = (gruppe, n, t, an, sym, tu) =>
             {
                 var r = new RadioButton { Style = (Style)FindResource("ZeileWahl"), GroupName = gruppe, IsChecked = an, Content = Zeile(sym, n, t, 0, false) };
-                AutomationProperties.SetName(r, n); r.Click += (o, e) => tu(); return r;
+                AutomationProperties.SetName(r, n); if (t != null) AutomationProperties.SetHelpText(r, t); r.Click += (o, e) => tu(); return r;
             };
             // Beide Sprachen stehen immer in ihrer eigenen Sprache da, damit jeder zurückfindet.
             Func<string, UIElement> dazu = s => { var t = Leer(s); if (stil == "technik") ((FrameworkElement)t).Margin = new Thickness(6, 0, 6, 9); return t; };
             Abschnitt(inhalt, "Language / Sprache").Children.Add(Gitter(new UIElement[] { wahl("sprache", "English", null, !Sprache.Deutsch, null, () => Sprich(false, true)), wahl("sprache", "Deutsch", null, Sprache.Deutsch, null, () => Sprich(true, true)) }));
             var i = Abschnitt(inhalt, Sprache.T("Style", "Stil"));
             foreach (var s in Stile) { var k = s.Key; i.Children.Add(wahl("stil", s.Value(), texte[k], stil == k, null, () => Stelle(k, null, null, true))); }
+            var system = Zugang.Systemfarben() != null; var vonWindows = Sprache.T("Comes from the contrast theme in Windows.", "Kommt vom Kontrastdesign in Windows.");
             i = Abschnitt(inhalt, Sprache.T("Accent color", "Akzentfarbe"));
-            if (Kompakt) i.Children.Add(dazu(Sprache.T("The compact style has no accent color.", "Der kompakte Stil kommt ohne Akzentfarbe aus.")));
+            if (system) i.Children.Add(dazu(vonWindows)); else if (Kompakt) i.Children.Add(dazu(Sprache.T("The compact style has no accent color.", "Der kompakte Stil kommt ohne Akzentfarbe aus.")));
             else i.Children.Add(Gitter(Akzente.Select(a =>
             {
-                var k = a.Key; var f = new Ellipse { Width = 18, Height = 18, Fill = new SolidColorBrush(C(a.Value[Dunkel ? 0 : 1])), Margin = new Thickness(0, 0, 10, 0) };
+                var k = a.Key; var f = new Ellipse { Width = 18, Height = 18, Fill = new SolidColorBrush(C((kontrast ? KontrastAkzente[k] : a.Value)[Dunkel ? 0 : 1])), Margin = new Thickness(0, 0, 10, 0) };
                 return (UIElement)wahl("akzent", Sprache.T(a.Value[2], a.Value[3]), null, akzent == k, f, () => Stelle(null, k, null, true));
             })));
             i = Abschnitt(inhalt, Sprache.T("Brightness", "Helligkeit"));
-            if (stil == "technik") i.Children.Add(dazu(Sprache.T("This style is always dark.", "Dieser Stil ist immer dunkel.")));
+            if (system) i.Children.Add(dazu(vonWindows)); else if (stil == "technik") i.Children.Add(dazu(Sprache.T("This style is always dark.", "Dieser Stil ist immer dunkel.")));
             else { i.Children.Add(wahl("hell", Sprache.T("Light", "Hell"), null, hell == "light", null, () => Stelle(null, null, "light", true))); i.Children.Add(wahl("hell", Sprache.T("Dark", "Dunkel"), null, hell == "dark", null, () => Stelle(null, null, "dark", true))); }
+            Groessenwahl(wahl, dazu); Zugangswahl();
             i = Abschnitt(inhalt, Sprache.T("Updates", "Updates"));
             var knopf = neueVersion != null ? Knopf(Sprache.T("Update now", "Jetzt aktualisieren"), () => { var y = Wechsle(neueVersion); }, "Haupt") : Knopf(Sprache.T("Check for updates", "Nach Updates suchen"), () => { var y = SucheUpdate(true); });
             i.Children.Add(Karte(Zeile(null, "Version " + laufend, updateStand != null ? updateStand() : Sprache.T("New versions come from GitHub.", "Neue Versionen kommen von GitHub."), 0, true, knopf)));
@@ -1039,7 +1066,8 @@ namespace WinUtilityTools
             i.Children.Add(Karte(Zeile(null, Lage.ArtName, Lage.ArtText, 0, false, ordner)));
             i.Children.Add(Karte(Zeile(null, Sprache.T("Where the data is stored", "Wo die Daten liegen"), Lage.DatenText, 0, true)));
             inhalt.Children.Add(Hinweis(Sprache.T("WUT is a private project and is not affiliated with Microsoft. Windows is a trademark of Microsoft.", "WUT ist ein privates Projekt und gehört nicht zu Microsoft. Windows ist eine Marke von Microsoft.")));
-            Abschnitt(inhalt, Sprache.T("Logs", "Protokolle")).Children.Add(Karte(Zeile(null, Sprache.T("Logs", "Protokolle"), Protokoll.Ordner, 0, true, Knopf(Sprache.T("Open folder", "Ordner öffnen"), () => { Directory.CreateDirectory(Protokoll.Ordner); Ausfuehrer.Oeffne(Protokoll.Ordner); })), true));
+            var protokolle = Knopf(Sprache.T("Open folder", "Ordner öffnen"), () => { Directory.CreateDirectory(Protokoll.Ordner); Ausfuehrer.Oeffne(Protokoll.Ordner); }); AutomationProperties.SetName(protokolle, Sprache.T("Open the logs folder", "Protokollordner öffnen"));
+            Abschnitt(inhalt, Sprache.T("Logs", "Protokolle")).Children.Add(Karte(Zeile(null, Sprache.T("Logs", "Protokolle"), Protokoll.Ordner, 0, true, protokolle), true));
         }
     }
 }

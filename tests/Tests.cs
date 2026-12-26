@@ -1,5 +1,5 @@
 // Prüft Listen, Kern und Texte. Schreibt nur unter HKCU\Software\WUT-Test… und in einen eigenen Temp-Ordner.
-// Ohne Angaben laufen die schnellen Prüfungen, mit „setup“ davon nur Setup, portable Art und Selbst-Update. Bilder: Tests.exe <Ordner> <Lauf>, Lauf = technik, win, kompakt, ablauf (Klicks durch die Oberfläche) oder setup (Fenster des Setups), auf Deutsch mit -de dahinter. Alle zehn dürfen gleichzeitig laufen.
+// Ohne Angaben laufen die schnellen Prüfungen, mit „setup“ davon nur Setup, portable Art und Selbst-Update. Bilder: Tests.exe <Ordner> <Lauf>, Lauf = technik, win, kompakt, ablauf (Klicks durch die Oberfläche), setup (Fenster des Setups) oder zugang-technik, zugang-win, zugang-kompakt (Größen, Kontrast, Tastatur, Namen), auf Deutsch mit -de dahinter. Alle sechzehn dürfen gleichzeitig laufen.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -36,7 +36,7 @@ namespace WinUtilityTools
             try
             {
                 var nurSetup = a.Length == 1 && a[0] == "setup"; if (nurSetup) { Quelltext(); foreach (var de in new[] { false, true }) { Sprache.Deutsch = de; Setuptests(); Weg(); Portabel(); Weg(); Selbstupdate(); Weg(); } Console.WriteLine(gut + " bestanden, " + fehler + " fehlgeschlagen"); return fehler == 0 ? 0 : 1; }
-                Sprachwahl(); Texte(); Quelltext();
+                Sprachwahl(); Texte(); Quelltext(); Zugaenge();
                 // Alles in beiden Sprachen: Die Logik darf nicht davon abhängen.
                 foreach (var de in new[] { false, true }) { Sprache.Deutsch = de; Listen(); Rueckgaengig(); Skripte(); Kleines(); Umzug(); Sortierung(); Deinstallieren(); Installationsdatum(); Zwischendateien(); Knopftexte(); Updates(); Versionen(); Abfragen(); Direktes(); Ordner(); Isos(); Startpruefung(); Startloeschen(); Weg(); Setuptests(); Weg(); Portabel(); Weg(); Selbstupdate(); Weg(); Erklaerungen(); Weg(); }
             }
@@ -1051,7 +1051,7 @@ namespace WinUtilityTools
         // Zeichnet das Fenster unsichtbar in PNG-Dateien. Liest dabei echte Daten, ändert nichts.
         static void Bilder(string ordner, string lauf)
         {
-            var de = lauf.EndsWith("-de"); var ablauf = lauf.StartsWith("ablauf"); var stil = ablauf ? "technik" : lauf.Split('-')[0]; if (!Fenster.Stile.ContainsKey(stil)) throw new ArgumentException("Unbekannter Lauf: " + lauf);
+            var de = lauf.EndsWith("-de"); var ablauf = lauf.StartsWith("ablauf"); var zugang = lauf.StartsWith("zugang-"); var stil = ablauf ? "technik" : zugang ? lauf.Split('-')[1] : lauf.Split('-')[0]; if (!Fenster.Stile.ContainsKey(stil)) throw new ArgumentException("Unbekannter Lauf: " + lauf);
             Directory.CreateDirectory(ordner); new Application();
             // Das Fenster liest hier aus leeren Probe-Schlüsseln, nie aus den echten. Beim Öffnen darf keine Übernahme laufen.
             var echte = new[] { Fenster.Einstellungen, Speicher.Basis, Fenster.Einstellungen + Uebernahme.Marke, Speicher.Basis + Uebernahme.Marke }; var vorher = echte.Select(Registrierung.Gibt).ToList();
@@ -1060,9 +1060,10 @@ namespace WinUtilityTools
             Registrierung.Schreib(Fenster.Einstellungen, "Stil", stil, RegistryValueKind.String); Registrierung.Schreib(Fenster.Einstellungen, "UpdateSuche", "aus", RegistryValueKind.String); /* sonst ist das Limit von GitHub schnell erreicht */ if (de) Registrierung.Schreib(Fenster.Einstellungen, "Sprache", "de", RegistryValueKind.String); Sprache.Deutsch = !de; System.Threading.SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
             var f = new Fenster { merkeGruppen = false, Left = -6000, Top = 0, WindowStartupLocation = WindowStartupLocation.Manual, ShowInTaskbar = false, ShowActivated = false }; Fenster.Bewegung = () => false; /* sonst zeigt ein Bild einen halb eingeblendeten Dialog */ f.machePunkt = n => { throw new InvalidOperationException("Tests legen keinen Punkt an."); }; f.oeffne = z => Ist(false, "Test wollte öffnen: " + z);
             // Auch der Autostart ist erfunden oder eine Probe, nie der echte.
-            var start = @"HKCU\Software\" + wurzel + @"\Start"; var startOrdner = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "wut-" + Guid.NewGuid().ToString("N")); if (ablauf) { Startprobe(start, startOrdner + @"\Startup"); Autostart.Ablage = startOrdner + @"\Ablage"; f.holeAutostart = () => Autostart.Lies(ProbeOrte(start, startOrdner + @"\Startup")); } else f.holeAutostart = StartBeispiele; f.Show();
+            var start = @"HKCU\Software\" + wurzel + @"\Start"; var startOrdner = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "wut-" + Guid.NewGuid().ToString("N")); if (ablauf) { Startprobe(start, startOrdner + @"\Startup"); Autostart.Ablage = startOrdner + @"\Ablage"; f.holeAutostart = () => Autostart.Lies(ProbeOrte(start, startOrdner + @"\Startup"), 60000); /* Nach 5 Sekunden gilt ein Ort sonst als nicht prüfbar, das ist auf einem ausgelasteten PC zu knapp. Die Grenze selbst prüft „Startpruefung“. */ } else f.holeAutostart = StartBeispiele; f.Show();
             var ende = DateTime.Now.AddSeconds(90); do Pumpe(300); while (!f.Bereit && DateTime.Now < ende);
             Ist(f.Bereit, "Daten geladen"); Ist(Sprache.Deutsch == de, "Sprache aus den Einstellungen, sonst Englisch"); Ist(f.Title == "WUT – Win Utility Tools" && Steht(f, "WUT"), "Kürzel in Titel und Menü");
+            if (zugang) { Zugangslauf(f, ordner, stil); f.Close(); Ist(echte.Select(Registrierung.Gibt).SequenceEqual(vorher), "Zugang hat an den echten Schlüsseln nichts angelegt"); return; }
             if (ablauf) { try { Ablauf(f, ordner); Startablauf(f, ordner, start); } finally { Directory.Delete(startOrdner, true); } f.Close(); Ist(echte.Select(Registrierung.Gibt).SequenceEqual(vorher), "Ablauf hat an den echten Schlüsseln nichts angelegt"); return; }
             foreach (var s in Fenster.Stile.Keys.Where(x => x == stil)) foreach (var h in s == "technik" ? new[] { "dark" } : new[] { "light", "dark" })
             {
@@ -1222,7 +1223,7 @@ namespace WinUtilityTools
         }
 
         // ---------- Details im Popup ----------
-        static Aufklapper Details(Fenster f, string name) { return Alle<Aufklapper>(f).FirstOrDefault(x => x.IsVisible && x.Content as string == "Details" && System.Windows.Automation.AutomationProperties.GetName(x) == T("Details about ", "Details zu ") + name); }
+        static Aufklapper Details(Fenster f, string name) { return Alle<Aufklapper>(f).FirstOrDefault(x => x.IsVisible && x.Style == f.FindResource("Klapp") /* im Popup, nicht der auf der Seite „Tweaks“ */ && x.Content as string == "Details" && System.Windows.Automation.AutomationProperties.GetName(x) == T("Details about ", "Details zu ") + name); }
         static string Klappstand(Aufklapper a) { var p = System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(a); return ((System.Windows.Automation.Provider.IExpandCollapseProvider)p.GetPattern(System.Windows.Automation.Peers.PatternInterface.ExpandCollapse)).ExpandCollapseState.ToString(); }
         static void KlickDetails(Fenster f, string name) { var b = Details(f, name); Ist(b != null, "Details zu " + name); if (b == null) return; b.IsChecked = b.IsChecked != true; b.Focus(); b.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Pumpe(80); }
         static System.Windows.Controls.ScrollViewer Popuprolle(Fenster f) { return Alle<System.Windows.Controls.ScrollViewer>(f).First(x => x.IsVisible && System.Windows.Automation.AutomationProperties.GetName(x) == T("Queued changes", "Vorgemerkte Änderungen")); }
@@ -1283,7 +1284,7 @@ namespace WinUtilityTools
         }
         static void Startablauf(Fenster f, string ordner, string basis)
         {
-            Func<string, string> roh = n => { var r = Registrierung.LiesRoh(basis + @"\Run", n); return r == null ? null : r.Stempel; }; var kaputt = T(", broken", ", defekt"); Action<string> knips = n => Knips(f, System.IO.Path.Combine(ordner, "ablauf-start-" + n + ".png")); Action<Func<bool>, string> bis = (g, was) => { var ende = DateTime.Now.AddSeconds(30); while (!g() && DateTime.Now < ende) Pumpe(100); Ist(g(), was); };
+            Func<string, string> roh = n => { var r = Registrierung.LiesRoh(basis + @"\Run", n); return r == null ? null : r.Stempel; }; var kaputt = T(", broken", ", defekt"); Action<string> knips = n => Knips(f, System.IO.Path.Combine(ordner, "ablauf-start-" + n + ".png")); Action<Func<bool>, string> bis = (g, was) => { var uhr = System.Diagnostics.Stopwatch.StartNew(); while (!g() && uhr.Elapsed.TotalSeconds < 120) Pumpe(100); if (uhr.Elapsed.TotalSeconds > 10) Console.WriteLine("langsam: " + was + " nach " + uhr.Elapsed.TotalSeconds.ToString("0") + " s"); Ist(g(), was + ", Liste: " + string.Join("|", Startreihe(f)) + (f.Bereit ? "" : ", lädt noch")); };
             f.Oeffne("Autostart"); bis(() => Startreihe(f).Count == 5, "Probe-Einträge geladen"); Ist(string.Join("|", Startreihe(f)) == "Probe Leer" + kaputt + "|Probe Weg" + kaputt + "|Probe Datei.txt|Probe Gut|Probe Netz", "Reihenfolge der Probe-Einträge: " + string.Join("|", Startreihe(f)));
             // Import und Export übertragen keine Löschung.
             Klick(f, Loeschknopf("Probe Gut")); Ist(f.Ausfuhr().Count == 0, "Löschung nicht im Export"); Leere(f); var inst = f.installiert; var pakete = f.vorhandeneApps; f.installiert = new HashSet<string>(); f.vorhandeneApps = new HashSet<string>(); f.Vormerken(Fenster.LiesAuswahl("{\"auswahl\":[\"s:" + (basis + @"\Frei\Run|Probe Gut").Replace("\\", "\\\\") + "\",\"l:start-1\",\"r:start-1\"]}"), "Import"); f.installiert = inst; f.vorhandeneApps = pakete; Pumpe(100); Ist(!Da(f, T("Apply", "Anwenden")) && !Da(f, T("Delete 1 entry", "1 Eintrag löschen")) && Steht(f, T("3 unknown entries skipped", "3 unbekannte Einträge übergangen")), "Löschung aus einer Datei wird übergangen");
@@ -1389,7 +1390,7 @@ namespace WinUtilityTools
             Klick(f, "Tweaks"); stand(false, "über das Menü verlassen"); f.Oeffne("Einstellungen"); Pumpe(100); stand(true, "ohne Klick geöffnet");
             // Tasten und Vorleseprogramm gehen denselben Weg wie ein Klick.
             Action<System.Windows.Input.Key, bool> taste = (k, ab) => { z.RaiseEvent(new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice, PresentationSource.FromVisual(f), 0, k) { RoutedEvent = ab ? System.Windows.Input.Keyboard.KeyDownEvent : System.Windows.Input.Keyboard.KeyUpEvent }); };
-            f.Oeffne("Übersicht"); z.Focus(); taste(System.Windows.Input.Key.Enter, true); Pumpe(80); stand(true, "mit der Eingabetaste"); f.Oeffne("Übersicht"); z.Focus(); taste(System.Windows.Input.Key.Space, true); taste(System.Windows.Input.Key.Space, false); Pumpe(80); stand(true, "mit der Leertaste");
+            f.Oeffne("Übersicht"); z.Focus(); taste(System.Windows.Input.Key.Enter, true); Pumpe(80); stand(true, "mit der Eingabetaste"); f.Oeffne("Übersicht"); z.Focus(); Leertaste(f, z); Pumpe(80); stand(true, "mit der Leertaste");
             f.Oeffne("Übersicht"); Pumpe(80); stand(false, "wieder auf der Übersicht"); wahl.Select(); Pumpe(80); stand(true, "mit dem Vorleseprogramm");
             // Name und Hinweis folgen der Sprache, der Zustand bleibt.
             var de = Sprache.Deutsch; f.Sprich(!de, false); Pumpe(100); var anders = T("Settings", "Einstellungen"); Ist(anders != name && System.Windows.Automation.AutomationProperties.GetName(z) == anders && z.ToolTip as string == anders && Oben(f, new Point(Ort(f, z).Left + 17, Ort(f, z).Top + 15)) == z, "Zahnrad folgt der Sprache"); stand(true, "nach dem Sprachwechsel"); f.Sprich(de, false); Pumpe(100);
@@ -1707,7 +1708,7 @@ namespace WinUtilityTools
                     weg = r.Left < c.Left - 1 || r.Top < c.Top - 1 || r.Right > c.Right + 1 || r.Bottom > c.Bottom + 1;
                 }
                 // Auch ein Umbruch mitten im Wort zählt. Pfade und Kennungen dürfen umbrechen.
-                var worte = string.Join(" ", t.Text.Split(' ', '\n').Where(x => x.Length < 32 && x.IndexOfAny(new[] { '\\', '/', '|', '{', '_' }) < 0)); var m = new FormattedText(worte, Sprache.Kultur, FlowDirection.LeftToRight, new Typeface(t.FontFamily, t.FontStyle, t.FontWeight, t.FontStretch), t.FontSize, Brushes.Black, null, TextFormattingMode.Display, 1);
+                var worte = string.Join(" ", t.Text.Split(' ', '\n').Where(x => x.Length < 32 && x.IndexOfAny(new[] { '\\', '/', '|', '{', '_' }) < 0)); var m = new FormattedText(worte, Sprache.Kultur, FlowDirection.LeftToRight, new Typeface(t.FontFamily, t.FontStyle, t.FontWeight, t.FontStretch), t.FontSize, Brushes.Black, null, TextOptions.GetTextFormattingMode(t), 1);
                 if ((weg || m.MinWidth > t.ActualWidth + 1.5 || Ort(f, t).Right > ((FrameworkElement)f.Content).ActualWidth) && gemeldet.Add(bild + t.Text)) Ist(false, "abgeschnitten, " + bild + ": " + t.Text + " (" + t.ActualWidth.ToString("0") + " von " + m.MinWidth.ToString("0") + ")");
             }
         }
