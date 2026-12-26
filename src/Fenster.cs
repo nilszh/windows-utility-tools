@@ -31,6 +31,7 @@ namespace WinUtilityTools
         public bool Weg { get { return Loescht || K.StartsWith("a:") || K.StartsWith("d:"); } } // entfernt eine App, ein Programm oder einen Autostart-Eintrag
         public bool Loescht; // löscht einen Autostart-Eintrag
         public AutostartEintrag Start; // so sah der Eintrag beim Vormerken aus
+        public Spur Spur; // beim Deinstallieren gemerkt, für die Suche nach Resten
         public bool Ausfuhr; // gehört in eine exportierte Auswahl
         public Func<string> Seite; // offizielle Webseite des Programms, falls WUT es nicht laden kann
         public Action<Action<string>> Tun;
@@ -444,7 +445,13 @@ namespace WinUtilityTools
             if (l.Any(p => p.K.StartsWith("p:") || p.K.StartsWith("v:"))) s.Children.Add(Hinweis(Sprache.T("By installing, you accept the license terms of the programs.", "Beim Installieren stimmst du den Lizenzbedingungen der Programme zu.")));
             var punkt = new CheckBox { IsChecked = true, Content = Text(Sprache.T("Create a restore point", "Wiederherstellungspunkt erstellen"), "Text", true), HorizontalAlignment = HorizontalAlignment.Left };
             AutomationProperties.SetName(punkt, Sprache.T("Create a restore point", "Wiederherstellungspunkt erstellen")); KeyboardNavigation.SetTabIndex(punkt, 1);
-            var u = new StackPanel { Margin = new Thickness(0, 14, 0, 0) }; u.Children.Add(punkt);
+            var u = new StackPanel { Margin = new Thickness(0, 14, 0, 0) }; mitResten = false;
+            if (l.Any(p => p.K.StartsWith("d:ARP")))
+            {
+                mitResten = true; var rest = new CheckBox { IsChecked = true, Content = Text(Sprache.T("Look for leftovers afterwards", "Danach nach Resten suchen"), "Text", true), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 10) };
+                AutomationProperties.SetName(rest, Sprache.T("Look for leftovers afterwards", "Danach nach Resten suchen")); AutomationProperties.SetHelpText(rest, Sprache.T("You then choose what to delete.", "Was davon gelöscht wird, wählst du danach aus.")); KeyboardNavigation.SetTabIndex(rest, 1); rest.Click += (o, e) => mitResten = rest.IsChecked == true; u.Children.Add(rest);
+            }
+            u.Children.Add(punkt);
             u.Children.Add(Hinweis(Sprache.T("It lets you return Windows to its current state. This usually takes less than a minute.", "Damit kannst du Windows auf den jetzigen Stand zurücksetzen. Das dauert meist unter einer Minute.")
                 + (Wiederherstellung.SchutzAn ? "" : Sprache.T(" System protection is turned off. It is turned on for the restore point and stays on.", " Der Systemschutz ist ausgeschaltet. Für den Punkt wird er eingeschaltet und bleibt an."))
                 + (l.Any(p => p.K.StartsWith("c:")) ? Sprache.T(" Even the restore point can't bring back deleted files.", " Gelöschte Dateien holt auch der Punkt nicht zurück.") : "")));
@@ -523,11 +530,13 @@ namespace WinUtilityTools
             }
             finally { beschaeftigt = false; Weg(); LadeAlles(); }
 
+            var spuren = geschafft.Where(p => p.Spur != null).Select(p => p.Spur).ToList(); var reste = fragen && mitResten && spuren.Count > 0 ? await SucheReste(spuren) : new List<UIElement>(); if (resteWeg) { resteWeg = false; LadeAlles(); }
             var e = new StackPanel();
             e.Children.Add(Text(l.Count == 1 && fehler.Count == 0 ? l[0].Name() + Sprache.T(": done.", ": erledigt.") : Sprache.T("Applied " + geschafft.Count + " of " + Zahl(l.Count) + ".", geschafft.Count + " von " + Zahl(l.Count) + " angewendet.")));
             foreach (var x in fehler) { e.Children.Add(Kasten(x.Value)); if (x.Key.Seite != null) e.Children.Add(SeitenKnopf(x.Key)); }
             if (fehler.Any(x => auftrag.Contains(x.Key))) e.Children.Add(Hinweis(Sprache.T("What didn't work stays queued. See the log for more details.", "Was nicht geklappt hat, bleibt vorgemerkt. Mehr Details stehen im Protokoll.")));
             if (geschafft.Any(p => p.Neustart == "pc")) e.Children.Add(Hinweis(Sprache.T("Some changes only take effect after you restart your PC.", "Einiges gilt erst nach einem Neustart des PCs.")));
+            foreach (var x in reste) e.Children.Add(x);
             var explorer = geschafft.Any(p => p.Neustart == "explorer");
             if (explorer) e.Children.Add(Hinweis(Sprache.T("You will only see some tweaks after File Explorer restarts. Open folder windows will close.", "Einige Tweaks siehst du erst, wenn der Explorer neu gestartet ist. Offene Ordnerfenster schließen sich dabei.")));
             var titel = fehler.Count > 0 ? Sprache.T("Not everything worked", "Nicht alles hat geklappt") : fertig < l.Count ? Sprache.T("Stopped", "Angehalten") : Sprache.T("Done", "Fertig");

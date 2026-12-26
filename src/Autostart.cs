@@ -47,7 +47,7 @@ namespace WinUtilityTools
         const string Lauf = @"Software\Microsoft\Windows\CurrentVersion\Run";
         const string Frei = @"\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\";
 
-        static AutostartOrt[] Orte()
+        internal static AutostartOrt[] Orte()
         {
             Func<string> alle = () => Sprache.T("For all users", "Für alle Benutzer"), ordner = () => Sprache.T("Startup folder", "Autostart-Ordner");
             Func<Environment.SpecialFolder, string> o = x => Environment.GetFolderPath(x, Environment.SpecialFolderOption.DoNotVerify);
@@ -283,8 +283,23 @@ namespace WinUtilityTools
         // Liest eine .lnk-Datei selbst (Format: MS-SHLLINK). So sucht Windows nicht nebenbei im Netzwerk nach dem Ziel.
         internal static Pruefung Verweis(byte[] b)
         {
+            List<string> ziele; string argumente; var unlesbar = LiesVerweis(b, out ziele, out argumente); if (unlesbar != null) return unlesbar;
+            Pruefung schlecht = null;
+            foreach (var z in ziele)
+            {
+                var p = Finde("\"" + z + "\""); if (p.Stand == Befund.Gut) return Dahinter(p.Exe, argumente);
+                if (schlecht == null || p.Stand == Befund.Offen) schlecht = p;
+            }
+            return schlecht.Stand == Befund.Offen ? schlecht : Defekt(() => Sprache.T("The target of the shortcut is missing: ", "Das Ziel der Verknüpfung fehlt: ") + ziele[0]);
+        }
+        // Wohin eine Verknüpfung zeigt, auch wenn das Ziel fehlt. Leer, wenn sich das nicht sagen lässt.
+        internal static List<string> Ziele(byte[] b) { List<string> z; string a; return LiesVerweis(b, out z, out a) == null ? z : new List<string>(); }
+        // null, wenn sie lesbar ist und auf eine Datei zeigt.
+        static Pruefung LiesVerweis(byte[] b, out List<string> gefunden, out string argumente)
+        {
+            gefunden = null; argumente = "";
             if (b.Length < 76 || BitConverter.ToInt32(b, 0) != 76 || new Guid(b.Skip(4).Take(16).ToArray()) != new Guid("00021401-0000-0000-C000-000000000046")) return Defekt(() => Sprache.T("The shortcut can't be read.", "Die Verknüpfung ist nicht lesbar."));
-            var ziele = new List<string>(); var argumente = ""; var f = BitConverter.ToInt32(b, 20);
+            var ziele = new List<string>(); var f = BitConverter.ToInt32(b, 20);
             try
             {
                 var i = 76; if ((f & 1) != 0) i += 2 + BitConverter.ToUInt16(b, i);
@@ -306,13 +321,7 @@ namespace WinUtilityTools
             catch (ArgumentException) { return Offen(() => Sprache.T("The shortcut is unusual.", "Die Verknüpfung ist ungewöhnlich.")); }
             // Von Windows Installer verwaltet: Das Ziel steht nicht in der Datei.
             ziele = ziele.Select(z => Environment.ExpandEnvironmentVariables(z).Trim()).Where(z => z.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList(); if ((f & 0x1000) != 0 || ziele.Count == 0) return KeineDatei();
-            Pruefung schlecht = null;
-            foreach (var z in ziele)
-            {
-                var p = Finde("\"" + z + "\""); if (p.Stand == Befund.Gut) return Dahinter(p.Exe, argumente);
-                if (schlecht == null || p.Stand == Befund.Offen) schlecht = p;
-            }
-            return schlecht.Stand == Befund.Offen ? schlecht : Defekt(() => Sprache.T("The target of the shortcut is missing: ", "Das Ziel der Verknüpfung fehlt: ") + ziele[0]);
+            gefunden = ziele; return null;
         }
         static string Zeichen(byte[] b, int i, bool breit)
         {

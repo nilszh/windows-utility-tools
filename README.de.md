@@ -39,7 +39,7 @@ WUT startet auf Englisch. Für Deutsch klickst du unten links auf das Zahnrad (*
 
 - **Übersicht und Hardware:** Mainboard, Grafikkarte, Prozessor, RAM und mehr, mit Knopf zur Treiberseite des Herstellers
 - **Programme:** installieren und aktualisieren über WinGet oder den Microsoft Store, einige direkt von GitHub oder vom Hersteller. Auswahl als Datei speichern und laden. Was schon installiert ist, ist ausgegraut.
-- **Deinstallieren:** alle Programme auf dem PC, auch solche, die nicht in der Liste stehen
+- **Deinstallieren:** alle Programme auf dem PC, auch solche, die nicht in der Liste stehen. Auf Wunsch sucht WUT danach nach Resten wie Ordnern, Registry-Schlüsseln, Verknüpfungen und Diensten. Vorausgewählt ist nur, was sicher zum Programm gehört. Gelöscht wird nur mit einem frischen Wiederherstellungspunkt. Ordner und Verknüpfungen kommen in den Papierkorb, andere Einträge holst du über den Verlauf zurück.
 - **Tweaks:** Datenschutz, Werbung, Explorer, Taskleiste, Spiele und System
 - **Autostart:** festlegen, was mit Windows startet. Defekte Einträge, deren Programm zum Beispiel fehlt, sind markiert und lassen sich zusammen aufräumen. Jeden Eintrag kannst du löschen und über den Verlauf zurückholen.
 - **Windows-Apps, Windows Update, Werkzeuge und Aufräumen**
@@ -47,7 +47,7 @@ WUT startet auf Englisch. Für Deutsch klickst du unten links auf das Zahnrad (*
 - **Windows-ISO:** Windows 11 bei Microsoft herunterladen und daraus oder aus einer vorhandenen ISO ein eigenes Installationsmedium erstellen: ohne vorinstallierte Apps, mit den Treibern dieses PCs oder mit Tweaks und Programmen deiner Wahl. Mehr dazu [weiter unten](#windows-iso).
 - **Wiederherstellung:** Wiederherstellungspunkte erstellen, laden und löschen. Vor jeder Änderung am System legt das Programm einen Punkt an, wenn du den Haken in der Bestätigung nicht entfernst.
 - **Updates:** Das Programm sucht beim Start auf GitHub nach einer neuen Version und installiert sie auf Wunsch. Die Suche lässt sich ausschalten. Ein Klick auf die Version unten links sucht von Hand, installiert das Update oder wechselt zu einer älteren Version (ab 0.4.0, bei der portablen Version ab 0.7.0). Darunter führen drei Symbole zum GitHub-Projekt, zur Webseite und zu Ko-Fi.
-- **Verlauf:** vor jedem Tweak werden die bisherigen Werte gesichert und lassen sich zurückholen, ebenso gelöschte Autostart-Einträge
+- **Verlauf:** vor jedem Tweak werden die bisherigen Werte gesichert und lassen sich zurückholen, ebenso gelöschte Autostart-Einträge und Reste, die nicht im Papierkorb liegen
 
 Nichts wird sofort geändert. Alles sammelt sich unten rechts als Auftrag und wird vor dem Anwenden mit altem und neuem Wert angezeigt. Ausnahme sind die Werkzeuge, sie starten einzeln nach einer Rückfrage.
 

@@ -190,20 +190,21 @@ namespace WinUtilityTools
         {
             string rest;
             using (var w = Wurzel(pfad, out rest))
-            using (var k = w.OpenSubKey(rest))
-            {
-                if (k == null) return null;
-                int art, l = 0; var c = RegQueryValueExW(k.Handle, name, IntPtr.Zero, out art, null, ref l); if (c == 2) return null; Pruefe(c);
-                var d = new byte[l]; c = RegQueryValueExW(k.Handle, name, IntPtr.Zero, out art, d, ref l); if (c == 2) return null; Pruefe(c);
-                Array.Resize(ref d, l); return new RohWert { Art = art, Daten = d };
-            }
+            using (var k = w.OpenSubKey(rest)) return k == null ? null : LiesRoh(k, name);
+        }
+        internal static RohWert LiesRoh(RegistryKey k, string name)
+        {
+            int art, l = 0; var c = RegQueryValueExW(k.Handle, name, IntPtr.Zero, out art, null, ref l); if (c == 2) return null; Pruefe(c);
+            var d = new byte[l]; c = RegQueryValueExW(k.Handle, name, IntPtr.Zero, out art, d, ref l); if (c == 2) return null; Pruefe(c);
+            Array.Resize(ref d, l); return new RohWert { Art = art, Daten = d };
         }
         public static void SchreibRoh(string pfad, string name, RohWert wert)
         {
             string rest;
             using (var w = Wurzel(pfad, out rest))
-            using (var k = w.CreateSubKey(rest)) Pruefe(RegSetValueExW(k.Handle, name, 0, wert.Art, wert.Daten, wert.Daten.Length));
+            using (var k = w.CreateSubKey(rest)) SchreibRoh(k, name, wert);
         }
+        internal static void SchreibRoh(RegistryKey k, string name, RohWert wert) { Pruefe(RegSetValueExW(k.Handle, name, 0, wert.Art, wert.Daten, wert.Daten.Length)); }
 
         public static RegistryKey Wurzel(string pfad, out string rest)
         {
@@ -403,6 +404,7 @@ namespace WinUtilityTools
             l.Insert(0, new VerlaufEintrag { Zeit = Zeit.Jetzt(), Name = name, Art = art, Schluessel = schluessel });
             // Was aus dem Verlauf fällt, braucht auch keine Sicherung mehr.
             foreach (var x in l.Skip(200).Where(x => x.Schluessel != null && x.Schluessel.StartsWith("l:"))) Autostart.Vergiss(x.Schluessel.Substring(2));
+            foreach (var x in l.Skip(200).Where(x => x.Schluessel != null && x.Schluessel.StartsWith(Reste.Kenn))) Loesche(x.Schluessel.Substring(2));
             Merker.Schreib(SicherungPfad, "Verlauf", Json.Schreib(l.Take(200).ToList()));
         }
     }

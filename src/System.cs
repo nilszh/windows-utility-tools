@@ -197,8 +197,8 @@ namespace WinUtilityTools
         }
     }
 
-    // Ein Eintrag aus den Uninstall-Schlüsseln, so wie er in der Registry steht.
-    public class ArpEintrag { public Datum Datum; public string Arp, Name, Version, Hersteller, Icon; public bool Versteckt, Fest, Msi; }
+    // Ein Eintrag aus den Uninstall-Schlüsseln, so wie er in der Registry steht. Ort: Installationsordner, Weg: Befehl zum Deinstallieren.
+    public class ArpEintrag { public Datum Datum; public string Arp, Name, Version, Hersteller, Icon, Ort, Weg; public bool Versteckt, Fest, Msi; }
     // Ein Programm auf der Seite „Deinstallieren“. App ist gesetzt, wenn es ein Appx-Paket ist.
     public class Installiertes { public Datum Datum; public string Name, Version, Hersteller, Icon, App, Symbol; public string[] Arp = new string[0]; public bool Fest; public string K { get { return "d:" + (App ?? Arp[0]); } } }
 
@@ -230,7 +230,7 @@ namespace WinUtilityTools
             var msi = t("WindowsInstaller") == "1"; var i = Regex.Replace(t("DisplayIcon"), @",\s*-?\d+\s*$", "").Trim('"', ' ');
             if (i.Length == 0) i = AusOrdner(t("InstallLocation").Trim('"', ' '));
             if (i.Length == 0 && msi) i = MsiIcon(arp.Substring(arp.LastIndexOf('\\') + 1));
-            return new ArpEintrag { Datum = Datum.Lies(t("InstallDate")) ?? Datum.Aus(Registrierung.Geaendert(u), true), Arp = arp, Name = t("DisplayName"), Version = t("DisplayVersion"), Hersteller = t("Publisher"), Icon = Regex.IsMatch(i, @"\.(exe|ico)$", RegexOptions.IgnoreCase) ? i : null, Msi = msi,
+            return new ArpEintrag { Datum = Datum.Lies(t("InstallDate")) ?? Datum.Aus(Registrierung.Geaendert(u), true), Arp = arp, Name = t("DisplayName"), Version = t("DisplayVersion"), Hersteller = t("Publisher"), Icon = Regex.IsMatch(i, @"\.(exe|ico)$", RegexOptions.IgnoreCase) ? i : null, Msi = msi, Ort = t("InstallLocation"), Weg = t("UninstallString"),
                 Versteckt = t("SystemComponent") == "1" || t("ParentKeyName") != "", Fest = t("NoRemove") == "1" || (!msi && t("UninstallString") == "" && t("QuietUninstallString") == "") };
         }
         static string AusOrdner(string o) { try { var p = o.Length == 0 ? "" : Path.Combine(o, "app.ico"); return p.Length > 0 && File.Exists(p) ? p : ""; } catch (ArgumentException) { return ""; } }

@@ -207,7 +207,14 @@ namespace WinUtilityTools
         }
         internal static Posten PostenEntfernen(Installiertes p)
         {
-            return new Posten { K = p.K, Name = () => p.Name, Art = () => Sprache.T("Uninstall program", "Programm deinstallieren"), VerlaufArt = () => Sprache.T("Program uninstalled", "Programm deinstalliert"), Tun = z => Installierte.Entferne(p, z),
+            Posten q = null;
+            return q = new Posten { K = p.K, Name = () => p.Name, Art = () => Sprache.T("Uninstall program", "Programm deinstallieren"), VerlaufArt = () => Sprache.T("Program uninstalled", "Programm deinstalliert"),
+                Tun = z =>
+                {
+                    // Geht das Merken schief, entfällt nur die Suche nach Resten.
+                    if (p.App == null) try { q.Spur = Reste.Merke(p, Installierte.Alle()); } catch (Exception x) { Protokoll.Schreib(p.Name + ": " + x); }
+                    Installierte.Entferne(p, z);
+                },
                 Was = () => p.App != null ? Sprache.T("The app is removed for all users. To get it back, you have to install it again.", "Die App wird für alle Benutzer entfernt. Zurück bekommst du sie nur, wenn du sie neu installierst.")
                     : Sprache.T("WUT starts the program's own uninstaller through WinGet. Some programs open their own window for this. To get the program back, you have to install it again.", "WUT startet über WinGet das eigene Deinstallationsprogramm. Manche Programme öffnen dafür ein eigenes Fenster. Zurück bekommst du das Programm nur, wenn du es neu installierst."),
                 Details = () => ((p.App != null ? Sprache.T("App package ", "App-Paket ") + p.App + "\n" : "") + (string.IsNullOrEmpty(p.Version) ? "" : "Version " + p.Version + "\n") + (string.IsNullOrEmpty(p.Hersteller) ? "" : Sprache.T("Publisher: ", "Hersteller: ") + p.Hersteller + "\n") + (p.Datum == null ? "" : p.Datum.Text + "\n") + string.Join("\n", p.Arp)).TrimEnd('\n') };
@@ -884,7 +891,7 @@ namespace WinUtilityTools
 
         void SeiteVerlauf()
         {
-            Kopf(Seite("Verlauf"), Sprache.T("Your previous values are backed up before every tweak. You can restore them here, and deleted startup entries too.", "Vor jedem Tweak werden deine bisherigen Werte gesichert. Hier stellst du sie wieder her, auch gelöschte Autostart-Einträge."));
+            Kopf(Seite("Verlauf"), Sprache.T("Your previous values are backed up before every tweak. You can restore them here, and deleted startup entries and leftovers too.", "Vor jedem Tweak werden deine bisherigen Werte gesichert. Hier stellst du sie wieder her, auch gelöschte Autostart-Einträge und Reste."));
             var l = Speicher.Verlauf(); if (l.Count == 0) { inhalt.Children.Add(Leer(Sprache.T("No changes yet.", "Noch keine Änderungen."))); return; }
             var i = Liste(inhalt);
             var gesehen = new HashSet<string>();
@@ -896,6 +903,7 @@ namespace WinUtilityTools
                     var id = v.Schluessel.Substring(2);
                     if (v.Schluessel.StartsWith("t:")) { var t = AlleTweaks.FirstOrDefault(y => y.id == id); if (t != null && TweakKern.Aktiv(t)) zurueck = () => PostenTweak(t); }
                     else if (v.Schluessel.StartsWith("l:")) { var s = Autostart.Gesichert(id); if (s != null) zurueck = () => PostenZurueck(id, s); }
+                    else if (v.Schluessel.StartsWith(Reste.Kenn)) { var s = Reste.Gesichert(id); if (s != null) zurueck = () => PostenRestZurueck(id, v.Name, s); }
                     else { var a = autostart.FirstOrDefault(y => y.Schluessel == id); if (a != null && !a.An) zurueck = () => PostenAutostart(a); }
                 }
                 if (zurueck != null) { b = Knopf(Sprache.T("Undo", "Rückgängig"), () => { var y = Fuehre(new List<Posten> { zurueck() }, true); }); AutomationProperties.SetName(b, Sprache.T("Undo: " + v.Name, v.Name + " rückgängig machen")); }
