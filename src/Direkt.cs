@@ -175,6 +175,7 @@ namespace WinUtilityTools
         {
             return e => Regex.IsMatch(e.Name, name, RegexOptions.IgnoreCase) && (e.Hersteller ?? "").StartsWith(hersteller, StringComparison.OrdinalIgnoreCase);
         }
+        static bool UeberOverwolf(ArpEintrag e) { return Regex.IsMatch(e.Arp ?? "", @"\\Overwolf_[^\\]*$", RegexOptions.IgnoreCase); }
         internal static readonly Dictionary<string, Func<ArpEintrag, bool>> Regeln = new Dictionary<string, Func<ArpEintrag, bool>>
         {
             { "TeamSpeakSystems.TeamSpeakClient", Regel(@"^TeamSpeak 3\b", "TeamSpeak") },
@@ -183,7 +184,8 @@ namespace WinUtilityTools
             { "direkt:amd-software", Regel(@"^AMD Software$", "Advanced Micro Devices") },
             { "direkt:roblox", Regel(@"^Roblox( Player\b.*)?$", "Roblox") }, // nicht „Roblox Studio“
             // Einzelne Overwolf-Apps haben den Schlüssel „Overwolf_…“. CurseForge ist ein eigenes Programm desselben Herstellers.
-            { "direkt:overwolf", e => Regel(@"^Overwolf$", "Overwolf")(e) && !Regex.IsMatch(e.Arp ?? "", @"\\Overwolf_[^\\]*$", RegexOptions.IgnoreCase) }
+            { "direkt:overwolf", e => Regel(@"^Overwolf$", "Overwolf")(e) && !UeberOverwolf(e) },
+            { "direkt:opgg", e => Regel(@"^OP\.GG( \d[\d.]*)?$", "OP.GG")(e) && !UeberOverwolf(e) }
         };
         // Für diese Programme zählt nur der Eintrag in Windows, egal was WinGet meint.
         public static void Korrigiere(ISet<string> installiert, IEnumerable<ArpEintrag> alle)

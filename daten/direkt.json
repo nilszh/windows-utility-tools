@@ -27,5 +27,12 @@
   "hosts":["download.overwolf.com"],
   "seite":"https://www.overwolf.com/",
   "danach":["updates itself afterwards","aktualisiert sich danach selbst"]
+},
+"direkt:opgg":{
+  "hersteller":"OP.GG","firma":"OP.GG",
+  "url":"https://op.gg/desktop/download/latest",
+  "hosts":["op.gg","desktop-patch.op.gg"],
+  "seite":"https://op.gg/desktop",
+  "danach":["updates itself afterwards","aktualisiert sich danach selbst"]
 }
 }

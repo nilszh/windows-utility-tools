@@ -49,7 +49,8 @@
   ["MoonlightGameStreamingProject.Moonlight","Moonlight","Play games from another PC over the network","Spiele von einem anderen PC übers Netzwerk spielen"],
   ["LizardByte.Sunshine","Sunshine","Streams games from this PC to Moonlight","Streamt Spiele von diesem PC an Moonlight"],
   ["direkt:overwolf","Overwolf","Platform for in-game apps and overlays","Plattform für Apps und Overlays in Spielen"],
-  ["Blitz.Blitz","Blitz","Stats and tips for League of Legends, Valorant, and more","Statistiken und Tipps für League of Legends, Valorant und mehr"]
+  ["Blitz.Blitz","Blitz","Stats and tips for League of Legends, Valorant, and more","Statistiken und Tipps für League of Legends, Valorant und mehr"],
+  ["direkt:opgg","OP.GG","Stats and overlays for League of Legends, TFT, and Valorant","Statistiken und Overlays für League of Legends, TFT und Valorant"]
 ],
 "Medien":[
   ["VideoLAN.VLC","VLC","Plays almost any video","Spielt fast jedes Video ab"],

@@ -692,7 +692,7 @@ namespace WinUtilityTools
         static void Direktes()
         {
             var ids = Json.Lade<Dictionary<string, string[][]>>("programme.json").Values.SelectMany(x => x).Select(p => p[0]).ToList();
-            Ist(ids.Where(Direkt.Ist).OrderBy(x => x).SequenceEqual(Direkt.Quellen.Keys.OrderBy(x => x)) && ids.Count(x => x.StartsWith("direkt:")) == 4, "jede direkte Kennung hat eine Quelle");
+            Ist(ids.Where(Direkt.Ist).OrderBy(x => x).SequenceEqual(Direkt.Quellen.Keys.OrderBy(x => x)) && ids.Count(x => x.StartsWith("direkt:")) == 5, "jede direkte Kennung hat eine Quelle");
             foreach (var x in Direkt.Quellen)
             {
                 var q = x.Value; var u = new Uri(q.url); Ist(u.Scheme == "https" && q.hosts.Contains(u.Host) && q.seite.StartsWith("https://") && !string.IsNullOrEmpty(q.firma) && !string.IsNullOrEmpty(q.hersteller), "Quelle vollständig: " + x.Key);
@@ -722,6 +722,11 @@ namespace WinUtilityTools
             // Blitz kommt aus WinGet, also gilt dessen Zuordnung.
             Ist(Winget.Quelle("Blitz.Blitz") == "winget" && !Direkt.Ist("Blitz.Blitz") && da("Blitz.Blitz", new[] { e("Blitz 3.0.41", "3.0.41", "Blitz, Inc.") }) == "Blitz.Blitz" && da("", new[] { wolf }).IndexOf("Blitz") < 0, "Blitz über WinGet");
             Ist(Direkt.Quellen["direkt:overwolf"].version == null && Direkt.Quellen["direkt:overwolf"].firma == "Overwolf Ltd" && Direkt.Details("direkt:overwolf").StartsWith(T("Always the latest version, updates itself afterwards.", "Immer die neueste Version, aktualisiert sich danach selbst.")), "Overwolf ohne feste Version");
+            // OP.GG trägt die Version im Namen. Die Fassung über Overwolf und Gleichnamiges zählen nicht.
+            var op = arp(@"User\X64\35c3f6f2-9851-552e-9b8e-cd08ef2d1674", "OP.GG 3.5.2", "OP.GG"); var opWolf = arp(@"User\X64\Overwolf_abcdefghijklmnop", "OP.GG", "OP.GG");
+            Ist(da("", new[] { op }) == "direkt:opgg" && da("", new[] { e("OP.GG", "3.5.2", "OP.GG Inc.") }) == "direkt:opgg", "OP.GG erkannt");
+            Ist(da("direkt:opgg", new[] { opWolf, e("OP.GG", "1", "Fremd"), e("OP.GG", "1", null), e("OP.GG Helper", "1", "OP.GG"), e("OPXGG 3.5.2", "1", "OP.GG") }) == "", "Overwolf-Fassung und Fremdes sind nicht OP.GG");
+            Ist(Reste.Kern("OP.GG") == "opgg" && Reste.Brauchbar("opgg") && string.Concat(Reste.Woerter("OP.GG 3.5.2", false)) == "OP.GG", "OP.GG in der Restesuche");
 
             // Laden und Prüfen. Die Adressen sind die echten, geantwortet wird von diesem PC. Statt eines Starts wird nur gezählt.
             var basis = GitHub.Api; var um = Direkt.Umleitung; var fuehre = GitHub.Fuehre; const string id = "direkt:probe"; var echt = File.ReadAllBytes(Signiert); int starts = 0, code = 0; string gestartet = null; bool gleich = false, gesperrt = false;
@@ -800,9 +805,16 @@ namespace WinUtilityTools
                 try { oq.firma = "Microsoft Corporation"; r = owLauf(); Ist(r == null && starts == 1 && gleich && string.Join("|", Ersatz.Gefragt) == "/download.overwolf.com/install/Download|" + owDatei, "Overwolf geladen: " + r + " " + string.Join("|", Ersatz.Gefragt)); } finally { oq.firma = ofirma; }
                 Ersatz.Roh = null;
 
+                // Der Weg von OP.GG: von op.gg auf den Download-Host, mit echten Leerzeichen in der Weiterleitung.
+                var pq = Direkt.Quellen["direkt:opgg"]; var pfirma = pq.firma; const string opDatei = "/desktop-patch.op.gg/update/general/OP.GG%20Setup%203.5.2.exe"; Ersatz.Antworte = p => weiter(302, "https://desktop-patch.op.gg/update/general/OP.GG Setup 3.5.2.exe"); Ersatz.Roh = p => p == opDatei ? Binaer(echt) : null;
+                Func<string> opLauf = () => { starts = 0; Ersatz.Gefragt.Clear(); try { Direkt.Installiere("direkt:opgg", z => { }); return null; } catch (Meldung x) { return x.Message; } };
+                r = opLauf(); Ist(r != null && r.Contains("Microsoft Corporation") && r.Contains("OP.GG") && starts == 0, "OP.GG nur mit eigener Signatur: " + r);
+                try { pq.firma = "Microsoft Corporation"; r = opLauf(); Ist(r == null && starts == 1 && gleich && string.Join("|", Ersatz.Gefragt) == "/op.gg/desktop/download/latest|" + opDatei, "OP.GG geladen: " + r + " " + string.Join("|", Ersatz.Gefragt)); } finally { pq.firma = pfirma; }
+                Ersatz.Roh = null;
+
                 // Die echten Einträge: Nur AMD bekommt den Referer. Fehlt die Datei, leitet AMD auf eine Hilfeseite um.
                 Ersatz.Antworte = p => weiter(302, "https://www.amd.com/en/resources/support-articles/faqs/download-incomplete.html");
-                foreach (var x in new[] { "direkt:nvidia-app", "direkt:amd-software", "direkt:roblox", "direkt:overwolf" }) { Ersatz.Verweise.Clear(); Ersatz.Gefragt.Clear(); starts = 0; r = null; try { Direkt.Installiere(x, z => { }); } catch (Meldung y) { r = y.Message; } Ist(r != null && r.Contains("www.amd.com") && starts == 0 && Ersatz.Gefragt.Count == 1, "fremde Hilfeseite: " + x + ": " + r); Ist(string.Join("|", Ersatz.Verweise) == (x == "direkt:amd-software" ? "https://www.amd.com/" : ""), "Referer: " + x + " " + string.Join("|", Ersatz.Verweise)); }
+                foreach (var x in new[] { "direkt:nvidia-app", "direkt:amd-software", "direkt:roblox", "direkt:overwolf", "direkt:opgg" }) { Ersatz.Verweise.Clear(); Ersatz.Gefragt.Clear(); starts = 0; r = null; try { Direkt.Installiere(x, z => { }); } catch (Meldung y) { r = y.Message; } Ist(r != null && r.Contains("www.amd.com") && starts == 0 && Ersatz.Gefragt.Count == 1, "fremde Hilfeseite: " + x + ": " + r); Ist(string.Join("|", Ersatz.Verweise) == (x == "direkt:amd-software" ? "https://www.amd.com/" : ""), "Referer: " + x + " " + string.Join("|", Ersatz.Verweise)); }
             }
             finally { Direkt.Quellen.Remove(id); Direkt.Umleitung = um; GitHub.Fuehre = fuehre; Signatur.Widerruf = true; Ersatz.Roh = null; Ersatz.Antworte = Ersatz.Standard; }
         }
@@ -1790,7 +1802,7 @@ namespace WinUtilityTools
             var inst = f.installiert; var apps = f.vorhandeneApps; f.OhneLadefehler();
             var da = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Brave.Brave", "Mozilla.Firefox", "Discord.Discord", "Valve.Steam", "ElectronicArts.EADesktop", "RiotGames.LeagueOfLegends.EUW" };
             var xbox = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Microsoft.GamingApp" }; var pr = AbisZ.Programme(Json.Lade<Dictionary<string, string[][]>>("programme.json"));
-            const string spiele = "Launcher & Spiele", launcher = "Battle.net|Blitz|CurseForge|Epic Games Launcher|GeForce NOW|GOG Galaxy|Heroic Games Launcher|itch.io|Modrinth|Moonlight|Overwolf|Playnite|Prism Launcher|Rockstar Games Launcher|Sunshine|Ubisoft Connect";
+            const string spiele = "Launcher & Spiele", launcher = "Battle.net|Blitz|CurseForge|Epic Games Launcher|GeForce NOW|GOG Galaxy|Heroic Games Launcher|itch.io|Modrinth|Moonlight|OP.GG|Overwolf|Playnite|Prism Launcher|Rockstar Games Launcher|Sunshine|Ubisoft Connect";
             Func<string, string> zeige = k => { List<string> l; return Angezeigt(f).TryGetValue(k, out l) ? string.Join("|", l) : ""; }; Action<string, string, string> gleich = (k, soll, was) => { var s = zeige(k); Ist(s == soll, was + ": " + s); };
             Func<bool> nurAbisZ = () => { var a = Angezeigt(f); return a.Count == pr.Count && a.All(g => g.Value.Select(x => x.TrimEnd('*')).SequenceEqual(pr[g.Key].Select(p => p[1]))); };
             var rolle = Alle<System.Windows.Controls.ScrollViewer>(f).Where(x => x.IsVisible).OrderByDescending(x => x.ActualWidth * x.ActualHeight).First();
