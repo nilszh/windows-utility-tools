@@ -5,6 +5,8 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text;
 using Microsoft.Win32;
 
@@ -57,6 +59,42 @@ namespace WinUtilityTools
         {
             return Sprache.T("This portable version of WUT keeps its settings next to the program, but it can't write to this folder:\n\n" + Ordner + "\n\nIt may be on a write-protected drive or a disc. Copy the whole folder to a place where you can save files, then start WUT there.\n\nMessage from Windows: " + grund,
                 "Diese portable Version von WUT speichert ihre Einstellungen neben dem Programm, kann in diesem Ordner aber nicht schreiben:\n\n" + Ordner + "\n\nVielleicht liegt er auf einem schreibgeschützten Datenträger. Kopiere den ganzen Ordner an einen Ort, an dem du speichern kannst, und starte WUT dort.\n\nMeldung von Windows: " + grund);
+        }
+
+        // ---------- Platz für Zwischendateien ----------
+        internal static string ErsatzBasis = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Temp"); // Tests setzen hier einen eigenen Ordner ein.
+
+        // Lässt sich in Temp eine Datei anlegen, deren Name „platz“ Zeichen hat? Fehlt der Ordner, entsteht er neu. WinGet scheitert ab 260 Zeichen im ganzen Pfad.
+        internal static bool TempTaugt(int platz)
+        {
+            if (Temp.TrimEnd('\\').Length + 1 + platz >= 260) return false;
+            try
+            {
+                Directory.CreateDirectory(Temp);
+                using (new FileStream(Path.Combine(Temp, "wut-" + Guid.NewGuid().ToString("N") + ".tmp"), FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose)) return true;
+            }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
+        }
+        // Ein neuer Ordner mit einmaligem Namen, in dem noch „platz“ Zeichen für alles darin bleiben. Der Aufrufer löscht ihn.
+        internal static string NeuerOrdner(string name, int platz)
+        {
+            if (!TempTaugt(name.Length + 1 + platz)) return Ersatz(name);
+            var o = Path.Combine(Temp, name); Directory.CreateDirectory(o); return o;
+        }
+        // In Windows\Temp darf jeder etwas anlegen. Deshalb entsteht dieser Ordner in einem Schritt mit eigenen Rechten: Nur Administratoren und Windows kommen hinein.
+        internal static string Ersatz(string name)
+        {
+            var o = Path.Combine(ErsatzBasis, name); Protokoll.Schreib(Sprache.T("Temporary folder can't be used, using instead: ", "Zwischenordner nicht nutzbar, stattdessen: ") + o);
+            Directory.CreateDirectory(o, Rechte(Fenster.Admin())); return o;
+        }
+        internal static DirectorySecurity Rechte(bool admin)
+        {
+            var r = new DirectorySecurity(); r.SetAccessRuleProtection(true, false); var verwalter = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
+            var wer = new List<SecurityIdentifier> { verwalter, new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null) };
+            if (admin) r.SetOwner(verwalter); else wer.Add(WindowsIdentity.GetCurrent().User); // Ohne Adminrechte laufen nur die Tests.
+            foreach (var w in wer) r.AddAccessRule(new FileSystemAccessRule(w, FileSystemRights.FullControl, InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+            return r;
         }
 
         // Für die Einstellungen: welche Art läuft und wo die Daten liegen.

@@ -67,11 +67,18 @@ namespace WinUtilityTools
 
         public static HashSet<string> Installiert()
         {
-            using (var datei = new Zwischendatei(".json"))
+            HashSet<string> l = null;
+            // Jeder Versuch bekommt eine neue Datei: Verschwindet der Ordner zwischendurch, legt ihn der nächste wieder an.
+            Geduldig(() =>
             {
-                Geduldig(() => Rufe("export -o \"" + datei.Pfad + "\"", "winget", null, datei.Gestartet), r => File.Exists(datei.Pfad) || r.Code == NichtGefunden, QuelleErneuern, System.Threading.Thread.Sleep);
-                return File.Exists(datei.Pfad) ? LiesExport(File.ReadAllText(datei.Pfad)) : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            }
+                using (var datei = new Zwischendatei(".json"))
+                {
+                    var r = Rufe("export -o \"" + datei.Pfad + "\"", "winget", null, datei.Gestartet);
+                    if (File.Exists(datei.Pfad)) l = LiesExport(File.ReadAllText(datei.Pfad));
+                    return r;
+                }
+            }, r => l != null || r.Code == NichtGefunden, QuelleErneuern, System.Threading.Thread.Sleep);
+            return l ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         }
 
         // Auf einem frischen Windows ist WinGet in den ersten Minuten oft noch nicht bereit. Dann wird seine Paketliste neu geholt und noch dreimal gefragt.
@@ -403,7 +410,7 @@ namespace WinUtilityTools
         // Ein eigener Ordner für einen Installer. Danach ist er weg, auch nach einem Fehler.
         internal static void ImOrdner(Action<string> tu)
         {
-            var ordner = Path.Combine(Lage.Temp, "wut-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(ordner);
+            var ordner = Lage.NeuerOrdner("wut-" + Guid.NewGuid().ToString("N"), 60);
             try { tu(Path.Combine(ordner, "setup.exe")); }
             finally { try { Directory.Delete(ordner, true); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
         }

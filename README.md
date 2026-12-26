@@ -20,7 +20,7 @@ Install programs, tweak Windows, clean up, and find drivers. All in one window, 
 Download the setup from [Releases](https://github.com/nilszh/win-utility-tools/releases/latest):
 
 - **`WinUtilityTools-Setup.exe`** installs WUT for everyone on this PC, with an entry in the Start menu and under “Installed apps”.
-- `WinUtilityTools-Portable.zip` is for USB drives. Unzip it and start the .exe. All data stays in the `WUT-Data` folder next to it. Settings apply on every PC, history and backups are kept separately for each PC.
+- `WinUtilityTools-Portable.zip` is for USB drives. Unzip it completely first and then start the .exe from the new folder, not from inside the ZIP. All data stays in the `WUT-Data` folder next to it. Settings apply on every PC, history and backups are kept separately for each PC.
 - `WinUtilityTools.exe` is the program as a single file. It shares its settings with an installed WUT.
 
 Or run this in PowerShell. It downloads the single file, verifies its checksum, and starts it:

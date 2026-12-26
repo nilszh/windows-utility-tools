@@ -494,10 +494,12 @@ namespace WinUtilityTools
     public sealed class Zwischendatei : IDisposable
     {
         public readonly string Pfad;
+        readonly string eigener; // Ordner nur für diese Datei, wenn Lage.Temp nicht taugt
         readonly object schloss = new object(); Process laeuft; bool zu;
         public Zwischendatei(string endung)
         {
-            Pfad = Path.Combine(Lage.Temp, "wut-" + Guid.NewGuid().ToString("N") + endung);
+            var name = "wut-" + Guid.NewGuid().ToString("N"); if (!Lage.TempTaugt(name.Length + endung.Length)) eigener = Lage.Ersatz(name);
+            Pfad = Path.Combine(eigener ?? Lage.Temp, name + endung);
             AppDomain.CurrentDomain.ProcessExit += Ende;
         }
         public void Gestartet(Process p) { lock (schloss) { laeuft = p; if (zu) Halte(); } }
@@ -505,14 +507,16 @@ namespace WinUtilityTools
         {
             lock (schloss) { zu = true; Halte(); }
             // Windows gibt die Datei manchmal erst einen Moment später frei. Für alles zusammen bleiben beim Beenden zwei Sekunden.
-            for (int i = 0; i < 10; i++) try { File.Delete(Pfad); return; } catch (IOException) { System.Threading.Thread.Sleep(50); } catch (UnauthorizedAccessException) { System.Threading.Thread.Sleep(50); }
+            for (int i = 0; i < 10; i++) try { Loesche(); return; } catch (IOException) { System.Threading.Thread.Sleep(50); } catch (UnauthorizedAccessException) { System.Threading.Thread.Sleep(50); }
         }
         void Halte()
         {
             try { if (laeuft != null && !laeuft.HasExited) { laeuft.Kill(); laeuft.WaitForExit(1000); } }
             catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { }
         }
-        public void Dispose() { AppDomain.CurrentDomain.ProcessExit -= Ende; File.Delete(Pfad); }
+        public void Dispose() { AppDomain.CurrentDomain.ProcessExit -= Ende; Loesche(); }
+        // Ist der Ordner selbst schon weg, gibt es nichts mehr zu tun.
+        void Loesche() { try { File.Delete(Pfad); if (eigener != null) Directory.Delete(eigener, true); } catch (DirectoryNotFoundException) { } }
     }
 
     public static class Ausfuehrer

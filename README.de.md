@@ -20,7 +20,7 @@ Programme installieren, Windows anpassen, aufräumen und Treiber finden. Alles i
 Lade das Setup unter [Releases](https://github.com/nilszh/win-utility-tools/releases/latest) herunter:
 
 - **`WinUtilityTools-Setup.exe`** installiert WUT für alle an diesem PC, mit Eintrag im Startmenü und unter „Installierte Apps“.
-- `WinUtilityTools-Portable.zip` ist für den USB-Stick. Entpacke sie und starte die .exe. Alle Daten bleiben im Ordner `WUT-Data` daneben. Einstellungen gelten an jedem PC, Verlauf und Sicherungen sind je PC getrennt.
+- `WinUtilityTools-Portable.zip` ist für den USB-Stick. Entpacke sie erst ganz und starte die .exe dann aus dem neuen Ordner, nicht aus der ZIP heraus. Alle Daten bleiben im Ordner `WUT-Data` daneben. Einstellungen gelten an jedem PC, Verlauf und Sicherungen sind je PC getrennt.
 - `WinUtilityTools.exe` ist das Programm als einzelne Datei. Es teilt sich die Einstellungen mit einer installierten WUT.
 
 Oder in PowerShell. Der Befehl lädt die einzelne Datei, vergleicht die Prüfsumme und startet sie:

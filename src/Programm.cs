@@ -10,6 +10,9 @@ namespace WinUtilityTools
         {
             var nachUpdate = Array.IndexOf(args, Aktualisierung.Schalter) >= 0;
             Lage.Bestimme();
+            // Vor allem anderen, auch vor Gesperrt(): Dort entstünde schon WUT-Data. Sprache.Lies liest nur.
+            var archiv = Archivstart.Ordner(Lage.Ordner);
+            if (archiv != null) { Sprache.Lies(); MessageBox.Show(Archivstart.Text(Archivstart.Daten(archiv)), Projekt.Name, MessageBoxButton.OK, MessageBoxImage.Warning); return; }
             if (Lage.Art == Laufart.Portabel) { var grund = Lage.Gesperrt(); if (grund != null) { Sprache.Lies(); MessageBox.Show(Lage.GesperrtText(grund), Projekt.Name, MessageBoxButton.OK, MessageBoxImage.Warning); return; } }
             Sprache.Lies(); // Schon für die Meldung gleich. Hier nur lesen, sonst entfällt die Übernahme.
             // Nach einem Update kurz warten, bis die alte Version beendet ist.

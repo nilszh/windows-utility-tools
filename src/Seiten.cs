@@ -101,7 +101,7 @@ namespace WinUtilityTools
         internal List<Punkt> punkte;
         internal GitHub.Release neueVersion; Func<string> updateStand; bool updateGesucht, sucht; internal bool geprueft;
         bool muellFertig;
-        readonly Dictionary<string, Exception> ladefehler = new Dictionary<string, Exception>();
+        internal readonly Dictionary<string, Exception> ladefehler = new Dictionary<string, Exception>();
         readonly Dictionary<ImageSource, double> helligkeit = new Dictionary<ImageSource, double>();
         readonly Dictionary<string, ImageSource> bilder = new Dictionary<string, ImageSource>();
         int runde;
@@ -118,7 +118,7 @@ namespace WinUtilityTools
             Lade("Deinstallieren", () => { var l = Installierte.Liste(Installierte.Alle()); return Tuple.Create(l, l.ToDictionary(p => p.K, p => Symbole.Lade(p.Icon))); },
                 x => { aufDemPc = x.Item1; foreach (var b in x.Item2) if (b.Value != null) bilder[b.Key] = b.Value; Bereinige(); });
             Lade("Programm-Updates", () => { var offen = new List<Ungeprueft>(); var l = GitHubUpdates.Alle(AlleProgramme, offen, frisch); return Tuple.Create(l, l.ToDictionary(u => u, u => Symbole.Lade(Symbole.PfadFuer(u.Name.TrimEnd('…', ' ')))), offen); },
-                x => { updates = x.Item1; updatesOffen = x.Item3; ImageSource b; foreach (var u in x.Item2) if (u.Value != null && !(bilder.TryGetValue("p:" + u.Key.Id, out b) && b != null)) bilder["p:" + u.Key.Id] = u.Value; }, "Übersicht");
+                x => { updates = x.Item1; updatesOffen = x.Item3; ImageSource b; foreach (var u in x.Item2) if (u.Value != null && !(bilder.TryGetValue("p:" + u.Key.Id, out b) && b != null)) bilder["p:" + u.Key.Id] = u.Value; }, "Übersicht", "Programme");
             Lade("Windows-Apps", () => { var da = WindowsApps.Vorhanden(Admin()); return Tuple.Create(da, WindowsApps.Daten(AlleProgramme.Select(p => AppPaket(p, da)).Where(a => a != null))); }, x => { vorhandeneApps = x.Item1; appDaten = x.Item2; Bereinige(); }, "Programme", "Deinstallieren");
             Lade("Aufräumen", () => { foreach (var m in muell) m.Groesse = m.Messe(); return true; }, x => muellFertig = true, "Übersicht");
             Lade("Autostart", holeAutostart, x => { autostart = x; autostartDa = true; foreach (var a in x) if (a.Bild != null) bilder["s:" + a.Schluessel] = a.Bild; Bereinige(); }, "Übersicht", "Verlauf");
@@ -146,7 +146,7 @@ namespace WinUtilityTools
             var fehlt = iconQuellen.Where(x => !bilder.ContainsKey("p:" + x.Key)).ToList(); if (fehlt.Count == 0) return;
             Lade("Icons (Internet)", () => Symbole.Netz(fehlt.Select(x => x.Value)), d => { ImageSource b; foreach (var x in fehlt) if (d.TryGetValue(x.Value, out b)) bilder["p:" + x.Key] = b; }, "Programme", "Programm-Updates", "Installationspaket", "Windows-ISO");
         }
-        static bool Admin() { using (var i = System.Security.Principal.WindowsIdentity.GetCurrent()) return new System.Security.Principal.WindowsPrincipal(i).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator); }
+        internal static bool Admin() { using (var i = System.Security.Principal.WindowsIdentity.GetCurrent()) return new System.Security.Principal.WindowsPrincipal(i).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator); }
 
         string wartetAuf; // Diese Seite zeigte „Wird gelesen …“. Ist sie da, erfährt es auch das Vorleseprogramm.
         async void Lade<T>(string name, Func<T> hole, Action<T> setze, params string[] auch)
@@ -608,12 +608,17 @@ namespace WinUtilityTools
             inhalt.Children.Add(gi);
         }
 
+        // Nur die Frage, was schon installiert ist, blieb ohne Antwort. Dass WinGet sonst arbeitet, zeigt die Suche nach Updates: Sie fragt dieselbe Quelle.
+        bool NurPruefungFehlt { get { return installiert == null && ladefehler.ContainsKey("Programme") && Winget.Da && updates != null; } }
+
         void SeiteProgramme()
         {
             Kopf(Seite("Programme"), Sprache.T("Check what you want to install. Installed programs are grayed out. You can remove them under “Uninstall”.", "Hake an, was du installieren möchtest. Installierte Programme sind ausgegraut. Entfernen kannst du sie unter „Deinstallieren“."));
             Suche(p =>
             {
-                Exception f; if (ladefehler.TryGetValue("Programme", out f)) p.Children.Add(Kasten(Sprache.T("WinGet is not responding: ", "WinGet antwortet nicht: ") + f.Message));
+                Exception f; if (ladefehler.TryGetValue("Programme", out f)) p.Children.Add(Kasten(NurPruefungFehlt
+                    ? Sprache.T("WUT could not find out which programs are already installed. You can still install programs. Message: ", "WUT konnte nicht feststellen, welche Programme schon installiert sind. Du kannst trotzdem Programme installieren. Meldung: ") + f.Message
+                    : Sprache.T("WinGet is not responding: ", "WinGet antwortet nicht: ") + f.Message));
                 if (f != null) p.Children.Add(NeuVersuchen());
                 if (f == null && installiert == null) p.Children.Add(Leer(Sprache.T("Still checking what is already installed …", "Es wird noch geprüft, was schon installiert ist …")));
                 // Installierte stehen je Abschnitt hinten. Vorher gilt A bis Z, damit nur einmal umsortiert wird.
@@ -630,7 +635,7 @@ namespace WinUtilityTools
                         // Bei Installiertem wäre die Version irreführend: Auf dem PC kann eine andere sein.
                         var z = Zeile(Symbol(k, x[1]), x[1], Eintrag.Text(x) + (Direkt.Ist(x[0]) && !fertig ? ". " + Direkt.Stand(x[0]) : ""), 0, da);
                         var c = Haken(k, x[1] + (fertig ? Sprache.T(", installed", ", installiert") : ""), z, () => PostenProgramm(x), () => { if (Eintrag.Zusatz(x) != null && Vorgemerkt(k)) { Entmerke(k); MerkeProgramm(x); Erneuere(); } }, true);
-                        var geprueft = installiert != null && (Eintrag.Paket(x) == null || vorhandeneApps != null || ladefehler.ContainsKey("Windows-Apps"));
+                        var geprueft = (installiert != null || NurPruefungFehlt) && (Eintrag.Paket(x) == null || vorhandeneApps != null || ladefehler.ContainsKey("Windows-Apps"));
                         c.IsEnabled = geprueft && !fertig; if (!c.IsEnabled) Graue(z); return (UIElement)c;
                     }))); } });
                 }
@@ -661,7 +666,7 @@ namespace WinUtilityTools
         // Merkt nur vor, was noch fehlt. Unbekannte Einträge werden übergangen.
         internal void Vormerken(IEnumerable<string> l, string quelle)
         {
-            if (installiert == null || vorhandeneApps == null) { Melde(Sprache.T("Please wait a moment, the program list is still loading.", "Bitte warte kurz, die Programmliste wird noch geladen.")); return; }
+            if ((installiert == null && !NurPruefungFehlt) || vorhandeneApps == null) { Melde(Sprache.T("Please wait a moment, the program list is still loading.", "Bitte warte kurz, die Programmliste wird noch geladen.")); return; }
             int neu = 0, fremd = 0;
             foreach (var k in l.Select(Direkt.Heutige).Distinct())
             {

@@ -337,7 +337,7 @@ namespace WinUtilityTools
         {
             if (Gleich(quelle, ziel)) throw new Meldung("The new ISO can't replace the original. Please choose a different name.", "Die neue ISO darf das Original nicht ersetzen. Bitte wähle einen anderen Namen.");
             ziel = Path.GetFullPath(ziel); var daneben = Path.GetDirectoryName(ziel); Action weiter = () => { if (halt()) throw new OperationCanceledException(); };
-            var kennung = Guid.NewGuid().ToString("N"); var teil = Path.Combine(daneben, "wut-" + kennung + ".tmp"); var arbeit = Path.Combine(Lage.Temp, "wut-iso-" + kennung); var imapi = arbeit + "-imapi"; var angelegt = false;
+            var kennung = Guid.NewGuid().ToString("N"); var teil = Path.Combine(daneben, "wut-" + kennung + ".tmp"); var arbeit = Lage.NeuerOrdner("wut-iso-" + kennung, 100); var treiber = Path.Combine(arbeit, "t"); var imapi = Path.Combine(arbeit, "i"); var angelegt = false;
             try
             {
                 using (var l = new IsoLeser(quelle))
@@ -346,15 +346,15 @@ namespace WinUtilityTools
                     if (w.Treiber)
                     {
                         if (DieserPc != info.Architektur) throw new Meldung("The drivers of this PC don't fit this ISO, because it is for a different processor type.", "Die Treiber dieses PCs passen nicht zu dieser ISO, denn sie ist für eine andere Prozessorart.");
-                        zeile(Sprache.T("Collecting the drivers of this PC …", "Die Treiber dieses PCs werden gesammelt …")); Directory.CreateDirectory(arbeit); ExportiereTreiber(arbeit, halt); weiter();
-                        var dateien = new DirectoryInfo(arbeit).GetFiles("*", SearchOption.AllDirectories);
+                        zeile(Sprache.T("Collecting the drivers of this PC …", "Die Treiber dieses PCs werden gesammelt …")); Directory.CreateDirectory(treiber); ExportiereTreiber(treiber, halt); weiter();
+                        var dateien = new DirectoryInfo(treiber).GetFiles("*", SearchOption.AllDirectories);
                         if (!dateien.Any(d => d.Extension.Equals(".inf", StringComparison.OrdinalIgnoreCase))) throw new Meldung("This PC has no additional drivers. Windows brings along all of them.", "Dieser PC hat keine zusätzlichen Treiber. Windows bringt alle selbst mit.");
                         PruefePlatz(daneben, gross + dateien.Sum(d => d.Length + 4096));
                     }
                     weiter(); zeile(Sprache.T("Writing the new ISO …", "Die neue ISO wird geschrieben …"));
                     var antwort = !w.Antwort ? null : new UTF8Encoding(false).GetBytes(Antwortdatei(w, info.Architektur));
-                    using (var aus = new FileStream(teil, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16)) { angelegt = true; Schreibe(l, info, antwort, w.Treiber ? arbeit : null, imapi, aus, anteil, weiter); }
-                    weiter(); zeile(Sprache.T("Checking the new ISO …", "Die neue ISO wird geprüft …")); Vergleiche(l, info, antwort, w.Treiber ? arbeit : null, teil);
+                    using (var aus = new FileStream(teil, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16)) { angelegt = true; Schreibe(l, info, antwort, w.Treiber ? treiber : null, imapi, aus, anteil, weiter); }
+                    weiter(); zeile(Sprache.T("Checking the new ISO …", "Die neue ISO wird geprüft …")); Vergleiche(l, info, antwort, w.Treiber ? treiber : null, teil);
                 }
                 weiter();
                 if (!MoveFileEx(teil, ziel, ersetzen ? 1 : 0)) { var x = new System.ComponentModel.Win32Exception(); throw new Meldung("The new ISO could not be saved under this name: " + x.Message, "Die neue ISO ließ sich nicht unter diesem Namen speichern: " + x.Message); }
@@ -370,7 +370,6 @@ namespace WinUtilityTools
             {
                 GC.Collect(); GC.WaitForPendingFinalizers(); // IMAPI gibt die Treiberdateien erst dann frei.
                 Raeume(() => { if (angelegt) File.Delete(teil); });
-                Raeume(() => { if (Directory.Exists(imapi)) Directory.Delete(imapi, true); });
                 Raeume(() => { if (!Directory.Exists(arbeit)) return; foreach (var d in new DirectoryInfo(arbeit).GetFiles("*", SearchOption.AllDirectories)) d.Attributes = FileAttributes.Normal; Directory.Delete(arbeit, true); });
             }
         }
