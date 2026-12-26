@@ -31,16 +31,16 @@ namespace WinUtilityTools
             LiesIsoStand(); var i = Abschnitt(inhalt, Sprache.T("1. Original ISO", "1. Original-ISO"));
             var waehlen = Knopf(iso == null ? Sprache.T("Choose file", "Datei wählen") : Sprache.T("Choose another", "Andere wählen"), () => { var y = IsoWaehlen(); }, iso == null && isoStand == null && isoFehler == null ? "Haupt" : null);
             var laden = isoStand != null || isoHalt != null ? null : Knopf(Sprache.T("Download", "Herunterladen"), () => { var y = IsoHerunterladen(); }); if (laden != null) AutomationProperties.SetName(laden, Sprache.T("Download Windows 11", "Windows 11 herunterladen"));
-            i.Children.Add(Karte(Zeile(null, iso == null ? Sprache.T("No file chosen", "Keine Datei gewählt") : Path.GetFileName(iso.Pfad), iso == null ? Sprache.T("Choose an ISO you already have, or let WUT download Windows 11 from Microsoft for free.", "Wähle eine ISO, die du schon hast, oder lass WUT Windows 11 kostenlos bei Microsoft laden.") : Groesse(iso.Groesse) + ", " + IsoEditionen(iso), 0, true, laden, waehlen)));
+            i.Children.Add(Karte(Zeile(null, iso == null ? Sprache.T("No file chosen", "Keine Datei gewählt") : Path.GetFileName(iso.Pfad), iso == null ? Sprache.T("Choose an ISO you already have, or let WUT download Windows 11 from Microsoft for free.", "Wähle eine ISO, die du schon hast, oder lass WUT Windows 11 kostenlos bei Microsoft laden.") : Groesse(iso.Groesse) + ", " + IsoEditionen(iso), 0, laden, waehlen)));
             ZeichneIsoLaden(i);
-            i.Children.Add(Karte(Zeile(null, Sprache.T("Get it yourself", "Selbst laden"), Sprache.T("Microsoft also offers the finished ISO on its website.", "Microsoft bietet die fertige ISO auch auf seiner Webseite an."), 0, true, Knopf(Sprache.T("Microsoft website", "Webseite von Microsoft"), () => oeffne(WindowsIso.Seite)))));
+            i.Children.Add(Karte(Zeile(null, Sprache.T("Get it yourself", "Selbst laden"), Sprache.T("Microsoft also offers the finished ISO on its website.", "Microsoft bietet die fertige ISO auch auf seiner Webseite an."), 0, Knopf(Sprache.T("Microsoft website", "Webseite von Microsoft"), () => oeffne(WindowsIso.Seite)))));
             if (iso == null) return;
 
             i = Abschnitt(inhalt, Sprache.T("2. Customize", "2. Anpassen")); var tw = IsoTweaks; var pr = IsoProgramme; var ohne = IsoOhne; Button los = null;
             Action pruefe = () => los.IsEnabled = (isoApps || isoTreiber || isoTweaks && tw.Count > 0 || isoProgramme && pr.Count > 0 || isoKonto || isoOffline || isoDatenschutz || isoKlartext || isoHardware) && (!isoKonto || WindowsIso.KontoFehler(isoName) == null);
             Action<string, string, int, bool, bool, Action<bool>> dazuMit = (name, text, risiko, an, geht, setze) =>
             {
-                var z = Zeile(null, name, text, risiko, true); var c = new CheckBox { Content = z, IsChecked = an && geht, IsEnabled = geht, Style = (Style)FindResource("ZeileHaken") }; if (!geht) Graue(z);
+                var z = Zeile(null, name, text, risiko); var c = new CheckBox { Content = z, IsChecked = an && geht, IsEnabled = geht, Style = (Style)FindResource("ZeileHaken") }; if (!geht) Graue(z);
                 AutomationProperties.SetName(c, name); AutomationProperties.SetHelpText(c, (risiko > 0 ? RisikoText(risiko) + ". " : "") + text); c.Click += (o, e) => { setze(c.IsChecked == true); pruefe(); }; i.Children.Add(c);
             };
             Action<string, string, bool, bool, Action<bool>> dazu = (name, text, an, geht, setze) => dazuMit(name, text, 0, an, geht, setze);
@@ -50,7 +50,7 @@ namespace WinUtilityTools
             var fehlt = ohne.Count == 0 ? "" : Sprache.T(" Not possible in the ISO: ", " In der ISO nicht möglich: ") + string.Join(", ", ohne.Select(p => p.Name())) + ".";
             dazu(IsoProgrammeName, (pr.Count > 0 ? Sprache.T("At the first sign-in, needs the internet: ", "Bei der ersten Anmeldung, braucht Internet: ") + string.Join(", ", pr.Select(p => p.Name())) + "." : ohne.Count > 0 ? Sprache.T("None that fit are queued.", "Es sind keine passenden vorgemerkt.") : Sprache.T("None are queued. Check them under “Programs” first, you don't have to apply them.", "Es sind keine vorgemerkt. Hake sie zuerst unter „Programme“ an, anwenden musst du sie nicht.")) + fehlt, isoProgramme, pr.Count > 0, w => isoProgramme = w);
 
-            var u = Text(Sprache.T("Windows setup", "Windows-Einrichtung"), "Text", true); u.Margin = new Thickness(stil == "technik" ? 6 : 0, 10, 0, 9); AutomationProperties.SetHeadingLevel(u, AutomationHeadingLevel.Level3); i.Children.Add(u);
+            var u = Text(Sprache.T("Windows setup", "Windows-Einrichtung"), "Text", true); u.Margin = new Thickness(6, 10, 0, 9); AutomationProperties.SetHeadingLevel(u, AutomationHeadingLevel.Level3); i.Children.Add(u);
             FrameworkElement feld = null;
             dazu(IsoKontoName, Sprache.T("Windows creates it during setup, with administrator rights. The page for the Microsoft account is skipped.", "Windows legt es bei der Einrichtung an, mit Administratorrechten. Die Seite für das Microsoft-Konto entfällt."), isoKonto, true, w => { isoKonto = w; feld.Visibility = w ? Visibility.Visible : Visibility.Collapsed; });
             i.Children.Add(feld = IsoNamensfeld(() => pruefe())); feld.Visibility = isoKonto ? Visibility.Visible : Visibility.Collapsed;
@@ -61,7 +61,7 @@ namespace WinUtilityTools
 
             i = Abschnitt(inhalt, Sprache.T("3. Target", "3. Ziel"));
             los = Knopf(Sprache.T("Create ISO", "ISO erstellen"), () => { var y = IsoErstellen(); }, "Haupt"); pruefe();
-            i.Children.Add(Karte(Zeile(null, Sprache.T("ISO file", "ISO-Datei"), Sprache.T("WUT doesn't write to USB drives. Use a tool of your choice to put the finished ISO on one. That erases the USB drive.", "Einen USB-Stick beschreibt WUT nicht. Bring die fertige ISO mit einem Werkzeug deiner Wahl darauf. Dabei wird der Stick gelöscht."), 0, true, los), true));
+            i.Children.Add(Karte(Zeile(null, Sprache.T("ISO file", "ISO-Datei"), Sprache.T("WUT doesn't write to USB drives. Use a tool of your choice to put the finished ISO on one. That erases the USB drive.", "Einen USB-Stick beschreibt WUT nicht. Bring die fertige ISO mit einem Werkzeug deiner Wahl darauf. Dabei wird der Stick gelöscht."), 0, los), true));
         }
 
         // ---------- Windows-Einrichtung ----------

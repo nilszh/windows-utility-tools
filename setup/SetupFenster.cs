@@ -56,7 +56,7 @@ namespace WinUtilityTools
         }
 
         // Immer dunkel, außer ein Kontrastdesign von Windows gibt etwas anderes vor.
-        void Faerbe() { Fenster.Faerbe(Resources, "technik", true, "Türkis"); Titelleiste(); }
+        void Faerbe() { Fenster.Faerbe(Resources, "Türkis"); Titelleiste(); }
         void Titelleiste() { var h = new WindowInteropHelper(this).Handle; int an = Zugang.Helligkeit(((SolidColorBrush)Resources["Bg"]).Color) < .18 ? 1 : 0; if (h != IntPtr.Zero) DwmSetWindowAttribute(h, 20, ref an, 4); }
 
         // Mit der Seite verschwindet der Knopf, der den Fokus hatte. Er geht auf den wichtigsten neuen Knopf, aber nie auf einen, der etwas entfernt.

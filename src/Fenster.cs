@@ -1,4 +1,4 @@
-// Fenster: Gerüst, Stil, Auftrag und Dialoge. Die einzelnen Seiten stehen in Seiten.cs.
+// Fenster: Gerüst, Aussehen, Auftrag und Dialoge. Die einzelnen Seiten stehen in Seiten.cs.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -41,34 +41,25 @@ namespace WinUtilityTools
         internal static string Einstellungen = @"HKCU\Software\" + Projekt.Name;
         // Hoch: Fläche von Popup, Menü, Dialog und Hinweis. Kn…: Knöpfe. Hover: Zeile unter der Maus.
         static readonly string[] Farben = { "Bg", "Fl", "Fl2", "Rand", "Text", "Leise", "Gelb", "GelbZ", "Rot", "RotZ", "Hoch", "Kn", "KnRand", "KnHover", "KnDruck", "Hover" };
-        static readonly Dictionary<string, string> Paletten = new Dictionary<string, string>
+        const string Palette = "#0d0f12 #161a20 #242a33 #2a313a #edf0f3 #9da8b4 #ffd35c #382e13 #ff8d86 #411f20 #1a1f26 #232932 #2f3742 #2d3540 #1d222a #1e242c";
+        // Hoher Kontrast: Text mindestens 7:1, Rahmen und Symbole mindestens 3:1. Gemessen wird das in den Tests.
+        const string Kontrastpalette = "#000000 #000000 #1c1c1c #9a9a9a #ffffff #e6e6e6 #ffe27a #2b2200 #ffb8b2 #330d0b #000000 #0d0d0d #c8c8c8 #2a2a2a #333333 #1a1a1a";
+        // Dieselben Akzentfarben, heller für den hohen Kontrast.
+        static readonly Dictionary<string, string> KontrastAkzente = new Dictionary<string, string>
         {
-            { "technik-dark", "#0d0f12 #161a20 #242a33 #2a313a #edf0f3 #9da8b4 #ffd35c #382e13 #ff8d86 #411f20 #1a1f26 #232932 #2f3742 #2d3540 #1d222a #1e242c" },
-            { "win-light", "#f3f3f3 #fdfdfd #eaeaea #dedede #1b1b1b #5d5d5d #835400 #fff1ce #b3261e #fde7e5 #ffffff #fdfdfd #d3d3d3 #f4f4f4 #eaeaea #f7f7f7" },
-            { "win-dark", "#202020 #2b2b2b #363636 #3d3d3d #ffffff #c2c2c2 #fcd975 #433519 #ffa79f #4a2523 #2c2c2c #363636 #454545 #404040 #303030 #323232" },
-            { "kompakt-light", "#ffffff #ffffff #efefef #dcdcdc #111111 #5c5c5c #835400 #fff1ce #b3261e #fde7e5 #ffffff #f7f7f7 #dcdcdc #eeeeee #e4e4e4 #f5f5f5" },
-            { "kompakt-dark", "#181818 #181818 #2a2a2a #363636 #eeeeee #adadad #fcd975 #433519 #ffa79f #4a2523 #202020 #242424 #3a3a3a #2e2e2e #1e1e1e #212121" },
-            // Hoher Kontrast, für alle Stile: Text mindestens 7:1, Rahmen und Symbole mindestens 3:1. Gemessen wird das in den Tests.
-            { "kontrast-dark", "#000000 #000000 #1c1c1c #9a9a9a #ffffff #e6e6e6 #ffe27a #2b2200 #ffb8b2 #330d0b #000000 #0d0d0d #c8c8c8 #2a2a2a #333333 #1a1a1a" },
-            { "kontrast-light", "#ffffff #ffffff #efefef #6b6b6b #000000 #2e2e2e #4f3200 #fff3d1 #7d0f0a #ffeceb #ffffff #ffffff #4a4a4a #ececec #dedede #f2f2f2" }
+            { "Türkis", "#5eead4" }, { "Blau", "#a3d0ff" }, { "Grün", "#8cf0a4" }, { "Violett", "#d9caff" }, { "Rot", "#ffbcc3" }
         };
-        // Dieselben Akzentfarben, heller auf dunklem und dunkler auf hellem Grund.
-        static readonly Dictionary<string, string[]> KontrastAkzente = new Dictionary<string, string[]>
-        {
-            { "Türkis", new[] { "#5eead4", "#00463f" } }, { "Blau", new[] { "#a3d0ff", "#003a75" } }, { "Grün", new[] { "#8cf0a4", "#0b4520" } }, { "Violett", new[] { "#d9caff", "#43248a" } }, { "Rot", new[] { "#ffbcc3", "#74101f" } }
-        };
-        public static readonly Dictionary<string, Func<string>> Stile = new Dictionary<string, Func<string>> { { "technik", () => Sprache.T("Dark and technical", "Dunkel und technisch") }, { "win", () => Sprache.T("Windows 11", "Windows 11") }, { "kompakt", () => Sprache.T("Compact", "Kompakt") } };
-        // Gespeicherter Schlüssel: Farbe auf dunklem Grund, Farbe auf hellem Grund, Name englisch und deutsch
+        // Gespeicherter Schlüssel: Farbe, Name englisch und deutsch
         public static readonly Dictionary<string, string[]> Akzente = new Dictionary<string, string[]>
         {
-            { "Türkis", new[] { "#2dd4bf", "#0b736e", "Teal", "Türkis" } }, { "Blau", new[] { "#5aa9ff", "#005fb8", "Blue", "Blau" } }, { "Grün", new[] { "#5fd47a", "#1b703a", "Green", "Grün" } },
-            { "Violett", new[] { "#b79cff", "#6b46c1", "Violet", "Violett" } }, { "Rot", new[] { "#ff7381", "#b4233a", "Red", "Rot" } }
+            { "Türkis", new[] { "#2dd4bf", "Teal", "Türkis" } }, { "Blau", new[] { "#5aa9ff", "Blue", "Blau" } }, { "Grün", new[] { "#5fd47a", "Green", "Grün" } },
+            { "Violett", new[] { "#b79cff", "Violet", "Violett" } }, { "Rot", new[] { "#ff7381", "Red", "Rot" } }
         };
 
-        string stil, hell, akzent, seite = "Übersicht", suche = "";
-        bool Dunkel { get { var s = Zugang.Systemfarben(); return s != null ? Zugang.Helligkeit(s[0]) < .18 : stil == "technik" || hell == "dark"; } }
-        bool Kompakt { get { return stil == "kompakt"; } }
-        double Luft { get { return Abstand(stil); } } // Abstand zwischen zwei Boxen
+        string akzent, seite = "Übersicht", suche = "";
+        // WUT ist immer dunkel, außer ein Kontrastdesign von Windows gibt etwas anderes vor.
+        static bool Dunkel { get { var s = Zugang.Systemfarben(); return s == null || Zugang.Helligkeit(s[0]) < .18; } }
+        const double Luft = 6; // Abstand zwischen zwei Boxen
 
         readonly Grid alles = new Grid(); // der ganze Inhalt, hier wirkt die eingestellte Größe
         readonly Bereich links = new Bereich(AutomationControlType.Group) { Width = Spalte };
@@ -126,9 +117,8 @@ namespace WinUtilityTools
             Farbe(meldungText, TextBlock.ForegroundProperty, "Text");
 
             trefferUhr = new DispatcherTimer(TimeSpan.FromMilliseconds(700), DispatcherPriority.Background, (o, e) => SagTreffer(), Dispatcher); trefferUhr.Stop();
-            stil = Gemerkt("Stil", "technik", Stile.Keys); akzent = Gemerkt("Akzent", "Türkis", Akzente.Keys);
-            var l = Registrierung.Lies(@"HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme");
-            hell = Gemerkt("Helligkeit", l is int && (int)l == 1 ? "light" : "dark", new[] { "light", "dark" });
+            // „Stil“ und „Helligkeit“ aus Versionen vor 0.8.0 liest niemand mehr.
+            var a = Merker.Lies(Einstellungen, "Akzent"); akzent = a != null && Akzente.ContainsKey(a) ? a : "Türkis";
             SourceInitialized += (o, e) => Titelleiste();
             Closing += (o, e) => { if (beschaeftigt) { e.Cancel = true; Melde(Sprache.T("Please wait until the current change is finished.", "Bitte warte, bis die laufende Änderung fertig ist.")); } else if (isoHalt != null) { e.Cancel = true; var y = IsoSchliessen(); } };
             PreviewKeyDown += (o, e) =>
@@ -142,21 +132,9 @@ namespace WinUtilityTools
             StilAnwenden();
         }
 
-        static string Gemerkt(string name, string sonst, IEnumerable<string> erlaubt)
+        public void Stelle(string neuerAkzent, bool merken)
         {
-            var v = Merker.Lies(Einstellungen, name);
-            return v != null && erlaubt.Contains(v) ? v : sonst;
-        }
-
-        public void Stelle(string neuerStil, string neuerAkzent, string neueHelligkeit, bool merken)
-        {
-            stil = neuerStil ?? stil; akzent = neuerAkzent ?? akzent; hell = neueHelligkeit ?? hell;
-            if (merken)
-            {
-                Merker.Schreib(Einstellungen, "Stil", stil);
-                Merker.Schreib(Einstellungen, "Akzent", akzent);
-                Merker.Schreib(Einstellungen, "Helligkeit", hell);
-            }
+            akzent = neuerAkzent; if (merken) Merker.Schreib(Einstellungen, "Akzent", akzent);
             StilAnwenden();
         }
 
@@ -176,50 +154,42 @@ namespace WinUtilityTools
         {
             // Kurzinfo und Kontextmenü blendet Windows ein, außer hier steht etwas anderes.
             foreach (var k in new[] { SystemParameters.ToolTipPopupAnimationKey, SystemParameters.MenuPopupAnimationKey }) if (Zugang.Ruhig) Resources[k] = System.Windows.Controls.Primitives.PopupAnimation.None; else Resources.Remove(k);
-            systemfarben = Systemstand(); Faerbe(Resources, stil, stil == "technik" || hell == "dark", akzent, kontrast, fokusStark); Titelleiste(); Zeichne();
+            systemfarben = Systemstand(); Faerbe(Resources, akzent, kontrast, fokusStark); Titelleiste(); Zeichne();
         }
-        static double Abstand(string stil) { return stil == "kompakt" ? 3 : stil == "technik" ? 6 : 4; }
 
         // Farben und Maße für Stil.xaml. Auch das Setup sieht so aus.
-        internal static void Faerbe(ResourceDictionary r, string stil, bool dunkel, string akzent, bool kontrast = false, bool fokusStark = false)
+        internal static void Faerbe(ResourceDictionary r, string akzent, bool kontrast = false, bool fokusStark = false)
         {
             // Ist in Windows ein Kontrastdesign an, gelten dessen Farben, immer als Paar: Text auf Grund und Text auf Auswahl.
-            var s = Zugang.Systemfarben(); if (s != null) { kontrast = true; dunkel = Zugang.Helligkeit(s[0]) < .18; }
-            var kompakt = stil == "kompakt";
+            var s = Zugang.Systemfarben(); if (s != null) kontrast = true;
             Action<string, Color> f = (k, c) => { var b = new SolidColorBrush(c); b.Freeze(); r[k] = b; };
-            var p = Paletten[(kontrast ? "kontrast" : stil) + (dunkel ? "-dark" : "-light")].Split(' ').Select(C).ToArray();
-            if (s != null) p = Farben.Select(k => new[] { "Rand", "Text", "Leise", "Gelb", "Rot", "KnRand" }.Contains(k) ? s[1] : s[0]).ToArray();
+            var p = s != null ? Farben.Select(k => new[] { "Rand", "Text", "Leise", "Gelb", "Rot", "KnRand" }.Contains(k) ? s[1] : s[0]).ToArray() : (kontrast ? Kontrastpalette : Palette).Split(' ').Select(C).ToArray();
             for (int i = 0; i < Farben.Length; i++) f(Farben[i], p[i]);
-            var ak = kompakt ? p[4] : C(kontrast ? KontrastAkzente[akzent][dunkel ? 0 : 1] : Akzente[akzent][dunkel ? 0 : 1]); var aufAk = kontrast ? p[0] : dunkel ? C("#0a1214") : Colors.White;
+            var ak = C(kontrast ? KontrastAkzente[akzent] : Akzente[akzent][0]); var aufAk = kontrast ? p[0] : C("#0a1214");
             // Hebt sich die Auswahlfarbe zu wenig vom Grund ab, gilt die Schriftfarbe.
             if (s != null) { var gut = Zugang.Kontrast(s[2], s[0]) >= 4.5 && Zugang.Kontrast(s[2], s[3]) >= 4.5; ak = gut ? s[2] : s[1]; aufAk = gut ? s[3] : s[0]; }
             // GitHub erlaubt sein Zeichen nur in reinem Schwarz oder Weiß, die beiden daneben passen sich an.
-            f("Zeichen", dunkel ? Colors.White : Colors.Black);
-            f("Ak", ak); f("AufAk", aufAk); f("AufRot", kontrast ? p[0] : aufAk); f("Zart", Misch(ak, p[1], s != null ? 0 : stil == "technik" ? .16 : .11));
-            f("AkHover", Misch(ak, dunkel == kompakt ? Colors.Black : Colors.White, dunkel ? .84 : .82)); f("AkRand", kontrast ? ak : Misch(ak, p[10], .55));
-            f("RotZart", Misch(p[8], p[1], s != null ? 0 : .15)); f("RotRand", kontrast ? p[8] : Misch(p[8], p[10], .5)); f("RotHover", Misch(p[8], dunkel == kompakt ? Colors.Black : Colors.White, dunkel ? .84 : .82)); f("RandHover", kontrast ? ak : Misch(p[5], p[3], .3)); f("KnRandHover", kontrast ? ak : p[12]);
-            if (s != null) { f("AkHover", ak); f("RotHover", p[8]); }
+            f("Zeichen", Dunkel ? Colors.White : Colors.Black);
+            f("Ak", ak); f("AufAk", aufAk); f("AufRot", kontrast ? p[0] : aufAk); f("Zart", Misch(ak, p[1], s != null ? 0 : .16));
+            f("AkHover", s != null ? ak : Misch(ak, Colors.White, .84)); f("AkRand", kontrast ? ak : Misch(ak, p[10], .55));
+            f("RotZart", Misch(p[8], p[1], s != null ? 0 : .15)); f("RotRand", kontrast ? p[8] : Misch(p[8], p[10], .5)); f("RotHover", s != null ? p[8] : Misch(p[8], Colors.White, .84)); f("RandHover", kontrast ? ak : Misch(p[5], p[3], .3)); f("KnRandHover", kontrast ? ak : p[12]);
             // Mit hohem Kontrast bleibt auch Gesperrtes lesbar. Deutlicher Fokus: doppelt so dick und in der Schriftfarbe.
             r["Matt"] = kontrast ? .75 : .45; r["Leiste"] = kontrast ? 1.0 : .4; f("Spur", kontrast ? p[4] : Colors.Transparent);
             f("Fk", fokusStark ? p[4] : ak); r["FkD"] = fokusStark ? 4.0 : 2.0; r["FkT"] = new Thickness(fokusStark ? 4 : 2); r["FkM"] = new Thickness(fokusStark ? -7 : -4);
-            // Jede Zeile ist eine Box mit feinem Rahmen. „technik“: Boxen liegen zusammen auf einer runden Fläche. „win“: große, helle Karten. „kompakt“: flache Boxen, dicht beieinander.
-            var t = stil == "technik"; var win = stil == "win";
-            f("ZeFl", t && !kontrast ? C("#191e25") : p[1]); f("KaRand", t && !kontrast ? Colors.Transparent : p[3]);
-            f("NavHier", t && s == null ? Misch(ak, p[1], .16) : p[2]); f("NavHover", win ? p[2] : p[15]); f("NavStrich", win || kontrast ? ak : Colors.Transparent); f("NavStrichWeg", win || kontrast ? p[8] : Colors.Transparent);
+            // Jede Zeile ist eine Box mit feinem Rahmen, die Boxen liegen zusammen auf einer runden Fläche.
+            f("ZeFl", kontrast ? p[1] : C("#191e25")); f("KaRand", kontrast ? p[3] : Colors.Transparent);
+            f("NavHier", s != null ? p[2] : Misch(ak, p[1], .16)); f("NavHover", p[15]); f("NavStrich", kontrast ? ak : Colors.Transparent); f("NavStrichWeg", kontrast ? p[8] : Colors.Transparent);
             // Die drei Stufen für runde Ecken: klein, mittel, groß.
-            double r1 = t ? 5 : 4, r2 = t ? 8 : kompakt ? 5 : 7, r3 = t ? 13 : kompakt ? 8 : 10;
+            double r1 = 5, r2 = 8, r3 = 13;
             r["R1"] = new CornerRadius(r1); r["R2"] = new CornerRadius(r2); r["R3"] = new CornerRadius(r3);
-            r["Rz"] = new CornerRadius(win ? r3 : r2);
-            r["Rf"] = r2 + 4; r["D2"] = r2; r["D3"] = r3; r["Dz"] = (win ? r3 : r2) - 2;
-            r["Fs"] = kompakt ? 13.0 : 14.0; r["FsKlein"] = kompakt ? 12.0 : 13.0;
-            r["FsPopup"] = kompakt ? 14.0 : 15.0; r["FsFein"] = kompakt ? 11.0 : 12.0; // Anzahl und Knopf im Popup, Technisches in den Details
-            r["Pp"] = kompakt ? new Thickness(15, 10, 14, 10) : new Thickness(20, 15, 18, 15); r["Pk"] = kompakt ? new Thickness(5, 1, 8, 2) : new Thickness(7, 3, 11, 4);
-            r["Kp"] = kompakt ? new Thickness(9, 3, 9, 4) : new Thickness(14, 6, 14, 7);
-            r["KpH"] = kompakt ? new Thickness(10, 4, 10, 5) : new Thickness(15, 7, 15, 8);
-            r["Np"] = kompakt ? new Thickness(12, 3, 12, 4) : new Thickness(12, 7, 12, 7);
-            r["Zp"] = kompakt ? new Thickness(8, 3, 8, 3) : t ? new Thickness(12, 10, 12, 10) : new Thickness(16, 12, 16, 12);
-            r["Zm"] = new Thickness(0, 0, 0, Abstand(stil));
-            r["Schrift"] = new FontFamily(t ? "Bahnschrift, Segoe UI" : "Segoe UI Variable Text, Segoe UI");
+            r["Rf"] = r2 + 4; r["D2"] = r2; r["D3"] = r3; r["Dz"] = r2 - 2;
+            r["Fs"] = 14.0; r["FsKlein"] = 13.0;
+            r["FsPopup"] = 15.0; r["FsFein"] = 12.0; // Anzahl und Knopf im Popup, Technisches in den Details
+            r["Pp"] = new Thickness(20, 15, 18, 15); r["Pk"] = new Thickness(7, 3, 11, 4);
+            r["Kp"] = new Thickness(14, 6, 14, 7); r["KpH"] = new Thickness(15, 7, 15, 8);
+            r["Np"] = new Thickness(12, 7, 12, 7);
+            r["Zp"] = new Thickness(12, 10, 12, 10); r["Zm"] = new Thickness(0, 0, 0, Luft);
+            r["Schrift"] = new FontFamily("Bahnschrift, Segoe UI");
         }
 
         void Titelleiste()
@@ -326,9 +296,9 @@ namespace WinUtilityTools
         // Zeichen und Kürzel über dem Menü. Die Pfade sind dieselben wie in marke/wut.svg.
         UIElement Kopf()
         {
-            var g = Kompakt ? 24.0 : 32.0; // Rand im Zeichen: 2 von 16 Teilen
-            var t = Text("WUT", "Text", true); t.FontSize = Kompakt ? 17 : 21; t.Margin = new Thickness(7, 0, 0, 0);
-            var s = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(12 - g / 8, 0, 0, Kompakt ? 6 : 10), ToolTip = Projekt.Name };
+            const double g = 32; // Rand im Zeichen: 2 von 16 Teilen
+            var t = Text("WUT", "Text", true); t.FontSize = 21; t.Margin = new Thickness(7, 0, 0, 0);
+            var s = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(12 - g / 8, 0, 0, 10), ToolTip = Projekt.Name };
             s.Children.Add(Zeichen(g)); s.Children.Add(t);
             return s;
         }
@@ -346,8 +316,8 @@ namespace WinUtilityTools
         Button NavKnopf(string s)
         {
             var hier = s == seite; var d = new DockPanel(); var weg = Entfernt(s);
-            var farbe = !hier || stil != "technik" ? "Text" : weg ? "Rot" : "Ak";
-            if (!Kompakt) { var i = Bild(Info[s].Icon, 17); i.Margin = new Thickness(0, 0, 11, 0); Farbe(i, Shape.StrokeProperty, farbe); d.Children.Add(i); }
+            var farbe = !hier ? "Text" : weg ? "Rot" : "Ak";
+            var i = Bild(Info[s].Icon, 17); i.Margin = new Thickness(0, 0, 11, 0); Farbe(i, Shape.StrokeProperty, farbe); d.Children.Add(i);
             var n = auftrag.Count(p => Info[s].Kenn != null && p.K.StartsWith(Info[s].Kenn));
             if (n > 0) { var nurWeg = auftrag.Where(p => p.K.StartsWith(Info[s].Kenn)).All(p => p.Weg); var z = Text((nurWeg ? "−" : "") + n, nurWeg ? "Rot" : "Ak", true); /* nicht nur an der Farbe erkennbar */ DockPanel.SetDock(z, Dock.Right); d.Children.Add(z); }
             d.Children.Add(Text(Seite(s), farbe, hier));

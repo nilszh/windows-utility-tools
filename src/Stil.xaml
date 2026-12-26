@@ -1,5 +1,5 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <!-- Ecken gibt es nur in drei Stufen: R1 für Marken und Kästchen, R2 für Knöpfe, Felder und Menüpunkte, R3 für Karten, Popup und Dialoge. Die Werte je Stil stehen in Fenster.StilAnwenden. -->
+  <!-- Ecken gibt es nur in drei Stufen: R1 für Marken und Kästchen, R2 für Knöpfe, Felder und Menüpunkte, R3 für Karten, Popup und Dialoge. Die Werte stehen in Fenster.Faerbe. -->
   <MatrixTransform x:Key="Zoom"/>
   <Style x:Key="Fokus">
     <Setter Property="Control.Template"><Setter.Value><ControlTemplate><Rectangle Margin="{DynamicResource FkM}" StrokeThickness="{DynamicResource FkD}" Stroke="{DynamicResource Fk}" RadiusX="{DynamicResource Rf}" RadiusY="{DynamicResource Rf}"/></ControlTemplate></Setter.Value></Setter>
@@ -227,7 +227,7 @@
   <!-- Zeilen sind runde Boxen mit feinem Rahmen: „Zeile“ ohne eigene Bedienung, „ZeileHaken“ und „ZeileWahl“ zum Anklicken. Vorgemerktes ist umrandet und getönt.
        Tag „weg“: Der Haken steht für Entfernen und ist ein rotes Kreuz. -->
   <Style x:Key="Zeile" TargetType="Border">
-    <Setter Property="Background" Value="{DynamicResource ZeFl}"/><Setter Property="BorderBrush" Value="{DynamicResource Rand}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Padding" Value="{DynamicResource Zp}"/><Setter Property="Margin" Value="{DynamicResource Zm}"/><Setter Property="CornerRadius" Value="{DynamicResource Rz}"/>
+    <Setter Property="Background" Value="{DynamicResource ZeFl}"/><Setter Property="BorderBrush" Value="{DynamicResource Rand}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Padding" Value="{DynamicResource Zp}"/><Setter Property="Margin" Value="{DynamicResource Zm}"/><Setter Property="CornerRadius" Value="{DynamicResource R2}"/>
     <Style.Triggers>
       <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource Hover}"/><Setter Property="BorderBrush" Value="{DynamicResource RandHover}"/></Trigger>
       <Trigger Property="Tag" Value="an"><Setter Property="Background" Value="{DynamicResource Zart}"/><Setter Property="BorderBrush" Value="{DynamicResource Ak}"/></Trigger>
@@ -238,7 +238,7 @@
     <Setter Property="Background" Value="{DynamicResource ZeFl}"/><Setter Property="BorderBrush" Value="{DynamicResource Rand}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Padding" Value="{DynamicResource Zp}"/><Setter Property="Margin" Value="{DynamicResource Zm}"/>
     <Setter Property="Foreground" Value="{DynamicResource Text}"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{StaticResource FokusInnen}"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
-      <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{DynamicResource Rz}" Padding="{TemplateBinding Padding}">
+      <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{DynamicResource R2}" Padding="{TemplateBinding Padding}">
         <DockPanel>
           <Border x:Name="k" DockPanel.Dock="Left" Width="18" Height="18" Margin="0,0,12,0" BorderThickness="1" BorderBrush="{DynamicResource Leise}" CornerRadius="{DynamicResource R1}" VerticalAlignment="Center">
             <Path x:Name="h" Data="M3.5,8 L6.7,11.2 L12.5,4.8" Stroke="{DynamicResource AufAk}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Visibility="Hidden"/>
@@ -287,7 +287,7 @@
     <Setter Property="Background" Value="{DynamicResource ZeFl}"/><Setter Property="BorderBrush" Value="{DynamicResource Rand}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Padding" Value="{DynamicResource Zp}"/><Setter Property="Margin" Value="{DynamicResource Zm}"/>
     <Setter Property="Foreground" Value="{DynamicResource Text}"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{StaticResource FokusInnen}"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
-      <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{DynamicResource Rz}" Padding="{TemplateBinding Padding}">
+      <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{DynamicResource R2}" Padding="{TemplateBinding Padding}">
         <DockPanel>
           <Grid DockPanel.Dock="Left" Width="18" Height="18" Margin="0,0,12,0" VerticalAlignment="Center">
             <Ellipse x:Name="a" Stroke="{DynamicResource Leise}" StrokeThickness="1"/><Ellipse x:Name="p" Width="10" Height="10" Fill="{DynamicResource Ak}" Visibility="Hidden"/>

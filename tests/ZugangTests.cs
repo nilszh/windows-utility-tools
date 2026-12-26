@@ -33,7 +33,7 @@ namespace WinUtilityTools
             Farbwerte();
         }
 
-        // Alle Farben aller Stile, hell und dunkel, mit jeder Akzentfarbe, dazu Kontrastdesigns von Windows.
+        // Alle Farben mit jeder Akzentfarbe, normal und mit hohem Kontrast, dazu Kontrastdesigns von Windows.
         static void Farbwerte()
         {
             var echt = Zugang.Systemfarben; var kleinste = new Dictionary<string, double>();
@@ -42,18 +42,18 @@ namespace WinUtilityTools
                 foreach (var hoch in new[] { false, true })
                 {
                     Zugang.Systemfarben = () => null;
-                    foreach (var s in Fenster.Stile.Keys) foreach (var dunkel in s == "technik" ? new[] { true } : new[] { false, true }) foreach (var a in Fenster.Akzente.Keys)
-                    { var r = new ResourceDictionary(); Fenster.Faerbe(r, s, dunkel, a, hoch); var w = Werte(r, hoch, (hoch ? "hoher Kontrast, " : "") + s + (dunkel ? " dunkel " : " hell ") + a); var k = (hoch ? "hoher Kontrast" : s) + (dunkel ? " dunkel" : " hell"); double alt; kleinste[k] = kleinste.TryGetValue(k, out alt) ? Math.Min(alt, w) : w; }
+                    foreach (var a in Fenster.Akzente.Keys)
+                    { var k = hoch ? "hoher Kontrast" : "normal"; var r = new ResourceDictionary(); Fenster.Faerbe(r, a, hoch); var w = Werte(r, hoch, k + ", " + a); double alt; kleinste[k] = kleinste.TryGetValue(k, out alt) ? Math.Min(alt, w) : w; }
                 }
                 // Die vier Kontrastdesigns von Windows 11 und eines mit unlesbarer Auswahl.
                 foreach (var d in Kontrastdesigns)
                 {
                     var c = d.Value.Split(' ').Select(x => (Color)ColorConverter.ConvertFromString(x)).ToArray(); Zugang.Systemfarben = () => c;
-                    foreach (var s in Fenster.Stile.Keys) foreach (var hell in new[] { false, true })
+                    foreach (var a in Fenster.Akzente.Keys)
                     {
-                        var r = new ResourceDictionary(); Fenster.Faerbe(r, s, hell, "Rot"); Werte(r, true, "Windows-Design " + d.Key + ", " + s);
-                        Ist(Farbton((Brush)r["Bg"]) == c[0] && Farbton((Brush)r["Text"]) == c[1] && Farbton((Brush)r["Leise"]) == c[1] && Farbton((Brush)r["Rand"]) == c[1], "Farben von Windows übernommen: " + d.Key + ", " + s);
-                        Ist(r.Values.OfType<SolidColorBrush>().Select(b => b.Color).Where(x => x.A > 0 && x != Colors.White && x != Colors.Black).All(c.Contains), "keine eigenen Farben neben dem Kontrastdesign: " + d.Key + ", " + s);
+                        var r = new ResourceDictionary(); Fenster.Faerbe(r, a); Werte(r, true, "Windows-Design " + d.Key + ", " + a);
+                        Ist(Farbton((Brush)r["Bg"]) == c[0] && Farbton((Brush)r["Text"]) == c[1] && Farbton((Brush)r["Leise"]) == c[1] && Farbton((Brush)r["Rand"]) == c[1], "Farben von Windows übernommen: " + d.Key + ", " + a);
+                        Ist(r.Values.OfType<SolidColorBrush>().Select(b => b.Color).Where(x => x.A > 0 && x != Colors.White && x != Colors.Black).All(c.Contains), "keine eigenen Farben neben dem Kontrastdesign: " + d.Key + ", " + a);
                     }
                 }
             }
@@ -98,17 +98,17 @@ namespace WinUtilityTools
 
         // ---------- Läufe durch das Fenster ----------
         static readonly string[] Kachelbilder = { "Übersicht", "Programme", "Tweaks", "Einstellungen" };
-        static void Zugangslauf(Fenster f, string ordner, string stil)
+        static void Zugangslauf(Fenster f, string ordner)
         {
-            var helligkeiten = stil == "technik" ? new[] { "dark" } : new[] { "light", "dark" }; f.Stelle(stil, "Türkis", helligkeiten[0], false); Func<string, string> datei = n => Path.Combine(ordner, n + ".png"); f.neueVersion = Rel("v9.0.0"); f.holeVersion = v => Rel(v); f.holeReleases = Erfunden; f.laufend = new Version(0, 11, 0);
+            Func<string, string> datei = n => Path.Combine(ordner, n + ".png"); f.neueVersion = Rel("v9.0.0"); f.holeVersion = v => Rel(v); f.holeReleases = Erfunden; f.laufend = new Version(0, 11, 0);
             f.punkte = new List<Punkt> { new Punkt { Nummer = 2, Name = "Probe", Zeitpunkt = new DateTime(2026, 12, 25, 1, 2, 3) } }; f.OhneLadefehler();
             f.iso = new IsoInfo { Pfad = @"C:\ISO\Win11_25H2.iso", Groesse = 7730941133, Architektur = "amd64", Editionen = new[] { "Windows 11 Home", "Windows 11 Pro" } };
             Beispiele(f); f.AllesAuf();
 
-            Merken(f); Kuerzelprobe(f); Farbwechsel(f, stil); Rundgang(f, stil);
+            Merken(f); Kuerzelprobe(f); Farbwechsel(f); Rundgang(f);
             // Ab hier mit allen Optionen der Windows-Einrichtung, damit auch das Namensfeld überall geprüft wird. Dazu noch einmal der Rundgang und die Meldung bei einem falschen Namen.
             // Auch ein angehaltener Download steht auf der Seite.
-            f.Oeffne("Windows-ISO"); f.isoStand = ProbeStand(2L << 30); f.Oeffne("Windows-ISO"); Pumpe(50); Ist(Da(f, T("Continue the Windows download", "Windows-Download fortsetzen")), "angehaltener Download zu sehen"); foreach (var x in Einrichtungsoptionen) Klick(f, x); Pumpe(50); Kontofehler(f, stil, helligkeiten, datei); Kontofeld(f).Text = "Max Muster"; Pumpe(50); Namen(f, "Windows-ISO mit Einrichtung"); Kreis(f, "Windows-ISO mit Einrichtung", false);
+            f.Oeffne("Windows-ISO"); f.isoStand = ProbeStand(2L << 30); f.Oeffne("Windows-ISO"); Pumpe(50); Ist(Da(f, T("Continue the Windows download", "Windows-Download fortsetzen")), "angehaltener Download zu sehen"); foreach (var x in Einrichtungsoptionen) Klick(f, x); Pumpe(50); Kontofehler(f, datei); Kontofeld(f).Text = "Max Muster"; Pumpe(50); Namen(f, "Windows-ISO mit Einrichtung"); Kreis(f, "Windows-ISO mit Einrichtung", false);
             Ist(Alle<TextBlock>(f).Count(x => x.IsVisible && AutomationProperties.GetHeadingLevel(x) == AutomationHeadingLevel.Level3) == 1, "Windows-Einrichtung ist eine Überschrift"); foreach (var x in Einrichtungsoptionen) Ist(AutomationProperties.GetHelpText(Haken(f, x)).Length > 30, "Folge für Vorleseprogramme: " + x);
             // Jede Seite in jeder Größe, im üblichen und im kleinsten Fenster auf einem kleinen Notebook.
             foreach (var g in new[] { 80, 100, 150, 200 }) foreach (var klein in new[] { false, true })
@@ -116,24 +116,21 @@ namespace WinUtilityTools
                 Bildschirm(f, klein ? new Size(1366, 728) : new Size(2560, 1400)); f.StelleGroesse(g, false); var s = g / 100.0; if (klein) { f.Width = f.MinWidth; f.Height = f.MinHeight; } else { f.Width = 1240 * Math.Max(1, s); f.Height = Math.Min(1400, 800 * Math.Max(1, s)); } Pumpe(80);
                 var wo = g + (klein ? "-klein" : ""); var c = (FrameworkElement)f.Content; Ist(f.Width <= (klein ? 1366 : 2560) && f.Height <= (klein ? 728 : 1400) && f.MinWidth <= f.Width && f.MinHeight <= f.Height, "Fenster passt auf den Bildschirm, " + wo + ": " + f.Width + " x " + f.Height);
                 Ist(Math.Abs(c.ActualWidth * s - f.ActualWidth) < 40, "Inhalt füllt das Fenster, " + wo + ": " + c.ActualWidth);
-                foreach (var n in f.SeitenNamen) { f.Oeffne(n); Pumpe(30); Lesbar(f, wo + "-" + n); Drin(f, wo + "-" + n); if (Kachelbilder.Contains(n) || klein && g == 200) KnipsGross(f, datei(stil + "-" + wo + "-" + n)); }
+                foreach (var n in f.SeitenNamen) { f.Oeffne(n); Pumpe(30); Lesbar(f, wo + "-" + n); Drin(f, wo + "-" + n); if (Kachelbilder.Contains(n) || klein && g == 200) KnipsGross(f, datei(wo + "-" + n)); }
             }
             // Nachfragen, Menü und Popup auch bei größter Schrift auf kleinen Bildschirmen.
             foreach (var g in new[] { 100, 150, 200 }) foreach (var b in new[] { new Size(1366, 728), new Size(1280, 680) })
             {
                 if (g == 100 && b.Width > 1300) continue; Bildschirm(f, b); f.StelleGroesse(g, false); f.Width = f.MinWidth; f.Height = f.MinHeight; Pumpe(80);
-                Dialoge(f, n => { var wo = g + "-" + b.Width + "-" + n; Lesbar(f, "dialog-" + wo); Drin(f, "dialog-" + wo); Knopfreihe(f, wo); if (b.Width < 1300) { KnipsGross(f, datei(stil + "-dialog-" + wo)); } if (g == 150 && b.Width < 1300) { Namen(f, "dialog-" + n); Kreis(f, "dialog-" + n, true); } });
+                Dialoge(f, n => { var wo = g + "-" + b.Width + "-" + n; Lesbar(f, "dialog-" + wo); Drin(f, "dialog-" + wo); Knopfreihe(f, wo); if (b.Width < 1300) { KnipsGross(f, datei("dialog-" + wo)); } if (g == 150 && b.Width < 1300) { Namen(f, "dialog-" + n); Kreis(f, "dialog-" + n, true); } });
             }
-            Eigene(f, stil, datei); Scharf(f, stil);
+            Eigene(f, datei); Scharf(f);
             // Hoher Kontrast und die Farben von Windows, gemessen an dem, was wirklich dasteht.
             Bildschirm(f, new Size(2560, 1400)); f.StelleGroesse(100, false); f.Width = 1240; f.Height = 800;
-            foreach (var h in helligkeiten)
-            {
-                f.Stelle(stil, "Türkis", h, false); foreach (var n in f.SeitenNamen) { f.Oeffne(n); Pumpe(30); Textfarben(f, 4.5, stil + "-" + h + "-" + n); }
-                f.StelleZugang(true, null, null, false); foreach (var n in f.SeitenNamen) { f.Oeffne(n); Pumpe(30); Textfarben(f, 7, "kontrast-" + stil + "-" + h + "-" + n); if (Kachelbilder.Contains(n)) KnipsGross(f, datei("kontrast-" + stil + "-" + h + "-" + n)); }
-                Dialoge(f, n => { Textfarben(f, 7, "kontrast-" + h + "-dialog-" + n); if (n == "nachfrage" || n == "popup") KnipsGross(f, datei("kontrast-" + stil + "-" + h + "-dialog-" + n)); }); f.StelleZugang(false, null, null, false);
-            }
-            foreach (var d in Kontrastdesigns.Where(x => x.Key == "Wüste" || x.Key == "Nachthimmel")) { var echt = Zugang.Systemfarben; var c = d.Value.Split(' ').Select(x => (Color)ColorConverter.ConvertFromString(x)).ToArray(); Zugang.Systemfarben = () => c; try { f.Stelle(null, null, null, false); foreach (var n in f.SeitenNamen) { f.Oeffne(n); Pumpe(30); Textfarben(f, 4.5, "windows-" + d.Key + "-" + n); if (Kachelbilder.Contains(n)) KnipsGross(f, datei("windows-" + stil + "-" + d.Key + "-" + n)); } } finally { Zugang.Systemfarben = echt; } f.Stelle(null, null, null, false); }
+            foreach (var n in f.SeitenNamen) { f.Oeffne(n); Pumpe(30); Textfarben(f, 4.5, n); }
+            f.StelleZugang(true, null, null, false); foreach (var n in f.SeitenNamen) { f.Oeffne(n); Pumpe(30); Textfarben(f, 7, "kontrast-" + n); if (Kachelbilder.Contains(n)) KnipsGross(f, datei("kontrast-" + n)); }
+            Dialoge(f, n => { Textfarben(f, 7, "kontrast-dialog-" + n); if (n == "nachfrage" || n == "popup") KnipsGross(f, datei("kontrast-dialog-" + n)); }); f.StelleZugang(false, null, null, false);
+            foreach (var d in Kontrastdesigns.Where(x => x.Key == "Wüste" || x.Key == "Nachthimmel")) { var echt = Zugang.Systemfarben; var c = d.Value.Split(' ').Select(x => (Color)ColorConverter.ConvertFromString(x)).ToArray(); Zugang.Systemfarben = () => c; try { f.StelleZugang(null, null, null, false); foreach (var n in f.SeitenNamen) { f.Oeffne(n); Pumpe(30); Textfarben(f, 4.5, "windows-" + d.Key + "-" + n); if (Kachelbilder.Contains(n)) KnipsGross(f, datei("windows-" + d.Key + "-" + n)); } } finally { Zugang.Systemfarben = echt; } f.StelleZugang(null, null, null, false); }
         }
 
         // Beispiel statt der Programme dieses PCs. Nach jedem Neuladen wieder nötig.
@@ -181,7 +178,7 @@ namespace WinUtilityTools
 
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr SendMessageW(IntPtr f, int m, IntPtr w, IntPtr l);
         // Windows wechselt das Kontrastdesign, während WUT offen ist. Die Meldung geht nur an das eigene Fenster, die Farben sind erfunden.
-        static void Farbwechsel(Window f, string stil)
+        static void Farbwechsel(Window f)
         {
             var echt = Zugang.Systemfarben; var h = new System.Windows.Interop.WindowInteropHelper(f).Handle; Func<string, Color> c = k => Farbton((Brush)f.Resources[k]); var vorher = c("Bg"); var w = Kontrastdesigns["Wüste"].Split(' ').Select(x => (Color)ColorConverter.ConvertFromString(x)).ToArray();
             try
@@ -198,7 +195,7 @@ namespace WinUtilityTools
 
         // ---------- Namen und Tastatur ----------
         // Jede Seite: Namen für Vorleseprogramme und ein ganzer Rundgang mit Tab, vor und zurück.
-        static void Rundgang(Fenster f, string stil)
+        static void Rundgang(Fenster f)
         {
             Bildschirm(f, new Size(2560, 1400)); f.StelleGroesse(100, false); f.Width = 1240; f.Height = 800;
             foreach (var n in f.SeitenNamen)
@@ -207,13 +204,12 @@ namespace WinUtilityTools
             }
         }
         // Die Meldung zum Kontonamen: Fokus bleibt im Feld, Leertaste schaltet, alles lesbar in jeder Größe und mit hohem Kontrast.
-        static void Kontofehler(Fenster f, string stil, string[] helligkeiten, Func<string, string> datei)
+        static void Kontofehler(Fenster f, Func<string, string> datei)
         {
             var feld = Kontofeld(f); feld.Focus(); feld.Text = "Max%"; Pumpe(80); Ist(FocusManager.GetFocusedElement(f) == feld && feld.IsVisible, "Fokus bleibt beim Tippen im Feld"); Ist(AutomationProperties.GetIsRequiredForForm(feld) && AutomationProperties.GetHelpText(feld) != "", "Feld nennt den Fehler"); Namen(f, "Kontoname falsch");
-            foreach (var g in new[] { 80, 100, 150, 200 }) { Bildschirm(f, new Size(1366, 728)); f.StelleGroesse(g, false); f.Width = f.MinWidth; f.Height = f.MinHeight; Pumpe(80); Lesbar(f, "kontoname-" + g); Drin(f, "kontoname-" + g); Kontofeld(f).BringIntoView(); Pumpe(80); if (g == 200) KnipsGross(f, datei(stil + "-kontoname-200")); }
+            foreach (var g in new[] { 80, 100, 150, 200 }) { Bildschirm(f, new Size(1366, 728)); f.StelleGroesse(g, false); f.Width = f.MinWidth; f.Height = f.MinHeight; Pumpe(80); Lesbar(f, "kontoname-" + g); Drin(f, "kontoname-" + g); Kontofeld(f).BringIntoView(); Pumpe(80); if (g == 200) KnipsGross(f, datei("kontoname-200")); }
             Bildschirm(f, new Size(2560, 1400)); f.StelleGroesse(100, false); f.Width = 1240; f.Height = 800;
-            foreach (var h in helligkeiten) { f.Stelle(stil, "Türkis", h, false); Pumpe(50); Textfarben(f, 4.5, "kontoname-" + stil + "-" + h); f.StelleZugang(true, null, null, false); Pumpe(50); Textfarben(f, 7, "kontoname-kontrast-" + stil + "-" + h); Kontofeld(f).BringIntoView(); Pumpe(80); KnipsGross(f, datei("kontrast-" + stil + "-" + h + "-kontoname")); f.StelleZugang(false, null, null, false); }
-            f.Stelle(stil, "Türkis", helligkeiten[0], false); Pumpe(50);
+            Pumpe(50); Textfarben(f, 4.5, "kontoname"); f.StelleZugang(true, null, null, false); Pumpe(50); Textfarben(f, 7, "kontoname-kontrast"); Kontofeld(f).BringIntoView(); Pumpe(80); KnipsGross(f, datei("kontrast-kontoname")); f.StelleZugang(false, null, null, false); Pumpe(50);
         }
         // Was gerade bedienbar ist: Nachfrage, Versionsmenü oder das ganze Fenster.
         static FrameworkElement Raum(Fenster f)
@@ -314,26 +310,26 @@ namespace WinUtilityTools
         static bool Hatrolle(DependencyObject x, DependencyObject bis) { for (; x != null && x != bis; x = VisualTreeHelper.GetParent(x)) if (x is ScrollViewer) return true; return false; }
 
         // Kurzinfo und Kontextmenü sind eigene Fenster und müssen die Größe selbst übernehmen.
-        static void Eigene(Fenster f, string stil, Func<string, string> datei)
+        static void Eigene(Fenster f, Func<string, string> datei)
         {
             foreach (var g in new[] { 80, 100, 200 })
             {
                 f.StelleGroesse(g, false); f.Oeffne("Programme"); Pumpe(80); var t = new ToolTip { Content = T("Check for updates", "Nach Updates suchen"), PlacementTarget = Suchknopf(f), IsOpen = true }; Pumpe(120); var b = Alle<Border>(t).First(); Ist(Math.Abs(b.LayoutTransform.Value.M11 - g / 100.0) < .001 && Farbton(b.Background) == Farbton((Brush)f.Resources["Hoch"]), "Kurzinfo in der Größe " + g + ": " + b.LayoutTransform.Value.M11); t.IsOpen = false;
                 var feld = Alle<TextBox>(f).First(x => x.IsVisible); var m = feld.ContextMenu; Ist(m != null, "Suchfeld mit eigenem Kontextmenü"); if (m == null) continue; m.PlacementTarget = feld; m.IsOpen = true; Pumpe(150); b = Alle<Border>(m).First(); Ist(Math.Abs(b.LayoutTransform.Value.M11 - g / 100.0) < .001 && Farbton(b.Background) == Farbton((Brush)f.Resources["Hoch"]), "Kontextmenü in der Größe " + g);
-                Ist(Alle<TextBlock>(m).Select(x => x.Text).SequenceEqual(new[] { T("Cut", "Ausschneiden"), T("Copy", "Kopieren"), T("Paste", "Einfügen"), T("Select all", "Alles auswählen") }), "Kontextmenü in der richtigen Sprache"); if (g == 200) { var r = new RenderTargetBitmap((int)m.ActualWidth, (int)m.ActualHeight, 96, 96, PixelFormats.Pbgra32); r.Render(m); Sichere(r, datei(stil + "-kontextmenue")); } m.IsOpen = false; Pumpe(50);
+                Ist(Alle<TextBlock>(m).Select(x => x.Text).SequenceEqual(new[] { T("Cut", "Ausschneiden"), T("Copy", "Kopieren"), T("Paste", "Einfügen"), T("Select all", "Alles auswählen") }), "Kontextmenü in der richtigen Sprache"); if (g == 200) { var r = new RenderTargetBitmap((int)m.ActualWidth, (int)m.ActualHeight, 96, 96, PixelFormats.Pbgra32); r.Render(m); Sichere(r, datei("kontextmenue")); } m.IsOpen = false; Pumpe(50);
             }
             // Auch die aufgeklappte Auswahl ist ein eigenes Fenster.
             var stand = f.isoStand; f.isoStand = null; f.holeKatalog = t => ProbeKatalog(); f.isoOrdner = () => @"C:\Windows";
             foreach (var g in new[] { 80, 100, 200 })
             {
                 f.StelleGroesse(g, false); f.Oeffne("Windows-ISO"); Pumpe(80); Klick(f, T("Download Windows 11", "Windows 11 herunterladen")); Pumpe(150); var l = Alle<ComboBox>(f).First(x => x.IsVisible); l.Focus(); l.IsDropDownOpen = true; Pumpe(200);
-                var e = (ComboBoxItem)l.ItemContainerGenerator.ContainerFromIndex(l.SelectedIndex); Ist(e != null && e.IsVisible, "Auswahl aufgeklappt, " + g); if (e != null) { var hoch = e.PointToScreen(new Point(0, e.ActualHeight)).Y - e.PointToScreen(new Point()).Y; var soll = l.PointToScreen(new Point(0, e.ActualHeight)).Y - l.PointToScreen(new Point()).Y; Ist(Math.Abs(hoch - soll) < 1.5, "Auswahl in der Größe " + g + ": " + hoch + " statt " + soll); DependencyObject w = e; while (VisualTreeHelper.GetParent(w) != null) w = VisualTreeHelper.GetParent(w); var liste = (FrameworkElement)w; if (g != 80) { var r = new RenderTargetBitmap((int)liste.ActualWidth, (int)liste.ActualHeight, 96, 96, PixelFormats.Pbgra32); r.Render(liste); Sichere(r, datei(stil + "-auswahl-" + g)); } }
+                var e = (ComboBoxItem)l.ItemContainerGenerator.ContainerFromIndex(l.SelectedIndex); Ist(e != null && e.IsVisible, "Auswahl aufgeklappt, " + g); if (e != null) { var hoch = e.PointToScreen(new Point(0, e.ActualHeight)).Y - e.PointToScreen(new Point()).Y; var soll = l.PointToScreen(new Point(0, e.ActualHeight)).Y - l.PointToScreen(new Point()).Y; Ist(Math.Abs(hoch - soll) < 1.5, "Auswahl in der Größe " + g + ": " + hoch + " statt " + soll); DependencyObject w = e; while (VisualTreeHelper.GetParent(w) != null) w = VisualTreeHelper.GetParent(w); var liste = (FrameworkElement)w; if (g != 80) { var r = new RenderTargetBitmap((int)liste.ActualWidth, (int)liste.ActualHeight, 96, 96, PixelFormats.Pbgra32); r.Render(liste); Sichere(r, datei("auswahl-" + g)); } }
                 Ist(f.Taste(Key.Escape, false) && !l.IsDropDownOpen, "Escape schließt die Auswahl"); Pumpe(80); f.Taste(Key.Escape, false); Pumpe(120);
             }
             f.isoStand = stand; f.StelleGroesse(100, false);
         }
         // Rahmen bleiben in jeder Größe scharf.
-        static void Scharf(Fenster f, string stil)
+        static void Scharf(Fenster f)
         {
             Bildschirm(f, new Size(2560, 1400)); f.Oeffne("Wiederherstellung");
             foreach (var g in Zugang.Stufen)

@@ -1,5 +1,5 @@
 // Prüft Listen, Kern und Texte. Schreibt nur unter HKCU\Software\WUT-Test… und in einen eigenen Temp-Ordner.
-// Ohne Angaben laufen die schnellen Prüfungen, mit „setup“ davon nur Setup, portable Art und Selbst-Update. Bilder: Tests.exe <Ordner> <Lauf>, Lauf = technik, win, kompakt, ablauf (Klicks durch die Oberfläche), setup (Fenster des Setups) oder zugang-technik, zugang-win, zugang-kompakt (Größen, Kontrast, Tastatur, Namen), auf Deutsch mit -de dahinter. Alle sechzehn dürfen gleichzeitig laufen.
+// Ohne Angaben laufen die schnellen Prüfungen, mit „setup“ davon nur Setup, portable Art und Selbst-Update. Bilder: Tests.exe <Ordner> <Lauf>, Lauf = technik (alle Seiten), ablauf (Klicks durch die Oberfläche), setup (Fenster des Setups) oder zugang-technik (Größen, Kontrast, Tastatur, Namen), auf Deutsch mit -de dahinter. Alle acht dürfen gleichzeitig laufen.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -39,7 +39,7 @@ namespace WinUtilityTools
                 var nurSetup = a.Length == 1 && a[0] == "setup"; if (nurSetup) { Quelltext(); foreach (var de in new[] { false, true }) { Sprache.Deutsch = de; Setuptests(); Weg(); Portabel(); Weg(); Selbstupdate(); Weg(); } Console.WriteLine(gut + " bestanden, " + fehler + " fehlgeschlagen"); return fehler == 0 ? 0 : 1; }
                 if (a.Length == 1 && a[0] == "iso") { Texte(); Quelltext(); foreach (var de in new[] { false, true }) { Sprache.Deutsch = de; Isos(); Downloads(); Weg(); } Console.WriteLine(gut + " bestanden, " + fehler + " fehlgeschlagen"); return fehler; }
                 if (a.Length == 1 && a[0] == "paket") { Texte(); Quelltext(); foreach (var de in new[] { false, true }) { Sprache.Deutsch = de; Pakete(); Weg(); } Console.WriteLine(gut + " bestanden, " + fehler + " fehlgeschlagen"); return fehler; }
-                Sprachwahl(); Texte(); Quelltext(); Zugaenge();
+                Sprachwahl(); Texte(); Quelltext(); Zugaenge(); AlterStil();
                 // Alles in beiden Sprachen: Die Logik darf nicht davon abhängen.
                 foreach (var de in new[] { false, true }) { Sprache.Deutsch = de; Listen(); Rueckgaengig(); Skripte(); Kleines(); Umzug(); Sortierung(); Deinstallieren(); Installationsdatum(); Zwischendateien(); Knopftexte(); Updates(); Versionen(); Abfragen(); Direktes(); Ordner(); Isos(); Downloads(); Pakete(); Startpruefung(); Startloeschen(); Weg(); Setuptests(); Weg(); Portabel(); Weg(); Selbstupdate(); Weg(); Erklaerungen(); Weg(); }
             }
@@ -114,6 +114,25 @@ namespace WinUtilityTools
                 if (n != "Sprache.cs") foreach (var x in texte.Where(x => !inAufruf.Contains(x.Key) && NurDeutsch.IsMatch(x.Value) && !schluessel.Contains(x.Value))) Ist(Regex.IsMatch(x.Value, @"^(HK|\\)"), "Text ohne Übersetzung: " + n + ": " + x.Value);
             }
             Ist(aufrufe > 250, "Aufrufe gefunden: " + aufrufe);
+        }
+
+        // Bis 0.7.0 gab es drei Stile und zwei Helligkeiten. Was davon gespeichert ist, ändert nichts mehr. Die Fenster bleiben unsichtbar.
+        static void AlterStil()
+        {
+            var echt = Fenster.Einstellungen; Fenster.Einstellungen = B + @"\AlterStil"; var deutsch = Sprache.Deutsch;
+            try { AlteStile("Registry"); } finally { Fenster.Einstellungen = echt; Sprache.Deutsch = deutsch; }
+        }
+        static void AlteStile(string wo)
+        {
+            Func<Fenster, string> aussehen = f => string.Join("|", f.Resources.Keys.OfType<string>().OrderBy(k => k, StringComparer.Ordinal).Select(k => k + "=" + f.Resources[k]));
+            Merker.Loesche(Fenster.Einstellungen, "Stil"); Merker.Loesche(Fenster.Einstellungen, "Helligkeit"); Merker.Schreib(Fenster.Einstellungen, "Akzent", "Blau"); var neu = new Fenster(); var soll = aussehen(neu); neu.Close(); Ist(soll.Contains("Zm=0,0,0,6") && soll.Contains("Schrift=Bahnschrift"), "Aussehen gelesen, " + wo);
+            foreach (var stil in new[] { "win", "kompakt", "technik", "unbekannt", "" }) foreach (var hell in new[] { "light", "dark" })
+            {
+                Merker.Schreib(Fenster.Einstellungen, "Stil", stil); Merker.Schreib(Fenster.Einstellungen, "Helligkeit", hell); var f = new Fenster(); var was = "alter Stil „" + stil + "“, " + hell + ", " + wo + ": ";
+                Ist(aussehen(f) == soll, was + "gleiches Aussehen, Akzentfarbe bleibt"); f.Oeffne("Einstellungen"); var alles = (FrameworkElement)f.Content; alles.Measure(new Size(1240, 800)); alles.Arrange(new Rect(0, 0, 1240, 800)); var wahl = Alle<System.Windows.Controls.RadioButton>(alles).GroupBy(x => x.GroupName).ToDictionary(g => g.Key, g => g.Count());
+                Ist(string.Join(" ", wahl.OrderBy(x => x.Key, StringComparer.Ordinal).Select(x => x.Key + x.Value)) == "akzent5 groesse8 sprache2", was + "Auswahl in den Einstellungen: " + string.Join(" ", wahl.Select(x => x.Key + x.Value)));
+                f.Stelle("Rot", true); Ist(Merker.Lies(Fenster.Einstellungen, "Akzent") == "Rot", was + "Akzentfarbe gespeichert"); f.Stelle("Blau", true); f.Close();
+            }
         }
 
         static void Sprachwahl()
@@ -1192,41 +1211,35 @@ namespace WinUtilityTools
         // Zeichnet das Fenster unsichtbar in PNG-Dateien. Liest dabei echte Daten, ändert nichts.
         static void Bilder(string ordner, string lauf)
         {
-            var de = lauf.EndsWith("-de"); var ablauf = lauf.StartsWith("ablauf"); var zugang = lauf.StartsWith("zugang-"); var stil = ablauf ? "technik" : zugang ? lauf.Split('-')[1] : lauf.Split('-')[0]; if (!Fenster.Stile.ContainsKey(stil)) throw new ArgumentException("Unbekannter Lauf: " + lauf);
+            var de = lauf.EndsWith("-de"); var ablauf = lauf.StartsWith("ablauf"); var zugang = lauf.StartsWith("zugang-"); if (!new[] { "technik", "ablauf", "zugang-technik" }.Contains(de ? lauf.Substring(0, lauf.Length - 3) : lauf)) throw new ArgumentException("Unbekannter Lauf: " + lauf);
             Directory.CreateDirectory(ordner); new Application();
             // Das Fenster liest hier aus leeren Probe-Schlüsseln, nie aus den echten. Beim Öffnen darf keine Übernahme laufen.
             var echte = new[] { Fenster.Einstellungen, Speicher.Basis, Fenster.Einstellungen + Uebernahme.Marke, Speicher.Basis + Uebernahme.Marke }; var vorher = echte.Select(Registrierung.Gibt).ToList();
             Fenster.Einstellungen = @"HKCU\Software\" + wurzel + @"\Einstellungen"; Speicher.Basis = @"HKCU\Software\" + wurzel + @"\Speicher";
-            // Einstellungen wie aus einer älteren Version: ohne Sprache. Nur der deutsche Lauf hat eine gespeicherte Wahl.
-            Registrierung.Schreib(Fenster.Einstellungen, "Stil", stil, RegistryValueKind.String); Registrierung.Schreib(Fenster.Einstellungen, "UpdateSuche", "aus", RegistryValueKind.String); /* sonst ist das Limit von GitHub schnell erreicht */ if (de) Registrierung.Schreib(Fenster.Einstellungen, "Sprache", "de", RegistryValueKind.String); Sprache.Deutsch = !de; System.Threading.SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+            // Einstellungen wie aus einer älteren Version: mit einem Stil, den es nicht mehr gibt, und ohne Sprache. Nur der deutsche Lauf hat eine gespeicherte Wahl.
+            Registrierung.Schreib(Fenster.Einstellungen, "Stil", "win", RegistryValueKind.String); Registrierung.Schreib(Fenster.Einstellungen, "Helligkeit", "light", RegistryValueKind.String); Registrierung.Schreib(Fenster.Einstellungen, "UpdateSuche", "aus", RegistryValueKind.String); /* sonst ist das Limit von GitHub schnell erreicht */ if (de) Registrierung.Schreib(Fenster.Einstellungen, "Sprache", "de", RegistryValueKind.String); Sprache.Deutsch = !de; System.Threading.SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
             var f = new Fenster { merkeGruppen = false, Left = -6000, Top = 0, WindowStartupLocation = WindowStartupLocation.Manual, ShowInTaskbar = false, ShowActivated = false }; Fenster.Bewegung = () => false; /* sonst zeigt ein Bild einen halb eingeblendeten Dialog */ f.machePunkt = n => { throw new InvalidOperationException("Tests legen keinen Punkt an."); }; f.oeffne = z => Ist(false, "Test wollte öffnen: " + z);
             // Auch der Autostart ist erfunden oder eine Probe, nie der echte.
             var start = @"HKCU\Software\" + wurzel + @"\Start"; var startOrdner = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "wut-" + Guid.NewGuid().ToString("N")); if (ablauf) { Startprobe(start, startOrdner + @"\Startup"); Autostart.Ablage = startOrdner + @"\Ablage"; f.holeAutostart = () => Autostart.Lies(ProbeOrte(start, startOrdner + @"\Startup"), 60000); /* Nach 5 Sekunden gilt ein Ort sonst als nicht prüfbar, das ist auf einem ausgelasteten PC zu knapp. Die Grenze selbst prüft „Startpruefung“. */ } else f.holeAutostart = StartBeispiele; f.Show();
             var ende = DateTime.Now.AddSeconds(90); do Pumpe(300); while (!f.Bereit && DateTime.Now < ende);
             Ist(f.Bereit, "Daten geladen"); Ist(Sprache.Deutsch == de, "Sprache aus den Einstellungen, sonst Englisch"); Ist(f.Title == "WUT – Win Utility Tools" && Steht(f, "WUT"), "Kürzel in Titel und Menü");
-            if (zugang) { Zugangslauf(f, ordner, stil); f.Close(); Ist(echte.Select(Registrierung.Gibt).SequenceEqual(vorher), "Zugang hat an den echten Schlüsseln nichts angelegt"); return; }
+            if (zugang) { Zugangslauf(f, ordner); f.Close(); Ist(echte.Select(Registrierung.Gibt).SequenceEqual(vorher), "Zugang hat an den echten Schlüsseln nichts angelegt"); return; }
             if (ablauf) { try { Ablauf(f, ordner); Startablauf(f, ordner, start); } finally { Directory.Delete(startOrdner, true); } f.Close(); Ist(echte.Select(Registrierung.Gibt).SequenceEqual(vorher), "Ablauf hat an den echten Schlüsseln nichts angelegt"); return; }
-            foreach (var s in Fenster.Stile.Keys.Where(x => x == stil)) foreach (var h in s == "technik" ? new[] { "dark" } : new[] { "light", "dark" })
-            {
-                foreach (var a in Fenster.Akzente.Keys) { f.Stelle(s, a, h, false); Kontrast(f, s + ", " + h + ", " + a); }
-                f.Stelle(s, "Türkis", h, false);
-                foreach (var n in f.SeitenNamen) { if (h == "dark" && s != "technik" && !new[] { "Tweaks", "Programme", "Deinstallieren" }.Contains(n)) continue; f.Oeffne(n); Pumpe(120); Knips(f, System.IO.Path.Combine(ordner, s + "-" + h + "-" + n + ".png")); }
-            }
+            foreach (var a in Fenster.Akzente.Keys) { f.Stelle(a, false); Kontrast(f, a); }
+            f.Stelle("Türkis", false);
+            foreach (var n in f.SeitenNamen) { f.Oeffne(n); Pumpe(120); Knips(f, System.IO.Path.Combine(ordner, "seite-" + n + ".png")); }
             // Die ISO-Seite mit einer erfundenen Datei, ohne und mit vorgemerkten Tweaks.
             f.iso = new IsoInfo { Pfad = @"C:\ISO\" + T("Win11_25H2_English_x64.iso", "Win11_25H2_German_x64.iso"), Groesse = 7730941133, Architektur = "amd64", Editionen = "Home|Home N|Home Single Language|Education|Education N|Pro|Pro N|Pro Education|Pro for Workstations".Split('|').Select(e => "Windows 11 " + e).ToArray() };
-            foreach (var h in stil == "technik" ? new[] { "dark" } : new[] { "light", "dark" })
-            {
-                f.Stelle(stil, "Türkis", h, false); f.Oeffne("Windows-ISO"); Pumpe(120); var c = Haken(f, T("Include queued tweaks", "Vorgemerkte Tweaks einbauen")); Ist(c != null && !c.IsEnabled && c.IsChecked == false && Haken(f, T("Leave out preinstalled apps", "Vorinstallierte Apps weglassen")).IsChecked == true && Haken(f, T("Include the drivers of this PC", "Treiber dieses PCs übernehmen")).IsChecked == false, "ISO: Vorauswahl wie im Mockup"); Knips(f, System.IO.Path.Combine(ordner, "iso-" + stil + "-" + h + ".png"));
-                // Mit allen Optionen der Einrichtung, in einem hohen Fenster ganz zu sehen.
-                f.Height = 1500; foreach (var x in Einrichtungsoptionen) Klick(f, x); Kontofeld(f).Text = "Max Muster"; Pumpe(150); Lesbar(f, "einrichtung-" + stil + "-" + h); Knips(f, System.IO.Path.Combine(ordner, "einrichtung-" + stil + "-" + h + ".png")); foreach (var x in Einrichtungsoptionen) Klick(f, x); Ist(Kontofeld(f) == null, "Namensfeld wieder zu"); f.Height = 800; Pumpe(100);
-            }
+            f.Oeffne("Windows-ISO"); Pumpe(120); var c = Haken(f, T("Include queued tweaks", "Vorgemerkte Tweaks einbauen")); Ist(c != null && !c.IsEnabled && c.IsChecked == false && Haken(f, T("Leave out preinstalled apps", "Vorinstallierte Apps weglassen")).IsChecked == true && Haken(f, T("Include the drivers of this PC", "Treiber dieses PCs übernehmen")).IsChecked == false, "ISO: Vorauswahl wie im Mockup"); Knips(f, System.IO.Path.Combine(ordner, "iso.png"));
+            // Mit allen Optionen der Einrichtung, in einem hohen Fenster ganz zu sehen.
+            f.Height = 1500; foreach (var x in Einrichtungsoptionen) Klick(f, x); Kontofeld(f).Text = "Max Muster"; Pumpe(150); Lesbar(f, "einrichtung"); Knips(f, System.IO.Path.Combine(ordner, "einrichtung.png")); foreach (var x in Einrichtungsoptionen) Klick(f, x); Ist(Kontofeld(f) == null, "Namensfeld wieder zu"); f.Height = 800; Pumpe(100);
             // Jede Seite im kleinsten Fenster.
             f.Width = f.MinWidth; f.Height = f.MinHeight; foreach (var n in f.SeitenNamen) { f.Oeffne(n); Pumpe(120); Knips(f, System.IO.Path.Combine(ordner, "klein-" + n + ".png")); } f.Width = 1240; f.Height = 800;
-            f.Oeffne("Einstellungen"); Pumpe(100); Ist(Steht(f, T("not affiliated with Microsoft", "gehört nicht zu Microsoft")), "Hinweis zu Microsoft"); f.Height = 1300; Pumpe(200); foreach (Laufart x in Enum.GetValues(typeof(Laufart))) { Lage.Art = x; f.Oeffne("Übersicht"); f.Oeffne("Einstellungen"); Pumpe(100); Ist(Steht(f, Lage.ArtName) && Steht(f, Lage.ArtText) && Steht(f, Lage.DatenText), "Einstellungen nennen Art und Datenort: " + x); Lesbar(f, "einstellungen-" + x); } Lage.Art = Laufart.Einzeln; f.Oeffne("Einstellungen"); Pumpe(100); Knips(f, System.IO.Path.Combine(ordner, "einstellungen-" + stil + ".png")); f.Height = 800; Pumpe(100);
-            foreach (var h in stil == "technik" ? new[] { "dark" } : new[] { "light", "dark" }) { f.Stelle(stil, "Türkis", h, false); Boxen(f, System.IO.Path.Combine(ordner, "boxen-" + stil + "-" + h)); Startbilder(f, System.IO.Path.Combine(ordner, "start-" + stil + "-" + h)); Popupdetails(f, System.IO.Path.Combine(ordner, "details-" + stil + "-" + h)); Paketdialog(f, System.IO.Path.Combine(ordner, "paket-" + stil + "-" + h)); Datumsseite(f, System.IO.Path.Combine(ordner, "datum-" + stil + "-" + h)); }
+            f.Oeffne("Einstellungen"); Pumpe(100); Ist(Steht(f, T("not affiliated with Microsoft", "gehört nicht zu Microsoft")), "Hinweis zu Microsoft"); f.Height = 1300; Pumpe(200); foreach (Laufart x in Enum.GetValues(typeof(Laufart))) { Lage.Art = x; f.Oeffne("Übersicht"); f.Oeffne("Einstellungen"); Pumpe(100); Ist(Steht(f, Lage.ArtName) && Steht(f, Lage.ArtText) && Steht(f, Lage.DatenText), "Einstellungen nennen Art und Datenort: " + x); Lesbar(f, "einstellungen-" + x); } Lage.Art = Laufart.Einzeln; f.Oeffne("Einstellungen"); Pumpe(100); Knips(f, System.IO.Path.Combine(ordner, "einstellungen-hoch.png")); f.Height = 800; Pumpe(100);
+            Boxen(f, System.IO.Path.Combine(ordner, "boxen")); Startbilder(f, System.IO.Path.Combine(ordner, "start")); Popupdetails(f, System.IO.Path.Combine(ordner, "details")); Paketdialog(f, System.IO.Path.Combine(ordner, "paket")); Datumsseite(f, System.IO.Path.Combine(ordner, "datum"));
             Bewegt(); Umschalten(f, de);
-            Reihenfolge(f, System.IO.Path.Combine(ordner, "reihenfolge-" + stil));
-            foreach (var h in stil == "technik" ? new[] { "dark" } : new[] { "light", "dark" }) { f.Stelle(stil, "Türkis", h, false); UntenLinks(f, System.IO.Path.Combine(ordner, "unten-" + stil + "-" + h)); }
+            Reihenfolge(f, System.IO.Path.Combine(ordner, "reihenfolge"));
+            UntenLinks(f, System.IO.Path.Combine(ordner, "unten"));
             f.Close();
             Ist(echte.Select(Registrierung.Gibt).SequenceEqual(vorher), "Fenster hat an den echten Schlüsseln nichts angelegt");
         }
@@ -1287,7 +1300,7 @@ namespace WinUtilityTools
                 Ist(orte.All(o => !orte.Any(p => p != o && p.IntersectsWith(o))), "Abstand zwischen den Boxen: " + seite);
             }
             // Ohne eigene Rahmen im Rahmen: ein einzelner Eintrag auf einer Fläche.
-            f.Oeffne("Windows-ISO"); Pumpe(150); Ist(boxen().Count == (bild.Contains("technik") ? 11 : 12), "kein doppelter Rahmen um einzelne Karten");
+            f.Oeffne("Windows-ISO"); Pumpe(150); Ist(boxen().Count == 11, "kein doppelter Rahmen um einzelne Karten");
 
             // Windows-Apps
             f.Oeffne("Windows-Apps"); Pumpe(200); Ist(Steht(f, T("Remove Windows apps", "Windows-Apps entfernen")) && warnung(T("removed for all users. You can get them back from the Microsoft Store.", "für alle Benutzer entfernt. Über den Microsoft Store bekommst du sie zurück.")), "Windows-Apps als Entfernen gekennzeichnet");
@@ -1340,7 +1353,7 @@ namespace WinUtilityTools
         static List<string> Startreihe(Fenster f) { return Alle<System.Windows.Controls.CheckBox>(f).Where(x => x.IsVisible && x.Style == f.FindResource("Schalter")).Select(x => System.Windows.Automation.AutomationProperties.GetName(x)).ToList(); }
         static void Leere(Fenster f) { Klick(f, Alle<System.Windows.Controls.Primitives.ToggleButton>(f).Select(x => System.Windows.Automation.AutomationProperties.GetName(x)).First(x => x.EndsWith(T(" queued", " vorgemerkt")))); Klick(f, T("Discard all", "Alle verwerfen")); }
 
-        // Marken, Reihenfolge, Farben und Knopftexte in jedem Stil, mit erfundenen Einträgen.
+        // Marken, Reihenfolge, Farben und Knopftexte, mit erfundenen Einträgen.
         static void Startbilder(Fenster f, string bild)
         {
             var alt = f.autostart; f.autostart = StartBeispiele(); var kaputt = T(", broken", ", defekt"); Func<string, Color> farbe = k => Farbton((Brush)f.Resources[k]); f.Oeffne("Autostart"); Pumpe(150);
@@ -1578,7 +1591,7 @@ namespace WinUtilityTools
             Suchbilder(f, bild);
         }
 
-        // Der Knopf zum Suchen in jedem Stil: Platz neben Text und Menüpfeil, und das Popup im kleinsten Fenster.
+        // Der Knopf zum Suchen: Platz neben Text und Menüpfeil, und das Popup im kleinsten Fenster.
         static void Suchbilder(Fenster f, string bild)
         {
             var b = f.Width; var g = f.Height; f.Width = f.MinWidth; f.Height = f.MinHeight; f.geprueft = true; var k = Suchknopf(f); var version = Alle<System.Windows.Controls.Button>(f).First(x => System.Windows.Automation.AutomationProperties.GetName(x).StartsWith("WUT "));

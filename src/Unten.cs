@@ -161,8 +161,8 @@ namespace WinUtilityTools
             Farbe(suchZeichen, Shape.StrokeProperty, sucht ? "Ak" : "Text"); Drehe(suchZeichen, sucht);
 
             zahnrad.Offen = seite == "Einstellungen"; if (zahnrad.Offen) navHier = zahnrad; zahnrad.ToolTip = Seite("Einstellungen"); AutomationProperties.SetName(zahnrad, Seite("Einstellungen"));
-            // Wie im Menü: kräftiger, in „technik“ auch in der Akzentfarbe.
-            zahnradZeichen.StrokeThickness = zahnrad.Offen ? 2 : 1.5; Farbe(zahnradZeichen, Shape.StrokeProperty, zahnrad.Offen && stil == "technik" ? "Ak" : "Zeichen");
+            // Wie im Menü: kräftiger und in der Akzentfarbe.
+            zahnradZeichen.StrokeThickness = zahnrad.Offen ? 2 : 1.5; Farbe(zahnradZeichen, Shape.StrokeProperty, zahnrad.Offen ? "Ak" : "Zeichen");
 
             var nurWeg = auftrag.Count > 0 && auftrag.All(p => p.Weg); popupAn.Content = AnwendenText(auftrag); popupAn.Style = (Style)FindResource(nurWeg ? "HauptWeg" : "Haupt"); Farbe(popup, Border.BorderBrushProperty, nurWeg ? "RotRand" : "AkRand"); popupLeeren.Content = Sprache.T("Discard all", "Alle verwerfen"); popupPaket.Content = Sprache.T("Save as installation package", "Als Installationspaket speichern");
             if (auftrag.Count == 0) popupKopf.IsChecked = false;
@@ -182,7 +182,7 @@ namespace WinUtilityTools
         // Etwas breiter als nötig ist gut lesbar. Im schmalen Fenster bleibt trotzdem ein Teil der Seite frei.
         void Platziere()
         {
-            var b = Kompakt ? 384.0 : 430; schwebe.Width = platzRechts > 0 ? Math.Min(b, Math.Max(Math.Min(336, platzRechts - 40), platzRechts * .68)) : b;
+            const double b = 430; schwebe.Width = platzRechts > 0 ? Math.Min(b, Math.Max(Math.Min(336, platzRechts - 40), platzRechts * .68)) : b;
             // Kurze Meldungen erscheinen neben dem Popup. Ist dort zu wenig Platz, darüber.
             var da = auftrag.Count > 0; var daneben = platzRechts - schwebe.Width > 330;
             meldung.Margin = !da ? new Thickness(Spalte + 16, 0, 16, 24) : daneben ? new Thickness(Spalte + 16, 0, schwebe.Width + 42, 24) : new Thickness(Spalte + 16, 0, 16, schwebe.ActualHeight + 32);
@@ -193,7 +193,6 @@ namespace WinUtilityTools
         // Ein Eintrag im Popup: Name und Art, rechts „Details“ und das Kreuz, darunter die aufgeklappte Erklärung.
         UIElement PopupZeile(Posten p)
         {
-            var luft = Kompakt ? 6 : 10;
             var k = p.K; var kreuz = Bild("M6 6 L18 18 M18 6 L6 18", 11); Farbe(kreuz, Shape.StrokeProperty, "Text");
             var x = Knopf("", () => Verwirf(k), "Link"); x.Tag = "x:" + k; x.Content = kreuz; x.Padding = new Thickness(7); x.Margin = new Thickness(4, 0, 0, 0); x.ToolTip = Sprache.T("Discard", "Verwerfen"); x.VerticalAlignment = VerticalAlignment.Top; DockPanel.SetDock(x, Dock.Right);
             AutomationProperties.SetName(x, Sprache.T("Discard: " + p.Name(), p.Name() + " verwerfen"));
@@ -203,7 +202,7 @@ namespace WinUtilityTools
             Action zeig = () =>
             {
                 platz.Children.Clear(); if (b.IsChecked != true) return;
-                var e = Erklaerung(p); e.Margin = new Thickness(0, Kompakt ? 4 : 8, 0, 0);
+                var e = Erklaerung(p); e.Margin = new Thickness(0, 8, 0, 0);
                 if (p.Risiko > 0) { var m = Marke(RisikoText(p.Risiko), p.Risiko); m.HorizontalAlignment = HorizontalAlignment.Left; m.Margin = new Thickness(0, 0, 0, 4); e.Children.Insert(0, m); }
                 platz.Children.Add(e);
             };
@@ -215,7 +214,7 @@ namespace WinUtilityTools
                 if (unten > popupRolle.VerticalOffset + popupRolle.ViewportHeight) popupRolle.ScrollToVerticalOffset(Math.Min(oben, unten - popupRolle.ViewportHeight));
             };
             var d = new DockPanel(); KeyboardNavigation.SetTabNavigation(d, KeyboardNavigationMode.Local); b.TabIndex = 0; x.TabIndex = 1; d.Children.Add(x); d.Children.Add(b); d.Children.Add(t); z.Children.Add(d); z.Children.Add(platz); zeig();
-            var r = new Border { Child = z, Padding = new Thickness(0, luft, 0, luft), BorderThickness = new Thickness(0, 0, 0, 1) }; Farbe(r, Border.BorderBrushProperty, "Rand"); return r;
+            var r = new Border { Child = z, Padding = new Thickness(0, 10, 0, 10), BorderThickness = new Thickness(0, 0, 0, 1) }; Farbe(r, Border.BorderBrushProperty, "Rand"); return r;
         }
 
         // Wird nur entfernt oder gelöscht, sagt das der Knopf selbst.

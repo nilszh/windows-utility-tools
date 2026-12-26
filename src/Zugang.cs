@@ -215,7 +215,7 @@ namespace WinUtilityTools
             Action<string, string, bool, bool, Action<bool>> dazu = (name, text, an, geht, tu) =>
             {
                 var s = new CheckBox { Style = (Style)FindResource("Schalter"), IsChecked = an, IsEnabled = geht, Margin = new Thickness(10, 0, 0, 0) }; AutomationProperties.SetName(s, name); AutomationProperties.SetHelpText(s, text);
-                s.Click += (o, e) => tu(s.IsChecked == true); i.Children.Add(Karte(Zeile(null, name, text, 0, false, s)));
+                s.Click += (o, e) => tu(s.IsChecked == true); i.Children.Add(Karte(Zeile(null, name, text, 0, s)));
             };
             dazu(Sprache.T("High contrast", "Hoher Kontrast"), system ? Sprache.T("A contrast theme is on in Windows. WUT uses its colors.", "In Windows ist ein Kontrastdesign an. WUT benutzt dessen Farben.") : Sprache.T("Stronger colors for text, borders, and icons", "Kräftigere Farben für Schrift, Rahmen und Symbole"), kontrast || system, !system, w => StelleZugang(w, null, null, true));
             dazu(Sprache.T("Always turn off animations", "Animationen immer ausschalten"), Sprache.T("Otherwise WUT follows the setting in Windows.", "Sonst richtet sich WUT nach der Einstellung in Windows."), Zugang.Ruhig, true, w => StelleZugang(null, w, null, true));
