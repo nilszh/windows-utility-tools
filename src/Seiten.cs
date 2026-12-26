@@ -563,10 +563,11 @@ namespace WinUtilityTools
             foreach (var k in LogicalTreeHelper.GetChildren(o).OfType<DependencyObject>()) { if (k is Control) yield return (Control)k; foreach (var x in Steuerelemente(k)) yield return x; }
         }
         bool Passt(params string[] t) { return Sprache.Kultur.CompareInfo.IndexOf(string.Join(" ", t), suche.Trim(), System.Globalization.CompareOptions.IgnoreCase) >= 0; }
+        Button NeuVersuchen() { var b = Knopf(Sprache.T("Try again", "Neu versuchen"), () => LadeAlles(true)); b.HorizontalAlignment = HorizontalAlignment.Left; b.Margin = new Thickness(0, 4, 0, 8); return b; }
         bool Zustand(Panel p, string name, bool da, string wartet)
         {
             Exception f;
-            if (ladefehler.TryGetValue(name, out f)) { p.Children.Add(Kasten(Sprache.T("Loading failed: ", "Laden fehlgeschlagen: ") + f.Message)); return false; }
+            if (ladefehler.TryGetValue(name, out f)) { p.Children.Add(Kasten(Sprache.T("Loading failed: ", "Laden fehlgeschlagen: ") + f.Message)); p.Children.Add(NeuVersuchen()); return false; }
             if (!da) { p.Children.Add(Leer(wartet)); wartetAuf = name; }
             return da;
         }
@@ -615,7 +616,8 @@ namespace WinUtilityTools
             Suche(p =>
             {
                 Exception f; if (ladefehler.TryGetValue("Programme", out f)) p.Children.Add(Kasten(Sprache.T("WinGet is not responding: ", "WinGet antwortet nicht: ") + f.Message));
-                else if (installiert == null) p.Children.Add(Leer(Sprache.T("Still checking what is already installed …", "Es wird noch geprüft, was schon installiert ist …")));
+                if (f != null) p.Children.Add(NeuVersuchen());
+                if (f == null && installiert == null) p.Children.Add(Leer(Sprache.T("Still checking what is already installed …", "Es wird noch geprüft, was schon installiert ist …")));
                 // Installierte stehen je Abschnitt hinten. Vorher gilt A bis Z, damit nur einmal umsortiert wird.
                 var allesGeprueft = (installiert != null || f != null) && (vorhandeneApps != null || ladefehler.ContainsKey("Windows-Apps"));
                 foreach (var g in programme)

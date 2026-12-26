@@ -49,9 +49,21 @@ namespace WinUtilityTools
         {
             using (var datei = new Zwischendatei(".json"))
             {
-                Rufe("export -o \"" + datei.Pfad + "\"", "winget", null, datei.Gestartet);
-                if (!File.Exists(datei.Pfad)) throw new Meldung("WinGet did not return a program list.", "WinGet hat keine Programmliste geliefert.");
-                return LiesExport(File.ReadAllText(datei.Pfad));
+                Geduldig(() => Rufe("export -o \"" + datei.Pfad + "\"", "winget", null, datei.Gestartet), r => File.Exists(datei.Pfad) || r.Code == NichtGefunden, QuelleErneuern, System.Threading.Thread.Sleep);
+                return File.Exists(datei.Pfad) ? LiesExport(File.ReadAllText(datei.Pfad)) : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            }
+        }
+
+        // Auf einem frischen Windows ist WinGet in den ersten Minuten oft noch nicht bereit. Dann wird seine Paketliste neu geholt und noch dreimal gefragt.
+        static void QuelleErneuern() { Ausfuehrer.Starte(Exe, "source update --name winget --disable-interactivity", null); }
+        internal static Lauf Geduldig(Func<Lauf> rufe, Func<Lauf, bool> gut, Action erneuern, Action<int> pause)
+        {
+            for (int i = 0; ; i++)
+            {
+                var r = rufe(); if (gut(r)) return r;
+                if (i == 3) throw Fehler(r);
+                Protokoll.Schreib(r.Text); if (i == 0) erneuern();
+                pause(new[] { 2000, 5000, 10000 }[i]);
             }
         }
 
@@ -60,7 +72,7 @@ namespace WinUtilityTools
             return new HashSet<string>(Regex.Matches(json, "\"PackageIdentifier\"\\s*:\\s*\"([^\"]+)\"").Cast<Match>().Select(m => m.Groups[1].Value), StringComparer.OrdinalIgnoreCase);
         }
 
-        public static List<ProgrammUpdate> Updates() { return LiesTabelle(Rufe("upgrade", "winget", null).Text).OrderBy(u => u.Name, AbisZ.Regel).ToList(); }
+        public static List<ProgrammUpdate> Updates() { return LiesTabelle(Geduldig(() => Rufe("upgrade", "winget", null), r => Fertig.Contains(r.Code) || r.Code == NichtGefunden || LiesTabelle(r.Text).Count > 0, QuelleErneuern, System.Threading.Thread.Sleep).Text).OrderBy(u => u.Name, AbisZ.Regel).ToList(); }
 
         // Chinesische, japanische und koreanische Zeichen sind in der Tabelle zwei Spalten breit. Ein Füllzeichen dahinter bringt alles wieder untereinander.
         static string Spalten(string s) { return Regex.Replace(s, @"[\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFE30-\uFE6F\uFF00-\uFF60\uFFE0-\uFFE6]", "$0\0"); }

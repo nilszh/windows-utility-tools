@@ -386,6 +386,19 @@ namespace WinUtilityTools
         static void Deinstallieren()
         {
             {
+                // Frisches Windows: WinGet antwortet erst nach einem Moment.
+                Func<int, string> geduld = bereit =>
+                {
+                    int n = 0; var ab = new List<string>();
+                    try { Winget.Geduldig(() => { n++; ab.Add("ruf"); return new Lauf { Code = n >= bereit ? 0 : 5, Text = "Data required by the source is missing" }; }, erg => erg.Code == 0, () => ab.Add("neu"), ms => ab.Add(ms.ToString())); }
+                    catch (InvalidOperationException fehl) { ab.Add(fehl.Message); }
+                    return string.Join(" ", ab);
+                };
+                Ist(geduld(1) == "ruf", "WinGet ist gleich bereit: kein Warten");
+                Ist(geduld(2) == "ruf neu 2000 ruf" && geduld(4) == "ruf neu 2000 ruf 5000 ruf 10000 ruf", "WinGet braucht einen Moment");
+                Ist(geduld(9).StartsWith("ruf neu 2000 ruf 5000 ruf 10000 ruf Data required by the source is missing (") && geduld(9).Contains("0x00000005"), "WinGet bleibt stumm: der echte Fehler");
+            }
+            {
                 // WinGet bietet ein Update an, findet das Programm unter seiner Paket-Kennung aber nicht (Opera GX).
                 var og = new ProgrammUpdate { Id = "Opera.OperaGX", Name = "Opera GX Stable 1.0", Alt = "1.0", Neu = "1.1" }; const string ogArp = @"ARP\User\X64\Opera GX 1.0";
                 Func<string, string> tabelle = id => "Name                 Id             Version  Available\n---------------------------------------------------\nOpera GX Stable 1.0  " + id.PadRight(15) + "1.0      1.1\n";
