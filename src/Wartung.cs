@@ -20,7 +20,11 @@ namespace WinUtilityTools
         public const string Schalter = "--nach-update";
         // Ab hier heißen Projekt und .exe wie jetzt. Frühere Versionen fänden den Weg zurück nicht.
         public static readonly Version Erste = new Version(0, 4, 0);
-        static string Exe { get { return Assembly.GetExecutingAssembly().Location; } }
+        // Ab hier kennt WUT die portable Art. Frühere würden die Einstellungen des PCs benutzen und dort schreiben.
+        public static readonly Version ErstePortable = new Version(0, 7, 0);
+        static Version Kleinste { get { return Lage.Art == Laufart.Portabel ? ErstePortable : Erste; } }
+        static string Exe { get { return Lage.Exe; } }
+        internal static Action<string> Neustart = exe => { using (Process.Start(new ProcessStartInfo(exe, Schalter) { UseShellExecute = false })) { } }; // Tests starten nichts.
         public static Version Jetzige { get { var v = Assembly.GetExecutingAssembly().GetName().Version; return new Version(v.Major, v.Minor, v.Build); } }
 
         public static Version LiesVersion(string tag)
@@ -58,7 +62,7 @@ namespace WinUtilityTools
         public static List<GitHub.Release> Aeltere(IEnumerable<GitHub.Release> alle, Version jetzt)
         {
             return alle.Where(r => !r.draft && !r.prerelease).Select(r => new { R = r, V = LiesVersion(r.tag_name) })
-                .Where(x => x.V != null && x.V < jetzt && x.V >= Erste && Ladbar(x.R)).OrderByDescending(x => x.V).Select(x => x.R).ToList();
+                .Where(x => x.V != null && x.V < jetzt && x.V >= Kleinste && Ladbar(x.R)).OrderByDescending(x => x.V).Select(x => x.R).ToList();
         }
         // Gibt es Veröffentlichungen unter dem alten Namen?
         public static bool GibtFruehere(IEnumerable<GitHub.Release> alle) { return alle.Any(r => !r.draft && LiesVersion(r.tag_name) != null && LiesVersion(r.tag_name) < Erste); }
@@ -74,6 +78,7 @@ namespace WinUtilityTools
         // Lädt, prüft, tauscht die .exe aus und startet sie. Danach muss sich das Programm beenden.
         public static void Installiere(GitHub.Release r, Action<string> zeile)
         {
+            var v = LiesVersion(r.tag_name); if (v == null || v < Kleinste) throw new Meldung("This version doesn't fit the way WUT is set up here.", "Diese Version passt nicht dazu, wie WUT hier eingerichtet ist.");
             var d = GitHub.Waehle(r, Id); var neu = Exe + ".neu";
             try
             {
@@ -83,8 +88,9 @@ namespace WinUtilityTools
                     Tausche(Exe, neu);
                     Protokoll.Schreib(Sprache.T("Switching to ", "Wechsel auf ") + r.tag_name + ", " + d.digest);
                     zeile(Sprache.T("Starting version " + LiesVersion(r.tag_name) + " …", "Version " + LiesVersion(r.tag_name) + " wird gestartet …"));
-                    try { using (Process.Start(new ProcessStartInfo(Exe, Schalter) { UseShellExecute = false })) { } }
-                    catch (Exception) { File.Move(Exe, neu); File.Move(Exe + ".alt", Exe); throw; }
+                    Installation.Vermerke(v); // schon jetzt, denn eine ältere Version trägt sich nicht selbst ein
+                    try { Neustart(Exe); }
+                    catch (Exception) { File.Move(Exe, neu); File.Move(Exe + ".alt", Exe); Installation.Vermerke(Jetzige); throw; }
                 }
             }
             finally { try { File.Delete(neu); } catch (IOException) { } catch (UnauthorizedAccessException) { } }

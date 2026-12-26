@@ -112,16 +112,18 @@ namespace WinUtilityTools
     public static class Protokoll
     {
         static readonly object Sperre = new object();
-        public static readonly string Ordner = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Projekt.Name, "Logs");
-        static readonly string Datei = Path.Combine(Ordner, DateTime.Now.ToString("dd-MM-yyyy_HH-mm-ss", System.Globalization.CultureInfo.InvariantCulture) + ".log");
+        public static string Ordner { get { return Path.Combine(Lage.Daten, "Logs"); } }
+        static readonly string Datei = DateTime.Now.ToString("dd-MM-yyyy_HH-mm-ss", System.Globalization.CultureInfo.InvariantCulture) + ".log";
+        internal static bool Aus { get; set; } // Nach dem Löschen aller Daten soll kein neues Protokoll entstehen.
         public static void Schreib(string text)
         {
+            if (Aus) return;
             lock (Sperre)
             {
                 try
                 {
                     Directory.CreateDirectory(Ordner);
-                    File.AppendAllText(Datei, Zeit.Jetzt() + "  " + text + Environment.NewLine, Encoding.UTF8);
+                    File.AppendAllText(Path.Combine(Ordner, Datei), Zeit.Jetzt() + "  " + text + Environment.NewLine, Encoding.UTF8);
                 }
                 catch (IOException) { }
                 catch (UnauthorizedAccessException) { }
@@ -364,25 +366,25 @@ namespace WinUtilityTools
         }
     }
 
-    // Sicherungen und Verlauf liegen unter HKLM. Dort können nur Administratoren schreiben.
+    // Sicherungen und Verlauf liegen unter HKLM. Dort können nur Administratoren schreiben. Bei der portablen Art liegen sie in einer Datei je PC, siehe Lage.
     public static class Speicher
     {
         public static string Basis = @"HKLM\SOFTWARE\" + Projekt.Name;
         static string Sid { get { return System.Security.Principal.WindowsIdentity.GetCurrent().User.Value; } }
-        static string SicherungPfad { get { return Basis + @"\Sicherung\" + Sid; } }
+        static string SicherungPfad { get { return Merker.InDatei(Basis) ? Basis : Basis + @"\Sicherung\" + Sid; } }
 
         public static Sicherung Hole(string id) { return Hole<Sicherung>(id); }
         public static T Hole<T>(string id) where T : class
         {
-            var s = Registrierung.Lies(SicherungPfad, id) as string;
+            var s = Merker.Lies(SicherungPfad, id);
             return s == null ? null : Json.Lies<T>(s);
         }
-        public static void Lege(string id, object s) { Registrierung.Schreib(SicherungPfad, id, Json.Schreib(s), RegistryValueKind.String); }
-        public static void Loesche(string id) { Registrierung.LoescheWert(SicherungPfad, id); }
+        public static void Lege(string id, object s) { Merker.Schreib(SicherungPfad, id, Json.Schreib(s)); }
+        public static void Loesche(string id) { Merker.Loesche(SicherungPfad, id); }
 
         public static List<VerlaufEintrag> Verlauf()
         {
-            var s = Registrierung.Lies(SicherungPfad, "Verlauf") as string;
+            var s = Merker.Lies(SicherungPfad, "Verlauf");
             return s == null ? new List<VerlaufEintrag>() : Json.Lies<List<VerlaufEintrag>>(s);
         }
         public static void Vermerke(string name, string art, string schluessel)
@@ -391,7 +393,7 @@ namespace WinUtilityTools
             l.Insert(0, new VerlaufEintrag { Zeit = Zeit.Jetzt(), Name = name, Art = art, Schluessel = schluessel });
             // Was aus dem Verlauf fällt, braucht auch keine Sicherung mehr.
             foreach (var x in l.Skip(200).Where(x => x.Schluessel != null && x.Schluessel.StartsWith("l:"))) Autostart.Vergiss(x.Schluessel.Substring(2));
-            Registrierung.Schreib(SicherungPfad, "Verlauf", Json.Schreib(l.Take(200).ToList()), RegistryValueKind.String);
+            Merker.Schreib(SicherungPfad, "Verlauf", Json.Schreib(l.Take(200).ToList()));
         }
     }
 

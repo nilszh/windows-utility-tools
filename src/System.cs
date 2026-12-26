@@ -36,7 +36,7 @@ namespace WinUtilityTools
 
         public static HashSet<string> Installiert()
         {
-            var datei = Path.Combine(Path.GetTempPath(), "wut-" + Guid.NewGuid().ToString("N") + ".json");
+            var datei = Path.Combine(Lage.Temp, "wut-" + Guid.NewGuid().ToString("N") + ".json");
             try
             {
                 Rufe("export -o \"" + datei + "\"", "winget", null);
@@ -190,7 +190,8 @@ namespace WinUtilityTools
         public static bool Ist(string id) { return Form.IsMatch(id); }
         public static string Projekt(string id) { return Form.Match(id).Groups[1].Value; }
 
-        internal static Stream Hole(string url, int warten = 30000) { return Anfrage(url, warten).GetResponse().GetResponseStream(); }
+        internal static Func<string, string> Umleitung = u => u; // Tests laden von einem Ersatz auf diesem PC.
+        internal static Stream Hole(string url, int warten = 30000) { return Anfrage(Umleitung(url), warten).GetResponse().GetResponseStream(); }
         internal static System.Net.HttpWebRequest Anfrage(string url, int warten = 30000)
         {
             var a = (System.Net.HttpWebRequest)System.Net.WebRequest.Create(url);
@@ -231,8 +232,8 @@ namespace WinUtilityTools
 
         // Gemerkt werden je Projekt nur Zeitpunkt und Version, nie Prüfsumme oder Adresse: Diesen Ort kann jedes Programm ohne Adminrechte ändern.
         internal static string Merkort { get { return Fenster.Einstellungen + @"\GitHub"; } }
-        static void Merke(string name, string wert) { try { Registrierung.Schreib(Merkort, name, wert, RegistryValueKind.String); } catch (Exception x) { Protokoll.Schreib("GitHub: " + x.Message); } }
-        static string LiesGemerkt(string name) { try { return Registrierung.Lies(Merkort, name) as string ?? ""; } catch (Exception x) { Protokoll.Schreib("GitHub: " + x.Message); return ""; } }
+        static void Merke(string name, string wert) { try { Merker.Schreib(Merkort, name, wert); } catch (Exception x) { Protokoll.Schreib("GitHub: " + x.Message); } }
+        static string LiesGemerkt(string name) { try { return Merker.Lies(Merkort, name) ?? ""; } catch (Exception x) { Protokoll.Schreib("GitHub: " + x.Message); return ""; } }
 
         // null, wenn nichts Lesbares da ist oder es zu alt ist. Das Ergebnis hat keine Dateien und lässt sich deshalb nicht installieren.
         public static Release Gemerkt(string id, long hoechstens = long.MaxValue)
@@ -317,7 +318,7 @@ namespace WinUtilityTools
         // Ein eigener Ordner für einen Installer. Danach ist er weg, auch nach einem Fehler.
         internal static void ImOrdner(Action<string> tu)
         {
-            var ordner = Path.Combine(Path.GetTempPath(), "wut-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(ordner);
+            var ordner = Path.Combine(Lage.Temp, "wut-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(ordner);
             try { tu(Path.Combine(ordner, "setup.exe")); }
             finally { try { Directory.Delete(ordner, true); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
         }
@@ -684,7 +685,7 @@ namespace WinUtilityTools
             return null;
         }
 
-        public static readonly string Zwischenspeicher = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Projekt.Name, "Icons");
+        public static string Zwischenspeicher { get { return Path.Combine(Lage.Daten, "Icons"); } }
 
         // Quelle ist eine Domain (Icon-Dienst von Google, ersatzweise DuckDuckGo) oder eine feste Adresse.
         public static string[] Adressen(string quelle)

@@ -59,7 +59,7 @@ namespace WinUtilityTools
         string stil, hell, akzent, seite = "Übersicht", suche = "";
         bool Dunkel { get { return stil == "technik" || hell == "dark"; } }
         bool Kompakt { get { return stil == "kompakt"; } }
-        double Luft { get { return Kompakt ? 3 : stil == "technik" ? 6 : 4; } } // Abstand zwischen zwei Boxen
+        double Luft { get { return Abstand(stil); } } // Abstand zwischen zwei Boxen
 
         readonly StackPanel nav = new StackPanel { Margin = new Thickness(8, 10, 8, 12) };
         readonly StackPanel inhalt = new StackPanel { MaxWidth = 1120, HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -123,7 +123,7 @@ namespace WinUtilityTools
 
         static string Gemerkt(string name, string sonst, IEnumerable<string> erlaubt)
         {
-            var v = Registrierung.Lies(Einstellungen, name) as string;
+            var v = Merker.Lies(Einstellungen, name);
             return v != null && erlaubt.Contains(v) ? v : sonst;
         }
 
@@ -132,9 +132,9 @@ namespace WinUtilityTools
             stil = neuerStil ?? stil; akzent = neuerAkzent ?? akzent; hell = neueHelligkeit ?? hell;
             if (merken)
             {
-                Registrierung.Schreib(Einstellungen, "Stil", stil, RegistryValueKind.String);
-                Registrierung.Schreib(Einstellungen, "Akzent", akzent, RegistryValueKind.String);
-                Registrierung.Schreib(Einstellungen, "Helligkeit", hell, RegistryValueKind.String);
+                Merker.Schreib(Einstellungen, "Stil", stil);
+                Merker.Schreib(Einstellungen, "Akzent", akzent);
+                Merker.Schreib(Einstellungen, "Helligkeit", hell);
             }
             StilAnwenden();
         }
@@ -151,36 +151,40 @@ namespace WinUtilityTools
         static Color C(string s) { return (Color)ColorConverter.ConvertFromString(s); }
         static Color Misch(Color a, Color b, double t) { return Color.FromRgb((byte)(a.R * t + b.R * (1 - t)), (byte)(a.G * t + b.G * (1 - t)), (byte)(a.B * t + b.B * (1 - t))); }
 
-        void StilAnwenden()
+        void StilAnwenden() { Faerbe(Resources, stil, Dunkel, akzent); Titelleiste(); Zeichne(); }
+        static double Abstand(string stil) { return stil == "kompakt" ? 3 : stil == "technik" ? 6 : 4; }
+
+        // Farben und Maße für Stil.xaml. Auch das Setup sieht so aus.
+        internal static void Faerbe(ResourceDictionary r, string stil, bool dunkel, string akzent)
         {
-            Action<string, Color> f = (k, c) => { var b = new SolidColorBrush(c); b.Freeze(); Resources[k] = b; };
-            var p = Paletten[stil + (Dunkel ? "-dark" : "-light")].Split(' ').Select(C).ToArray();
+            var kompakt = stil == "kompakt";
+            Action<string, Color> f = (k, c) => { var b = new SolidColorBrush(c); b.Freeze(); r[k] = b; };
+            var p = Paletten[stil + (dunkel ? "-dark" : "-light")].Split(' ').Select(C).ToArray();
             for (int i = 0; i < Farben.Length; i++) f(Farben[i], p[i]);
-            var ak = Kompakt ? p[4] : C(Akzente[akzent][Dunkel ? 0 : 1]);
+            var ak = kompakt ? p[4] : C(Akzente[akzent][dunkel ? 0 : 1]);
             // GitHub erlaubt sein Zeichen nur in reinem Schwarz oder Weiß, die beiden daneben passen sich an.
-            f("Zeichen", Dunkel ? Colors.White : Colors.Black);
-            f("Ak", ak); f("AufAk", Dunkel ? C("#0a1214") : Colors.White); f("Zart", Misch(ak, p[1], stil == "technik" ? .16 : .11));
-            f("AkHover", Misch(ak, Dunkel == Kompakt ? Colors.Black : Colors.White, Dunkel ? .84 : .82)); f("AkRand", Misch(ak, p[10], .55));
-            f("RotZart", Misch(p[8], p[1], .15)); f("RotRand", Misch(p[8], p[10], .5)); f("RotHover", Misch(p[8], Dunkel == Kompakt ? Colors.Black : Colors.White, Dunkel ? .84 : .82)); f("RandHover", Misch(p[5], p[3], .3));
+            f("Zeichen", dunkel ? Colors.White : Colors.Black);
+            f("Ak", ak); f("AufAk", dunkel ? C("#0a1214") : Colors.White); f("Zart", Misch(ak, p[1], stil == "technik" ? .16 : .11));
+            f("AkHover", Misch(ak, dunkel == kompakt ? Colors.Black : Colors.White, dunkel ? .84 : .82)); f("AkRand", Misch(ak, p[10], .55));
+            f("RotZart", Misch(p[8], p[1], .15)); f("RotRand", Misch(p[8], p[10], .5)); f("RotHover", Misch(p[8], dunkel == kompakt ? Colors.Black : Colors.White, dunkel ? .84 : .82)); f("RandHover", Misch(p[5], p[3], .3));
             // Jede Zeile ist eine Box mit feinem Rahmen. „technik“: Boxen liegen zusammen auf einer runden Fläche. „win“: große, helle Karten. „kompakt“: flache Boxen, dicht beieinander.
             var t = stil == "technik"; var win = stil == "win";
             f("ZeFl", t ? C("#191e25") : p[1]); f("KaRand", t ? Colors.Transparent : p[3]);
             f("NavHier", t ? Misch(ak, p[1], .16) : p[2]); f("NavHover", win ? p[2] : p[15]); f("NavStrich", win ? ak : Colors.Transparent); f("NavStrichWeg", win ? p[8] : Colors.Transparent);
             // Die drei Stufen für runde Ecken: klein, mittel, groß.
-            double r1 = t ? 5 : 4, r2 = t ? 8 : Kompakt ? 5 : 7, r3 = t ? 13 : Kompakt ? 8 : 10;
-            Resources["R1"] = new CornerRadius(r1); Resources["R2"] = new CornerRadius(r2); Resources["R3"] = new CornerRadius(r3);
-            Resources["Rz"] = new CornerRadius(win ? r3 : r2);
-            Resources["Rf"] = r2 + 4; Resources["D2"] = r2; Resources["D3"] = r3; Resources["Dz"] = (win ? r3 : r2) - 2;
-            Resources["Fs"] = Kompakt ? 13.0 : 14.0; Resources["FsKlein"] = Kompakt ? 12.0 : 13.0;
-            Resources["FsPopup"] = Kompakt ? 14.0 : 15.0; Resources["FsFein"] = Kompakt ? 11.0 : 12.0; // Anzahl und Knopf im Popup, Technisches in den Details
-            Resources["Pp"] = Kompakt ? new Thickness(15, 10, 14, 10) : new Thickness(20, 15, 18, 15); Resources["Pk"] = Kompakt ? new Thickness(5, 1, 8, 2) : new Thickness(7, 3, 11, 4);
-            Resources["Kp"] = Kompakt ? new Thickness(9, 3, 9, 4) : new Thickness(14, 6, 14, 7);
-            Resources["KpH"] = Kompakt ? new Thickness(10, 4, 10, 5) : new Thickness(15, 7, 15, 8);
-            Resources["Np"] = Kompakt ? new Thickness(12, 3, 12, 4) : new Thickness(12, 7, 12, 7);
-            Resources["Zp"] = Kompakt ? new Thickness(8, 3, 8, 3) : t ? new Thickness(12, 10, 12, 10) : new Thickness(16, 12, 16, 12);
-            Resources["Zm"] = new Thickness(0, 0, 0, Luft);
-            Resources["Schrift"] = new FontFamily(t ? "Bahnschrift, Segoe UI" : "Segoe UI Variable Text, Segoe UI");
-            Titelleiste(); Zeichne();
+            double r1 = t ? 5 : 4, r2 = t ? 8 : kompakt ? 5 : 7, r3 = t ? 13 : kompakt ? 8 : 10;
+            r["R1"] = new CornerRadius(r1); r["R2"] = new CornerRadius(r2); r["R3"] = new CornerRadius(r3);
+            r["Rz"] = new CornerRadius(win ? r3 : r2);
+            r["Rf"] = r2 + 4; r["D2"] = r2; r["D3"] = r3; r["Dz"] = (win ? r3 : r2) - 2;
+            r["Fs"] = kompakt ? 13.0 : 14.0; r["FsKlein"] = kompakt ? 12.0 : 13.0;
+            r["FsPopup"] = kompakt ? 14.0 : 15.0; r["FsFein"] = kompakt ? 11.0 : 12.0; // Anzahl und Knopf im Popup, Technisches in den Details
+            r["Pp"] = kompakt ? new Thickness(15, 10, 14, 10) : new Thickness(20, 15, 18, 15); r["Pk"] = kompakt ? new Thickness(5, 1, 8, 2) : new Thickness(7, 3, 11, 4);
+            r["Kp"] = kompakt ? new Thickness(9, 3, 9, 4) : new Thickness(14, 6, 14, 7);
+            r["KpH"] = kompakt ? new Thickness(10, 4, 10, 5) : new Thickness(15, 7, 15, 8);
+            r["Np"] = kompakt ? new Thickness(12, 3, 12, 4) : new Thickness(12, 7, 12, 7);
+            r["Zp"] = kompakt ? new Thickness(8, 3, 8, 3) : t ? new Thickness(12, 10, 12, 10) : new Thickness(16, 12, 16, 12);
+            r["Zm"] = new Thickness(0, 0, 0, Abstand(stil));
+            r["Schrift"] = new FontFamily(t ? "Bahnschrift, Segoe UI" : "Segoe UI Variable Text, Segoe UI");
         }
 
         void Titelleiste()
@@ -189,10 +193,10 @@ namespace WinUtilityTools
             if (h != IntPtr.Zero) DwmSetWindowAttribute(h, 20, ref an, 4);
         }
 
-        static void Farbe(FrameworkElement e, DependencyProperty p, string schluessel) { e.SetResourceReference(p, schluessel); }
+        internal static void Farbe(FrameworkElement e, DependencyProperty p, string schluessel) { e.SetResourceReference(p, schluessel); }
 
         // ---------- Bausteine ----------
-        static TextBlock Text(string s, string farbe = "Text", bool fett = false, string groesse = "Fs")
+        internal static TextBlock Text(string s, string farbe = "Text", bool fett = false, string groesse = "Fs")
         {
             var t = new TextBlock { Text = s, TextWrapping = TextWrapping.Wrap, FontWeight = fett ? FontWeights.SemiBold : FontWeights.Normal, VerticalAlignment = VerticalAlignment.Center };
             Farbe(t, TextBlock.ForegroundProperty, farbe); t.SetResourceReference(TextBlock.FontSizeProperty, groesse);
@@ -282,17 +286,21 @@ namespace WinUtilityTools
         // Zeichen und Kürzel über dem Menü. Die Pfade sind dieselben wie in marke/wut.svg.
         UIElement Kopf()
         {
+            var g = Kompakt ? 24.0 : 32.0; // Rand im Zeichen: 2 von 16 Teilen
+            var t = Text("WUT", "Text", true); t.FontSize = Kompakt ? 17 : 21; t.Margin = new Thickness(7, 0, 0, 0);
+            var s = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(12 - g / 8, 0, 0, Kompakt ? 6 : 10), ToolTip = Projekt.Name };
+            s.Children.Add(Zeichen(g)); s.Children.Add(t);
+            return s;
+        }
+        internal static UIElement Zeichen(double groesse)
+        {
             var c = new Canvas { Width = 16, Height = 16 };
             foreach (var x in new[] { new[] { "M5 4H11M8 4V11", "Ak" }, new[] { "M3 3V10.5L4.5 12H6.5L8 10.5L9.5 12H11.5L13 10.5V3", "Text" } })
             {
                 var p = new Path { Data = Geometry.Parse(x[0]), StrokeThickness = 2 };
                 Farbe(p, Shape.StrokeProperty, x[1]); c.Children.Add(p);
             }
-            var g = Kompakt ? 24.0 : 32.0; // Rand im Zeichen: 2 von 16 Teilen
-            var t = Text("WUT", "Text", true); t.FontSize = Kompakt ? 17 : 21; t.Margin = new Thickness(7, 0, 0, 0);
-            var s = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(12 - g / 8, 0, 0, Kompakt ? 6 : 10), ToolTip = Projekt.Name };
-            s.Children.Add(new Viewbox { Width = g, Height = g, Child = c }); s.Children.Add(t);
-            return s;
+            return new Viewbox { Width = groesse, Height = groesse, Child = c };
         }
 
         Button NavKnopf(string s)
@@ -364,7 +372,7 @@ namespace WinUtilityTools
             return t.Task;
         }
 
-        static UIElement Kasten(string s, string groesse = "FsKlein")
+        internal static UIElement Kasten(string s, string groesse = "FsKlein")
         {
             var t = Text(s, "Text", false, groesse); t.FontFamily = new FontFamily("Cascadia Mono, Consolas");
             var b = new Border { Child = t, Padding = new Thickness(12, 8, 12, 8), Margin = new Thickness(0, 5, 0, 5) };
@@ -376,7 +384,7 @@ namespace WinUtilityTools
         {
             if (auftrag.Count > 0 && decke.Visibility != Visibility.Visible) await Fuehre(auftrag.ToList(), true);
         }
-        static UIElement Hinweis(string s) { var t = Text(s, "Leise", false, "FsKlein"); t.Margin = new Thickness(0, 8, 0, 0); return t; }
+        internal static UIElement Hinweis(string s) { var t = Text(s, "Leise", false, "FsKlein"); t.Margin = new Thickness(0, 8, 0, 0); return t; }
 
         Button SeitenKnopf(Posten p)
         {

@@ -1,5 +1,5 @@
 // Prüft Listen, Kern und Texte. Schreibt nur unter HKCU\Software\WUT-Test… und in einen eigenen Temp-Ordner.
-// Ohne Angaben laufen die schnellen Prüfungen. Bilder: Tests.exe <Ordner> <Lauf>, Lauf = technik, win, kompakt oder ablauf (Klicks durch die Oberfläche), auf Deutsch mit -de dahinter. Alle acht dürfen gleichzeitig laufen.
+// Ohne Angaben laufen die schnellen Prüfungen, mit „setup“ davon nur Setup, portable Art und Selbst-Update. Bilder: Tests.exe <Ordner> <Lauf>, Lauf = technik, win, kompakt, ablauf (Klicks durch die Oberfläche) oder setup (Fenster des Setups), auf Deutsch mit -de dahinter. Alle zehn dürfen gleichzeitig laufen.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -13,7 +13,7 @@ using Microsoft.Win32;
 
 namespace WinUtilityTools
 {
-    public static class Tests
+    public static partial class Tests
     {
         const string B = @"HKCU\Software\WUT-Test";
         static int fehler, gut; static string wurzel = "WUT-Test";
@@ -25,16 +25,19 @@ namespace WinUtilityTools
         public static int Main(string[] a)
         {
             Console.OutputEncoding = System.Text.Encoding.UTF8;
+            Protokoll.Aus = true; // Das echte Protokoll bleibt unberührt.
+            if (a.Length > 2 && a[0] == "--setup-probe") return SetupProbe(a);
             // Kein Lauf fragt die echte GitHub-API, sonst ist deren Stundenlimit schnell aufgebraucht.
             GitHub.Api = Ersatz.Starte();
-            if (a.Length > 1) { wurzel = "WUT-Test-" + a[1]; Weg(); try { Bilder(a[0], a[1]); } finally { Weg(); } Console.WriteLine(a[1] + ": " + fehler + " fehlgeschlagen"); return fehler; }
+            if (a.Length > 1) { wurzel = "WUT-Test-" + a[1]; Weg(); try { if (a[1].StartsWith("setup")) Setupbilder(a[0], a[1]); else Bilder(a[0], a[1]); } finally { Weg(); } Console.WriteLine(a[1] + ": " + fehler + " fehlgeschlagen"); return fehler; }
             Speicher.Basis = B + @"\Speicher"; Fenster.Einstellungen = B + @"\Einstellungen";
             Weg();
             try
             {
+                var nurSetup = a.Length == 1 && a[0] == "setup"; if (nurSetup) { Quelltext(); foreach (var de in new[] { false, true }) { Sprache.Deutsch = de; Setuptests(); Weg(); Portabel(); Weg(); Selbstupdate(); Weg(); } Console.WriteLine(gut + " bestanden, " + fehler + " fehlgeschlagen"); return fehler == 0 ? 0 : 1; }
                 Sprachwahl(); Texte(); Quelltext();
                 // Alles in beiden Sprachen: Die Logik darf nicht davon abhängen.
-                foreach (var de in new[] { false, true }) { Sprache.Deutsch = de; Listen(); Rueckgaengig(); Skripte(); Kleines(); Umzug(); Sortierung(); Deinstallieren(); Knopftexte(); Updates(); Versionen(); Abfragen(); Direktes(); Ordner(); Isos(); Startpruefung(); Startloeschen(); Weg(); Erklaerungen(); Weg(); }
+                foreach (var de in new[] { false, true }) { Sprache.Deutsch = de; Listen(); Rueckgaengig(); Skripte(); Kleines(); Umzug(); Sortierung(); Deinstallieren(); Knopftexte(); Updates(); Versionen(); Abfragen(); Direktes(); Ordner(); Isos(); Startpruefung(); Startloeschen(); Weg(); Setuptests(); Weg(); Portabel(); Weg(); Selbstupdate(); Weg(); Erklaerungen(); Weg(); }
             }
             finally { Weg(); }
             Console.WriteLine(gut + " bestanden, " + fehler + " fehlgeschlagen");
@@ -81,7 +84,7 @@ namespace WinUtilityTools
         {
             var o = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, @"..\src"); Ist(Directory.Exists(o), "Quelltext gefunden"); if (!Directory.Exists(o)) return;
             var schluessel = new HashSet<string>(new[] { "Türkis", "Grün", "Dunkel", "Übersicht", "Aufräumen", "Programme", "Deinstallieren", "Programm-Updates", "Windows-Apps", "Autostart", "Werkzeuge", "Verlauf", "Wiederherstellung", "Einstellungen", "Sicherung", "Deutsch", "aus", "an", "Rot", "Leise", "Laden", "hell", "--nach-update", "programme.json", "werkzeuge.json", "Windows installiert alle Updates wie vorgesehen." }); int aufrufe = 0;
-            foreach (var datei in Directory.GetFiles(o, "*.cs"))
+            foreach (var datei in Directory.GetFiles(o, "*.cs").Concat(Directory.GetFiles(System.IO.Path.Combine(o, @"..\setup"), "*.cs")))
             {
                 var q = File.ReadAllText(datei); var n = System.IO.Path.GetFileName(datei); var texte = new List<KeyValuePair<int, string>>(); var leer = new System.Text.StringBuilder(q);
                 // Literale merken und im Gerüst durch Leerzeichen ersetzen, Kommentare auch.
@@ -91,12 +94,12 @@ namespace WinUtilityTools
                     for (int i = m.Index; i < m.Index + m.Length; i++) leer[i] = ' ';
                 }
                 var g = leer.ToString(); var inAufruf = new HashSet<int>();
-                foreach (Match m in Regex.Matches(g, @"(Sprache\.T|Sprache\.Anzahl|new Meldung)\("))
+                foreach (Match m in Regex.Matches(g, @"(Sprache\.T|Sprache\.Anzahl|new Meldung|new Fehlschlag|(?<=[=w] )nein)\("))
                 {
                     int tiefe = 1, i = m.Index + m.Length, von = i; var teile = new List<int[]>();
                     for (; tiefe > 0; i++) { var c = g[i]; if (c == '(' || c == '[' || c == '{') tiefe++; else if (c == ')' || c == ']' || c == '}') { if (--tiefe == 0) teile.Add(new[] { von, i }); } else if (c == ',' && tiefe == 1) { teile.Add(new[] { von, i }); von = i + 1; } }
                     if (!texte.Any(x => x.Key > m.Index && x.Key < i)) continue; // Sprache.T(paar), beide Texte stehen woanders
-                    var zahl = m.Value.Contains("Anzahl"); if (zahl) teile.RemoveAt(0); aufrufe++; Ist(teile.Count == (zahl ? 4 : 2), "zwei Texte je Aufruf: " + n + " " + q.Substring(m.Index, Math.Min(80, q.Length - m.Index)));
+                    var zahl = m.Value.Contains("Anzahl"); if (zahl || m.Value.Contains("Fehlschlag")) teile.RemoveAt(0); aufrufe++; Ist(teile.Count == (zahl ? 4 : 2), "zwei Texte je Aufruf: " + n + " " + q.Substring(m.Index, Math.Min(80, q.Length - m.Index)));
                     for (int k = 0; k < teile.Count; k++)
                     {
                         var de = k >= teile.Count / 2; var t = texte.Where(x => x.Key >= teile[k][0] && x.Key < teile[k][1]).ToList(); foreach (var x in t) inAufruf.Add(x.Key);
@@ -1074,7 +1077,7 @@ namespace WinUtilityTools
             }
             // Jede Seite im kleinsten Fenster.
             f.Width = f.MinWidth; f.Height = f.MinHeight; foreach (var n in f.SeitenNamen) { f.Oeffne(n); Pumpe(120); Knips(f, System.IO.Path.Combine(ordner, "klein-" + n + ".png")); } f.Width = 1240; f.Height = 800;
-            f.Oeffne("Einstellungen"); Pumpe(100); Ist(Steht(f, T("not affiliated with Microsoft", "gehört nicht zu Microsoft")), "Hinweis zu Microsoft"); f.Height = 1300; Pumpe(200); Knips(f, System.IO.Path.Combine(ordner, "einstellungen-" + stil + ".png")); f.Height = 800; Pumpe(100);
+            f.Oeffne("Einstellungen"); Pumpe(100); Ist(Steht(f, T("not affiliated with Microsoft", "gehört nicht zu Microsoft")), "Hinweis zu Microsoft"); f.Height = 1300; Pumpe(200); foreach (Laufart x in Enum.GetValues(typeof(Laufart))) { Lage.Art = x; f.Oeffne("Übersicht"); f.Oeffne("Einstellungen"); Pumpe(100); Ist(Steht(f, Lage.ArtName) && Steht(f, Lage.ArtText) && Steht(f, Lage.DatenText), "Einstellungen nennen Art und Datenort: " + x); Lesbar(f, "einstellungen-" + x); } Lage.Art = Laufart.Einzeln; f.Oeffne("Einstellungen"); Pumpe(100); Knips(f, System.IO.Path.Combine(ordner, "einstellungen-" + stil + ".png")); f.Height = 800; Pumpe(100);
             foreach (var h in stil == "technik" ? new[] { "dark" } : new[] { "light", "dark" }) { f.Stelle(stil, "Türkis", h, false); Boxen(f, System.IO.Path.Combine(ordner, "boxen-" + stil + "-" + h)); Startbilder(f, System.IO.Path.Combine(ordner, "start-" + stil + "-" + h)); Popupdetails(f, System.IO.Path.Combine(ordner, "details-" + stil + "-" + h)); }
             Bewegt(); Umschalten(f, de);
             Reihenfolge(f, System.IO.Path.Combine(ordner, "reihenfolge-" + stil));

@@ -323,7 +323,7 @@ namespace WinUtilityTools
 
         // ---------- Löschen und zurückholen ----------
         // Gelöschte Dateien liegen hier, damit der Verlauf sie zurückholen kann. Ihre Prüfsumme steht bei der Sicherung unter HKLM, an der Datei hier zu drehen bringt also nichts.
-        internal static string Ablage = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Projekt.Name, "Startup");
+        internal static string Ablage = Path.Combine(Lage.JePc, "Startup");
         static string Summe(Stream s) { using (var h = System.Security.Cryptography.SHA256.Create()) { s.Position = 0; return BitConverter.ToString(h.ComputeHash(s)); } }
 
         // Löscht genau diesen Wert oder diese Datei und den gemerkten Schalter dazu, sonst nichts.

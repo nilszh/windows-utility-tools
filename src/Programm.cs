@@ -9,6 +9,8 @@ namespace WinUtilityTools
         public static void Main(string[] args)
         {
             var nachUpdate = Array.IndexOf(args, Aktualisierung.Schalter) >= 0;
+            Lage.Bestimme();
+            if (Lage.Art == Laufart.Portabel) { var grund = Lage.Gesperrt(); if (grund != null) { Sprache.Lies(); MessageBox.Show(Lage.GesperrtText(grund), Projekt.Name, MessageBoxButton.OK, MessageBoxImage.Warning); return; } }
             Sprache.Lies(); // Schon für die Meldung gleich. Hier nur lesen, sonst entfällt die Übernahme.
             // Nach einem Update kurz warten, bis die alte Version beendet ist.
             using (var sperre = Sperre.Nimm(Sperre.Namen, nachUpdate ? 20000 : 0))
@@ -16,8 +18,13 @@ namespace WinUtilityTools
                 if (nachUpdate) System.Threading.Tasks.Task.Run(new Action(Aktualisierung.RaeumeAuf));
                 if (sperre == null) { MessageBox.Show(Projekt.Name + Sprache.T(" is already running.", " läuft schon."), Projekt.Name); return; }
                 // Nur hier, nicht im Fenster: Tests öffnen das Fenster und dürfen nichts übernehmen.
-                Fenster.Einstellungen = Uebernahme.Ort(Fenster.Einstellungen, @"HKCU\Software\" + Projekt.FrueherName);
-                Speicher.Basis = Uebernahme.Ort(Speicher.Basis, @"HKLM\SOFTWARE\" + Projekt.FrueherName);
+                // Die portable Art übernimmt nichts vom PC.
+                if (Lage.Art != Laufart.Portabel)
+                {
+                    Fenster.Einstellungen = Uebernahme.Ort(Fenster.Einstellungen, @"HKCU\Software\" + Projekt.FrueherName);
+                    Speicher.Basis = Uebernahme.Ort(Speicher.Basis, @"HKLM\SOFTWARE\" + Projekt.FrueherName);
+                }
+                Installation.Vermerke(Aktualisierung.Jetzige);
                 Sprache.Lies();
                 var app = new Application();
                 app.DispatcherUnhandledException += (o, e) =>

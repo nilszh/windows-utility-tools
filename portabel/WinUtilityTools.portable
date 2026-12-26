@@ -1,0 +1,2 @@
+This file makes WUT portable. As long as it is next to WinUtilityTools.exe, WUT keeps its data in the WUT-Data folder.
+Diese Datei macht WUT portabel. Solange sie neben WinUtilityTools.exe liegt, bleiben die Daten von WUT im Ordner WUT-Data.

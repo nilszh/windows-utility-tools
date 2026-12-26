@@ -4,7 +4,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using System.Threading;
-using Microsoft.Win32;
 
 namespace WinUtilityTools
 {
@@ -37,8 +36,8 @@ namespace WinUtilityTools
         public static string Setze(string s) { return s == null ? null : Regex.Replace(s, "«([^|«»]*)\\|([^|«»]*)»", m => m.Groups[deutsch ? 2 : 1].Value); }
 
         // Ohne gespeicherte Wahl gilt Englisch, auch nach einem Update von einer älteren Version. Liest nur.
-        public static void Lies() { Deutsch = Registrierung.Lies(Fenster.Einstellungen, "Sprache") as string == "de"; }
-        public static void Merke() { Registrierung.Schreib(Fenster.Einstellungen, "Sprache", deutsch ? "de" : "en", RegistryValueKind.String); }
+        public static void Lies() { Deutsch = Merker.Lies(Fenster.Einstellungen, "Sprache") == "de"; }
+        public static void Merke() { Merker.Schreib(Fenster.Einstellungen, "Sprache", deutsch ? "de" : "en"); }
     }
 
     // Fehler mit Text in beiden Sprachen. Die Meldung folgt der Sprache auch dann, wenn erst später umgeschaltet wird.

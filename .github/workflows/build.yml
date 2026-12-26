@@ -22,7 +22,6 @@ jobs:
           .\ausgabe\Tests.exe
           if ($LASTEXITCODE) { throw 'Tests failed.' }
           .\build.ps1 -Version $v
-          (Get-FileHash ausgabe\WinUtilityTools.exe).Hash.ToLower() + '  WinUtilityTools.exe' | Set-Content ausgabe\SHA256.txt -Encoding ascii
           Get-Content ausgabe\SHA256.txt
       - name: Create release
         if: startsWith(github.ref, 'refs/tags/v')
@@ -30,5 +29,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create $env:GITHUB_REF_NAME ausgabe\WinUtilityTools.exe ausgabe\SHA256.txt --verify-tag --title "Win Utility Tools $env:GITHUB_REF_NAME" --generate-notes
+          gh release create $env:GITHUB_REF_NAME ausgabe\WinUtilityTools-Setup.exe ausgabe\WinUtilityTools-Portable.zip ausgabe\WinUtilityTools.exe ausgabe\SHA256.txt --verify-tag --title "Win Utility Tools $env:GITHUB_REF_NAME" --generate-notes
           if ($LASTEXITCODE) { throw 'Release failed.' }

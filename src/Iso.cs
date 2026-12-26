@@ -277,7 +277,7 @@ namespace WinUtilityTools
         {
             if (Gleich(quelle, ziel)) throw new Meldung("The new ISO can't replace the original. Please choose a different name.", "Die neue ISO darf das Original nicht ersetzen. Bitte wähle einen anderen Namen.");
             ziel = Path.GetFullPath(ziel); var daneben = Path.GetDirectoryName(ziel); Action weiter = () => { if (halt()) throw new OperationCanceledException(); };
-            var kennung = Guid.NewGuid().ToString("N"); var teil = Path.Combine(daneben, "wut-" + kennung + ".tmp"); var arbeit = Path.Combine(Path.GetTempPath(), "wut-iso-" + kennung); var angelegt = false;
+            var kennung = Guid.NewGuid().ToString("N"); var teil = Path.Combine(daneben, "wut-" + kennung + ".tmp"); var arbeit = Path.Combine(Lage.Temp, "wut-iso-" + kennung); var angelegt = false;
             try
             {
                 using (var l = new IsoLeser(quelle))

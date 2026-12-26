@@ -86,7 +86,7 @@ namespace WinUtilityTools
         }
         readonly Dictionary<string, string[]> profile = Json.Lade<Dictionary<string, string[]>>("profile.json");
         readonly Dictionary<string, string> iconQuellen = Json.Lade<Dictionary<string, string>>("icons.json");
-        readonly HashSet<string> zugeklappt = new HashSet<string>((Registrierung.Lies(Einstellungen, "Eingeklappt") as string ?? "").Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries));
+        readonly HashSet<string> zugeklappt = new HashSet<string>((Merker.Lies(Einstellungen, "Eingeklappt") ?? "").Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries));
         readonly HashSet<string> offen = new HashSet<string>();
         internal HashSet<string> installiert, vorhandeneApps;
         internal List<Installiertes> aufDemPc;
@@ -331,7 +331,7 @@ namespace WinUtilityTools
                 MerkeGruppen();
             };
         }
-        void MerkeGruppen() { if (merkeGruppen) Registrierung.Schreib(Einstellungen, "Eingeklappt", string.Join("|", zugeklappt), RegistryValueKind.String); }
+        void MerkeGruppen() { if (merkeGruppen) Merker.Schreib(Einstellungen, "Eingeklappt", string.Join("|", zugeklappt)); }
         internal bool merkeGruppen = true;
         // Ein Knopf für alle Gruppen der Seite.
         Button AlleKlappen(IEnumerable<string> namen)
@@ -920,7 +920,7 @@ namespace WinUtilityTools
         }
 
         // ---------- Eigene Updates ----------
-        static bool SucheBeimStart { get { return Registrierung.Lies(Einstellungen, "UpdateSuche") as string != "aus"; } }
+        static bool SucheBeimStart { get { return Merker.Lies(Einstellungen, "UpdateSuche") != "aus"; } }
         async Task SucheUpdate(bool melden)
         {
             if (sucht) return;
@@ -980,7 +980,9 @@ namespace WinUtilityTools
                 AutomationProperties.SetName(b, name + Sprache.T(" from ", " vom ") + Aktualisierung.Datum(r)); b.Click += (o, e) => { wahl = r; abbrechen(); }; s.Children.Add(b);
                 erster = erster ?? b;
             }
-            if (frueher) s.Children.Add(Hinweis(Sprache.T("Versions before " + Aktualisierung.Erste + " were released under the old name “" + Projekt.FrueherName + "”. You can only download them manually from GitHub.",
+            if (Lage.Art == Laufart.Portabel) s.Children.Add(Hinweis(Sprache.T("Only versions from " + Aktualisierung.ErstePortable + " are listed here. Earlier ones don't know the portable version and would save their data on this PC.",
+                "Hier stehen nur Versionen ab " + Aktualisierung.ErstePortable + ". Frühere kennen die portable Art nicht und würden ihre Daten auf diesem PC ablegen.")));
+            else if (frueher) s.Children.Add(Hinweis(Sprache.T("Versions before " + Aktualisierung.Erste + " were released under the old name “" + Projekt.FrueherName + "”. You can only download them manually from GitHub.",
                 "Versionen vor " + Aktualisierung.Erste + " sind noch unter dem alten Namen „" + Projekt.FrueherName + "“ erschienen. Du kannst sie nur von Hand über GitHub laden.")));
             var frage = Frage(Sprache.T("Older version", "Ältere Version"), s, null, l.Count == 0 ? Sprache.T("Close", "Schließen") : Sprache.T("Cancel", "Abbrechen")); if (erster != null) FokusAuf(erster);
             await frage;
@@ -1015,8 +1017,12 @@ namespace WinUtilityTools
             var knopf = neueVersion != null ? Knopf(Sprache.T("Update now", "Jetzt aktualisieren"), () => { var y = Wechsle(neueVersion); }, "Haupt") : Knopf(Sprache.T("Check for updates", "Nach Updates suchen"), () => { var y = SucheUpdate(true); });
             i.Children.Add(Karte(Zeile(null, "Version " + laufend, updateStand != null ? updateStand() : Sprache.T("New versions come from GitHub.", "Neue Versionen kommen von GitHub."), 0, true, knopf)));
             var auto = new CheckBox { Style = (Style)FindResource("Schalter"), IsChecked = SucheBeimStart }; AutomationProperties.SetName(auto, Sprache.T("Check for updates at startup", "Beim Start nach Updates suchen"));
-            auto.Click += (o, e) => Registrierung.Schreib(Einstellungen, "UpdateSuche", auto.IsChecked == true ? "an" : "aus", RegistryValueKind.String);
+            auto.Click += (o, e) => Merker.Schreib(Einstellungen, "UpdateSuche", auto.IsChecked == true ? "an" : "aus");
             i.Children.Add(Karte(Zeile(null, Sprache.T("Check for updates at startup", "Beim Start nach Updates suchen"), Sprache.T("Only asks GitHub for the latest version.", "Fragt nur die neueste Version bei GitHub ab."), 0, false, auto)));
+            var ordner = Knopf(Sprache.T("Open folder", "Ordner öffnen"), () => oeffne(Lage.Ordner)); AutomationProperties.SetName(ordner, Sprache.T("Open the program folder", "Programmordner öffnen"));
+            i = Abschnitt(inhalt, Sprache.T("About this copy", "Diese Kopie"));
+            i.Children.Add(Karte(Zeile(null, Lage.ArtName, Lage.ArtText, 0, false, ordner)));
+            i.Children.Add(Karte(Zeile(null, Sprache.T("Where the data is stored", "Wo die Daten liegen"), Lage.DatenText, 0, true)));
             inhalt.Children.Add(Hinweis(Sprache.T("WUT is a private project and is not affiliated with Microsoft. Windows is a trademark of Microsoft.", "WUT ist ein privates Projekt und gehört nicht zu Microsoft. Windows ist eine Marke von Microsoft.")));
             Abschnitt(inhalt, Sprache.T("Logs", "Protokolle")).Children.Add(Karte(Zeile(null, Sprache.T("Logs", "Protokolle"), Protokoll.Ordner, 0, true, Knopf(Sprache.T("Open folder", "Ordner öffnen"), () => { Directory.CreateDirectory(Protokoll.Ordner); Ausfuehrer.Oeffne(Protokoll.Ordner); })), true));
         }
