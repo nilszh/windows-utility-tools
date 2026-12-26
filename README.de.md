@@ -8,13 +8,21 @@ Programme installieren, Windows anpassen, aufräumen und Treiber finden. Alles i
 
 ## Starten
 
-Entweder `WinUtilityTools.exe` unter [Releases](https://github.com/nilszh/win-utility-tools/releases/latest) herunterladen, oder in PowerShell:
+Lade das Setup unter [Releases](https://github.com/nilszh/win-utility-tools/releases/latest) herunter:
+
+- **`WinUtilityTools-Setup.exe`** installiert WUT für alle an diesem PC, mit Eintrag im Startmenü und unter „Installierte Apps“.
+- `WinUtilityTools-Portable.zip` ist für den USB-Stick. Entpacke sie und starte die .exe. Alle Daten bleiben im Ordner `WUT-Data` daneben. Einstellungen gelten an jedem PC, Verlauf und Sicherungen sind je PC getrennt.
+- `WinUtilityTools.exe` ist das Programm als einzelne Datei. Es teilt sich die Einstellungen mit einer installierten WUT.
+
+Oder in PowerShell. Der Befehl lädt die einzelne Datei, vergleicht die Prüfsumme und startet sie:
 
 ```powershell
 irm https://raw.githubusercontent.com/nilszh/win-utility-tools/main/start.ps1 | iex
 ```
 
-Das Programm braucht Administratorrechte. Die .exe ist nicht signiert, deshalb kann Windows SmartScreen beim ersten Start warnen. Die SHA256-Prüfsumme steht bei jedem Release.
+Das Programm braucht Administratorrechte. Die Dateien sind nicht signiert, deshalb kann Windows SmartScreen beim ersten Start warnen. Die SHA256-Prüfsummen stehen bei jedem Release.
+
+Setup und Deinstallation laufen mit `/S` auch still. `/D=C:\Ordner` legt den Ordner fest und muss am Ende stehen. Der Rückgabewert ist 0, wenn alles geklappt hat, 87 bei falschen Angaben, 1603 bei einem Fehler, 1605, wenn WUT nicht installiert ist, und 1618, wenn WUT noch offen ist.
 
 WUT startet auf Englisch. Für Deutsch klickst du unten links auf das Zahnrad (**Settings**) und wählst ganz oben **Deutsch**.
 
@@ -28,7 +36,7 @@ WUT startet auf Englisch. Für Deutsch klickst du unten links auf das Zahnrad (*
 - **Windows-Apps, Windows Update, Werkzeuge und Aufräumen**
 - **Windows-ISO:** aus einer Original-ISO ein eigenes Installationsmedium für Windows 11 erstellen: ohne vorinstallierte Apps, mit den Treibern dieses PCs oder mit deinen vorgemerkten Tweaks. Mehr dazu [weiter unten](#windows-iso).
 - **Wiederherstellung:** Wiederherstellungspunkte erstellen, laden und löschen. Vor jeder Änderung am System legt das Programm einen Punkt an, wenn du den Haken in der Bestätigung nicht entfernst.
-- **Updates:** Das Programm sucht beim Start auf GitHub nach einer neuen Version und installiert sie auf Wunsch. Die Suche lässt sich ausschalten. Ein Klick auf die Version unten links sucht von Hand, installiert das Update oder wechselt zu einer älteren Version (ab 0.4.0). Darunter führen drei Symbole zum GitHub-Projekt, zur Webseite und zu Ko-Fi.
+- **Updates:** Das Programm sucht beim Start auf GitHub nach einer neuen Version und installiert sie auf Wunsch. Die Suche lässt sich ausschalten. Ein Klick auf die Version unten links sucht von Hand, installiert das Update oder wechselt zu einer älteren Version (ab 0.4.0, bei der portablen Version ab 0.7.0). Darunter führen drei Symbole zum GitHub-Projekt, zur Webseite und zu Ko-Fi.
 - **Verlauf:** vor jedem Tweak werden die bisherigen Werte gesichert und lassen sich zurückholen, ebenso gelöschte Autostart-Einträge
 
 Nichts wird sofort geändert. Alles sammelt sich unten rechts als Auftrag und wird vor dem Anwenden mit altem und neuem Wert angezeigt. Ausnahme sind die Werkzeuge, sie starten einzeln nach einer Rückfrage.
@@ -55,7 +63,7 @@ Bevor der Installer startet, prüft WUT, ob jede Adresse zum Hersteller gehört 
 
 ## Icons
 
-Icons installierter Programme liest das Programm vom PC. Die übrigen lädt es beim ersten Start von Google, DuckDuckGo, GitHub oder Microsoft und speichert sie unter `%LOCALAPPDATA%\Win Utility Tools\Icons`. Im Repository liegen keine fremden Logos.
+Icons installierter Programme liest das Programm vom PC. Die übrigen lädt es beim ersten Start von Google, DuckDuckGo, GitHub oder Microsoft und speichert sie unter `%LOCALAPPDATA%\Win Utility Tools\Icons`, bei der portablen Version in `WUT-Data\Icons`. Im Repository liegen keine fremden Logos.
 
 ## Listen ergänzen
 
@@ -79,7 +87,7 @@ powershell -ExecutionPolicy Bypass -File build.ps1 -Version 1.0.0
 powershell -ExecutionPolicy Bypass -File build.ps1 -Test; .\ausgabe\Tests.exe
 ```
 
-Ein Tag wie `v1.0.0` baut die .exe auf GitHub und legt sie als Release ab.
+Ein Tag wie `v1.0.0` baut Setup, portable Version und einzelne .exe auf GitHub und legt sie als Release ab.
 
 ## Rechte
 

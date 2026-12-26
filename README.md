@@ -8,13 +8,21 @@ Install programs, tweak Windows, clean up, and find drivers. All in one window, 
 
 ## Get started
 
-Either download `WinUtilityTools.exe` from [Releases](https://github.com/nilszh/win-utility-tools/releases/latest), or run this in PowerShell:
+Download the setup from [Releases](https://github.com/nilszh/win-utility-tools/releases/latest):
+
+- **`WinUtilityTools-Setup.exe`** installs WUT for everyone on this PC, with an entry in the Start menu and under “Installed apps”.
+- `WinUtilityTools-Portable.zip` is for USB drives. Unzip it and start the .exe. All data stays in the `WUT-Data` folder next to it. Settings apply on every PC, history and backups are kept separately for each PC.
+- `WinUtilityTools.exe` is the program as a single file. It shares its settings with an installed WUT.
+
+Or run this in PowerShell. It downloads the single file, verifies its checksum, and starts it:
 
 ```powershell
 irm https://raw.githubusercontent.com/nilszh/win-utility-tools/main/start.ps1 | iex
 ```
 
-The program needs administrator rights. The .exe is not signed, so Windows SmartScreen may warn you the first time you start it. Every release lists its SHA256 checksum.
+The program needs administrator rights. The files are not signed, so Windows SmartScreen may warn you the first time you start one. Every release lists their SHA256 checksums.
+
+The setup and the uninstaller also work silently with `/S`. `/D=C:\Folder` sets the folder and has to come last. The exit code is 0 if everything worked, 87 for wrong arguments, 1603 for an error, 1605 if WUT is not installed, and 1618 if WUT is still open.
 
 WUT starts in English. To switch to German, click the gear in the lower left (**Settings**) and choose **Deutsch** at the top.
 
@@ -28,7 +36,7 @@ WUT starts in English. To switch to German, click the gear in the lower left (**
 - **Windows apps, Windows Update, Tools, and Cleanup**
 - **Windows ISO:** make your own Windows 11 installation medium from an original ISO: without preinstalled apps, with the drivers of this PC, or with the tweaks you queued. See [below](#windows-iso).
 - **Restore:** create, load, and delete restore points. The program creates one before every change to the system, unless you clear the check box in the confirmation.
-- **Updates:** at startup, the program checks GitHub for a new version and installs it if you want. You can turn this check off. Click the version in the lower left to check manually, install the update, or switch to an older version (0.4.0 or later). The three icons below it lead to the GitHub project, the website, and Ko-fi.
+- **Updates:** at startup, the program checks GitHub for a new version and installs it if you want. You can turn this check off. Click the version in the lower left to check manually, install the update, or switch to an older version (0.4.0 or later, 0.7.0 or later in the portable version). The three icons below it lead to the GitHub project, the website, and Ko-fi.
 - **History:** your previous values are backed up before every tweak, and you can restore them. The same goes for deleted startup entries.
 
 Nothing changes right away. Everything you choose is queued in the lower right and shown with its old and new value before you apply it. Tools are the exception: each one starts on its own after you confirm.
@@ -55,7 +63,7 @@ Before the installer starts, WUT checks that every address belongs to the manufa
 
 ## Icons
 
-The program reads the icons of installed programs from your PC. It downloads the others from Google, DuckDuckGo, GitHub, or Microsoft the first time it starts and saves them in `%LOCALAPPDATA%\Win Utility Tools\Icons`. This repository contains no third-party logos.
+The program reads the icons of installed programs from your PC. It downloads the others from Google, DuckDuckGo, GitHub, or Microsoft the first time it starts and saves them in `%LOCALAPPDATA%\Win Utility Tools\Icons`, or in `WUT-Data\Icons` in the portable version. This repository contains no third-party logos.
 
 ## Adding to the lists
 
@@ -79,7 +87,7 @@ powershell -ExecutionPolicy Bypass -File build.ps1 -Version 1.0.0
 powershell -ExecutionPolicy Bypass -File build.ps1 -Test; .\ausgabe\Tests.exe
 ```
 
-A tag such as `v1.0.0` builds the .exe on GitHub and publishes it as a release.
+A tag such as `v1.0.0` builds the setup, the portable version, and the single .exe on GitHub and publishes them as a release.
 
 ## Legal
 

@@ -34,8 +34,13 @@
     <div class="wege" id="download">
       <div>
         <h2>Herunterladen</h2>
-        <a class="knopf" href="https://github.com/nilszh/win-utility-tools/releases/latest/download/WinUtilityTools.exe">WUT <span class="version">0.7.0</span> laden</a>
-        <p>WinUtilityTools.exe von GitHub. Du musst nichts installieren. <a href="/de/neuerungen">Was ist neu?</a></p>
+        <a class="knopf" href="https://github.com/nilszh/win-utility-tools/releases/latest/download/WinUtilityTools-Setup.exe">WUT <span class="version">0.7.0</span> laden</a>
+        <p>Setup von GitHub, installiert WUT auf diesem PC. <a href="/de/neuerungen">Was ist neu?</a></p>
+        <h3>Ohne Installation</h3>
+        <ul class="andere">
+          <li><a href="https://github.com/nilszh/win-utility-tools/releases/latest/download/WinUtilityTools-Portable.zip">Portable Version (.zip)</a> für den USB-Stick. Ihre Daten liegen neben dem Programm.</li>
+          <li><a href="https://github.com/nilszh/win-utility-tools/releases/latest/download/WinUtilityTools.exe">Einzelne .exe</a>. Startet sofort und speichert ihre Einstellungen auf diesem PC.</li>
+        </ul>
       </div>
       <div>
         <h2>Oder in PowerShell starten</h2>
@@ -155,8 +160,8 @@
     <ul class="hinweise">
       <li><strong>WUT startet auf Englisch.</strong> Für Deutsch klickst du unten links auf das Zahnrad (<span lang="en">Settings</span>) und wählst ganz oben Deutsch.</li>
       <li><strong>Administratorrechte sind nötig.</strong> Ohne sie kann das Programm Windows nicht ändern.</li>
-      <li><strong>Die .exe ist nicht signiert.</strong> Windows SmartScreen kann deshalb beim ersten Start warnen.</li>
-      <li><strong>Du kannst die Datei prüfen.</strong> Die SHA256-Prüfsumme steht bei jedem <a href="https://github.com/nilszh/win-utility-tools/releases/latest">Release auf GitHub</a>. Vergleiche sie mit <code>Get-FileHash .\WinUtilityTools.exe</code>.</li>
+      <li><strong>WUT ist nicht signiert.</strong> Windows SmartScreen kann deshalb beim ersten Start des Setups oder des Programms warnen.</li>
+      <li><strong>Du kannst die Datei prüfen.</strong> Die SHA256-Prüfsumme jeder Datei steht bei jedem <a href="https://github.com/nilszh/win-utility-tools/releases/latest">Release auf GitHub</a>. Vergleiche sie mit <code>Get-FileHash .\WinUtilityTools-Setup.exe</code>.</li>
       <li><strong>Das Programm geht ins Internet.</strong> Beim Start sucht es auf GitHub nach einer neuen Version, das lässt sich ausschalten. Icons lädt es beim ersten Start von Google, DuckDuckGo, GitHub oder Microsoft. NVIDIA App, AMD Software, Roblox und Overwolf kommen direkt vom Hersteller, aber nur, wenn du sie installierst.</li>
       <li><strong>Du hast Version 0.3.1 oder älter?</strong> Lade die neue Version einmal von Hand, die alten finden sie nicht selbst. Mehr dazu unter <a href="/de/neuerungen">Neuerungen</a>.</li>
       <li><strong>Kostenlos, auf eigene Gefahr.</strong> Den Quellcode kannst du ansehen, alle Rechte sind vorbehalten. Details stehen in der <a href="https://github.com/nilszh/win-utility-tools/blob/main/LICENSE">Lizenz</a> (auf Englisch).</li>

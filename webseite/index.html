@@ -34,8 +34,13 @@
     <div class="wege" id="download">
       <div>
         <h2>Download</h2>
-        <a class="knopf" href="https://github.com/nilszh/win-utility-tools/releases/latest/download/WinUtilityTools.exe">Download WUT <span class="version">0.7.0</span></a>
-        <p>WinUtilityTools.exe from GitHub, no installation needed. <a href="/changelog">What’s new</a></p>
+        <a class="knopf" href="https://github.com/nilszh/win-utility-tools/releases/latest/download/WinUtilityTools-Setup.exe">Download WUT <span class="version">0.7.0</span></a>
+        <p>Setup from GitHub, installs WUT on this PC. <a href="/changelog">What’s new</a></p>
+        <h3>Without installing</h3>
+        <ul class="andere">
+          <li><a href="https://github.com/nilszh/win-utility-tools/releases/latest/download/WinUtilityTools-Portable.zip">Portable version (.zip)</a> for USB drives. Keeps its data next to the program.</li>
+          <li><a href="https://github.com/nilszh/win-utility-tools/releases/latest/download/WinUtilityTools.exe">Single .exe</a>. Starts right away and saves its settings on this PC.</li>
+        </ul>
       </div>
       <div>
         <h2>Or start it in PowerShell</h2>
@@ -154,8 +159,8 @@
     <h2>Before you start it for the first time</h2>
     <ul class="hinweise">
       <li><strong>Administrator rights are required.</strong> Without them, the program can’t change Windows.</li>
-      <li><strong>The .exe is not signed.</strong> Windows SmartScreen may warn you the first time you start it.</li>
-      <li><strong>You can verify the file.</strong> Every <a href="https://github.com/nilszh/win-utility-tools/releases/latest">release on GitHub</a> lists its SHA256 checksum. Compare it with <code>Get-FileHash .\WinUtilityTools.exe</code>.</li>
+      <li><strong>WUT is not signed.</strong> Windows SmartScreen may warn you the first time you start the setup or the program.</li>
+      <li><strong>You can verify the file.</strong> Every <a href="https://github.com/nilszh/win-utility-tools/releases/latest">release on GitHub</a> lists the SHA256 checksum of each file. Compare it with <code>Get-FileHash .\WinUtilityTools-Setup.exe</code>.</li>
       <li><strong>The program goes online.</strong> At startup, it checks GitHub for a new version. You can turn this off. The first time it starts, it downloads icons from Google, DuckDuckGo, GitHub, or Microsoft. NVIDIA App, AMD Software, Roblox, and Overwolf come directly from their manufacturers, but only when you install them.</li>
       <li><strong>Still on version 0.3.1 or earlier?</strong> Download the new version manually once, because the old ones can’t find it themselves. See the <a href="/changelog">changelog</a> for details.</li>
       <li><strong>Free, at your own risk.</strong> You may view the source code, all rights are reserved. See the <a href="https://github.com/nilszh/win-utility-tools/blob/main/LICENSE">license</a> for details.</li>
