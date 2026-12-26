@@ -25,13 +25,24 @@ namespace WinUtilityTools
         // Kennungen wie 9MV0B5HZVK9Z und XPDCJ80KGNRVSS stehen im Microsoft Store.
         internal static string Quelle(string id) { return Regex.IsMatch(id, "^(9[A-Z0-9]{11}|XP[A-Z0-9]{12})$") ? "msstore" : "winget"; }
         public static bool Da { get { return File.Exists(Exe); } }
-        static readonly Regex IdMuster = new Regex(@"^[A-Za-z0-9][A-Za-z0-9.+_-]*$");
+        static readonly Regex IdMuster = new Regex(@"^[A-Za-z0-9][A-Za-z0-9.+_-]*\z");
         public static bool Gueltig(string id) { return IdMuster.IsMatch(id); }
+
+        // Schon aktuell und schon installiert sind kein Fehler.
+        internal static readonly int[] Fertig = { 0, unchecked((int)0x8A15002B), unchecked((int)0x8A150061) };
+        internal const int NeustartFehlt = unchecked((int)0x8A150109); // installiert, ein Neustart schließt es ab
+
+        // Diese Befehle ruft WUT auf, und dieselben stehen im Installationspaket.
+        static string Argumente(string a, string quelle) { return a + Still + (quelle == null ? "" : " --source " + quelle); }
+        static string Befehl(string a, string id) { if (!Gueltig(id)) throw new ArgumentException(Sprache.T("Invalid ID: ", "Ungültige Kennung: ") + id); return a + " --id " + id + " --exact"; }
+        const string Neu = "install --accept-package-agreements";
+        internal static string Installation(string id) { return Argumente(Befehl(Neu, id) + " --silent", Quelle(id)); }
+        internal static string Suche(string id) { return Argumente(Befehl("list", id), Quelle(id)); }
 
         static Lauf Rufe(string a, string quelle, Action<string> zeile, Action<System.Diagnostics.Process> gestartet = null)
         {
             if (!Da) throw new Meldung("WinGet is missing. You can repair it under “Tools”.", "WinGet fehlt. Unter „Werkzeuge“ kannst du es reparieren.");
-            return Ausfuehrer.Starte(Exe, a + Still + (quelle == null ? "" : " --source " + quelle), zeile, null, gestartet);
+            return Ausfuehrer.Starte(Exe, Argumente(a, quelle), zeile, null, gestartet);
         }
 
         public static HashSet<string> Installiert()
@@ -76,11 +87,8 @@ namespace WinUtilityTools
 
         static void Fuehre(string a, string id, Action<string> zeile)
         {
-            if (!Gueltig(id)) throw new ArgumentException(Sprache.T("Invalid ID: ", "Ungültige Kennung: ") + id);
-            var r = Rufe(a + " --id " + id + " --exact --silent", Quelle(id), zeile);
-            // Schon installiert oder schon aktuell ist kein Fehler.
-            if (r.Code == 0 || r.Code == unchecked((int)0x8A15002B) || r.Code == unchecked((int)0x8A150061)) return;
-            throw Fehler(r);
+            var r = Rufe(Befehl(a, id) + " --silent", Quelle(id), zeile);
+            if (!Fertig.Contains(r.Code)) throw Fehler(r);
         }
         static Exception Fehler(Lauf r)
         {
@@ -88,7 +96,7 @@ namespace WinUtilityTools
             var letzte = r.Text.Split('\n').Select(s => s.Trim()).LastOrDefault(s => s.Any(char.IsLetter));
             return new InvalidOperationException((letzte ?? Sprache.T("WinGet reported an error.", "WinGet meldet einen Fehler.")) + Sprache.T(" (code 0x", " (Code 0x") + r.Code.ToString("X8") + ")");
         }
-        public static void Installiere(string id, Action<string> z) { Fuehre("install --accept-package-agreements", id, z); }
+        public static void Installiere(string id, Action<string> z) { Fuehre(Neu, id, z); }
         public static void Aktualisiere(string id, Action<string> z) { Fuehre("upgrade --accept-package-agreements", id, z); }
 
         // Die ARP-Kennung meint genau einen Uninstall-Schlüssel, und WinGet ruft dessen Befehl auf. Die Paket-Kennung taugt dafür nicht:
@@ -527,10 +535,12 @@ namespace WinUtilityTools
             catch (Exception x) { Protokoll.Schreib(Sprache.T("Install dates of the apps: ", "Installationsdaten der Apps: ") + x.Message); }
             return l.ToLookup(x => x.Key, x => x.Value, StringComparer.OrdinalIgnoreCase);
         }
-        public static void Entferne(string name)
+        public static void Entferne(string name) { Ausfuehrer.PowerShell(Skript(name), null); }
+        // Steht genauso im Installationspaket. Jede Zeile ist eine ganze Anweisung.
+        internal static string Skript(string name)
         {
             if (!Winget.Gueltig(name)) throw new ArgumentException(Sprache.T("Invalid app name: ", "Ungültiger App-Name: ") + name);
-            Ausfuehrer.PowerShell("Get-AppxPackage -AllUsers -Name '" + name + "' | Remove-AppxPackage -AllUsers\nGet-AppxProvisionedPackage -Online | Where-Object DisplayName -eq '" + name + "' | Remove-AppxProvisionedPackage -Online -AllUsers | Out-Null\nif (Get-AppxPackage -Name '" + name + "') { throw '" + Sprache.T("Windows does not allow removing this app.", "Windows lässt diese App nicht entfernen.") + "' }", null);
+            return "Get-AppxPackage -AllUsers -Name '" + name + "' | Remove-AppxPackage -AllUsers\nGet-AppxProvisionedPackage -Online | Where-Object DisplayName -eq '" + name + "' | Remove-AppxProvisionedPackage -Online -AllUsers | Out-Null\nif (Get-AppxPackage -Name '" + name + "') { throw '" + Sprache.T("Windows does not allow removing this app.", "Windows lässt diese App nicht entfernen.") + "' }";
         }
     }
 

@@ -373,7 +373,7 @@ namespace WinUtilityTools
         // ---------- Auftrag ----------
         bool Vorgemerkt(string k) { return auftrag.Any(p => p.K == k); }
         internal void Merke(Posten p) { if (!Vorgemerkt(p.K)) auftrag.Add(p); ZeichneNav(); ZeichneUnten(); }
-        void Entmerke(string k) { auftrag.RemoveAll(p => p.K == k); ZeichneNav(); ZeichneUnten(); }
+        internal void Entmerke(string k) { auftrag.RemoveAll(p => p.K == k); ZeichneNav(); ZeichneUnten(); }
 
         // ---------- Dialoge ----------
         void Decke(string titel, UIElement mitte, params UIElement[] knoepfe) { Decke(titel, mitte, null, knoepfe); }

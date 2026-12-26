@@ -28,6 +28,7 @@ namespace WinUtilityTools
             Protokoll.Aus = true; // Das echte Protokoll bleibt unberührt.
             if (a.Length > 2 && a[0] == "--setup-probe") return SetupProbe(a);
             if (a.Length == 2 && a[0] == "--datei-probe") return DateiProbe(a[1]);
+            if (a.Length == 2 && a[0] == "--paket-beispiel") { Sprache.Deutsch = true; File.WriteAllText(a[1], Paket.Skript(new[] { "p:Brave.Brave", "p:Valve.Steam", "p:VideoLAN.VLC", "a:Clipchamp.Clipchamp", "t:standort", "t:kontextmenue", "t:ruhezustand", "u:update-sicherheit" }, new Version(0, 7, 0), false), new System.Text.UTF8Encoding(false)); return 0; }
             // Kein Lauf fragt die echte GitHub-API, sonst ist deren Stundenlimit schnell aufgebraucht.
             GitHub.Api = Ersatz.Starte();
             if (a.Length > 1) { wurzel = "WUT-Test-" + a[1]; Weg(); try { if (a[1].StartsWith("setup")) Setupbilder(a[0], a[1]); else Bilder(a[0], a[1]); } finally { Weg(); } Console.WriteLine(a[1] + ": " + fehler + " fehlgeschlagen"); return fehler; }
@@ -36,9 +37,10 @@ namespace WinUtilityTools
             try
             {
                 var nurSetup = a.Length == 1 && a[0] == "setup"; if (nurSetup) { Quelltext(); foreach (var de in new[] { false, true }) { Sprache.Deutsch = de; Setuptests(); Weg(); Portabel(); Weg(); Selbstupdate(); Weg(); } Console.WriteLine(gut + " bestanden, " + fehler + " fehlgeschlagen"); return fehler == 0 ? 0 : 1; }
+                if (a.Length == 1 && a[0] == "paket") { Texte(); Quelltext(); foreach (var de in new[] { false, true }) { Sprache.Deutsch = de; Pakete(); Weg(); } Console.WriteLine(gut + " bestanden, " + fehler + " fehlgeschlagen"); return fehler; }
                 Sprachwahl(); Texte(); Quelltext(); Zugaenge();
                 // Alles in beiden Sprachen: Die Logik darf nicht davon abhängen.
-                foreach (var de in new[] { false, true }) { Sprache.Deutsch = de; Listen(); Rueckgaengig(); Skripte(); Kleines(); Umzug(); Sortierung(); Deinstallieren(); Installationsdatum(); Zwischendateien(); Knopftexte(); Updates(); Versionen(); Abfragen(); Direktes(); Ordner(); Isos(); Startpruefung(); Startloeschen(); Weg(); Setuptests(); Weg(); Portabel(); Weg(); Selbstupdate(); Weg(); Erklaerungen(); Weg(); }
+                foreach (var de in new[] { false, true }) { Sprache.Deutsch = de; Listen(); Rueckgaengig(); Skripte(); Kleines(); Umzug(); Sortierung(); Deinstallieren(); Installationsdatum(); Zwischendateien(); Knopftexte(); Updates(); Versionen(); Abfragen(); Direktes(); Ordner(); Isos(); Pakete(); Startpruefung(); Startloeschen(); Weg(); Setuptests(); Weg(); Portabel(); Weg(); Selbstupdate(); Weg(); Erklaerungen(); Weg(); }
             }
             finally { Weg(); }
             Console.WriteLine(gut + " bestanden, " + fehler + " fehlgeschlagen");
@@ -71,7 +73,7 @@ namespace WinUtilityTools
             var namen = new[] { "programme.json", "tweaks.json", "werkzeuge.json", "profile.json" }.SelectMany(d => Json.Lade<Dictionary<string, object>>(d).Keys).Distinct().ToList();
             Ist(namen.All(gr.ContainsKey) && gr.Count == namen.Count, "jede Gruppe hat einen Namen: " + string.Join(", ", namen.Except(gr.Keys).Concat(gr.Keys.Except(namen))));
             // Mitten in Befehlen und Adressen: «englisch|deutsch»
-            foreach (var d in new[] { "programme.json", "icons.json", "tweaks.json", "werkzeuge.json", "hersteller.json", "direkt.json" })
+            foreach (var d in new[] { "programme.json", "icons.json", "tweaks.json", "werkzeuge.json", "hersteller.json", "direkt.json", "Paket.ps1" })
             {
                 var r = Json.Ressource(d); var m = Regex.Matches(r, "«([^«»|]+)\\|([^«»|]+)»").Cast<Match>().ToList();
                 Ist(m.Count == r.Count(c => c == '«') && m.Count == r.Count(c => c == '»'), "«englisch|deutsch» vollständig in " + d);
@@ -1103,7 +1105,7 @@ namespace WinUtilityTools
                 Klick(f, tweaks); Klick(f, treiber); Knips(f, bild("seite")); Klick(f, erstellen); Ist(offen.All(t => Steht(f, t.Text) && Steht(f, Fenster.RisikoText(t.risiko))) && Steht(f, T("Nothing changes on this PC", "An diesem PC ändert sich nichts")) && Fokus(f) == erstellen, "Nachfrage mit Warnung zu riskanten Tweaks"); Knips(f, bild("nachfrage")); Klick(f, abbrechen); Klick(f, treiber);
                 Klick(f, erstellen); los(); warteAuf(T("The new ISO is ready.", "Die neue ISO ist fertig.")); Knips(f, bild("fertig")); ziele.Clear(); Klick(f, T("Open folder", "Ordner öffnen")); Pumpe(100); Ist(ziele.SequenceEqual(new[] { o }), "Ordner geöffnet: " + string.Join("|", ziele));
                 using (var l = new IsoLeser(ziel)) { var a = System.Text.Encoding.UTF8.GetString(l.Lies(l.Dateien["Autounattend.xml"])); Ist(offen.All(t => a.Contains(RegEintrag.Lies(t.reg[0]).Name)) && a.Contains("Clipchamp.Clipchamp") && !l.Dateien.Keys.Any(k => k.StartsWith("$")), "Auswahl steht in der ISO"); } Ist(Steht(f, T("2 changes", "2 Änderungen")), "Tweaks bleiben vorgemerkt");
-                Einrichtungsablauf(f, ziel, bild, los, warteAuf);
+                Einrichtungsablauf(f, ziel, bild, los, warteAuf); Programmablauf(f, ziel, bild, los, warteAuf);
                 // Abbrechen im laufenden Vorgang: vorhandene Datei bleibt.
                 var vorher = Summe(ziel); WindowsIso.Frei = x => { while (!stoppGedrueckt) System.Threading.Thread.Sleep(20); return long.MaxValue; }; stoppGedrueckt = false; Klick(f, erstellen); Ist(Steht(f, T("This file will be replaced", "Diese Datei wird ersetzt")), "Nachfrage vor dem Ersetzen"); los(); Pumpe(300); Ist(Steht(f, T("Creating ISO", "ISO wird erstellt")), "Fortschritt"); Knips(f, bild("laeuft")); Klick(f, abbrechen); Ist(Steht(f, T("Cancelling …", "Wird abgebrochen …")), "Abbrechen angenommen"); stoppGedrueckt = true;
                 warteAuf(T("Cancelled. The unfinished file", "Abgebrochen. Die unfertige Datei")); Ist(Summe(ziel) == vorher && Directory.GetFiles(o).Length == 3, "abgebrochen: alte Datei bleibt, nichts Halbes daneben"); Pumpe(200);
@@ -1173,7 +1175,7 @@ namespace WinUtilityTools
             // Jede Seite im kleinsten Fenster.
             f.Width = f.MinWidth; f.Height = f.MinHeight; foreach (var n in f.SeitenNamen) { f.Oeffne(n); Pumpe(120); Knips(f, System.IO.Path.Combine(ordner, "klein-" + n + ".png")); } f.Width = 1240; f.Height = 800;
             f.Oeffne("Einstellungen"); Pumpe(100); Ist(Steht(f, T("not affiliated with Microsoft", "gehört nicht zu Microsoft")), "Hinweis zu Microsoft"); f.Height = 1300; Pumpe(200); foreach (Laufart x in Enum.GetValues(typeof(Laufart))) { Lage.Art = x; f.Oeffne("Übersicht"); f.Oeffne("Einstellungen"); Pumpe(100); Ist(Steht(f, Lage.ArtName) && Steht(f, Lage.ArtText) && Steht(f, Lage.DatenText), "Einstellungen nennen Art und Datenort: " + x); Lesbar(f, "einstellungen-" + x); } Lage.Art = Laufart.Einzeln; f.Oeffne("Einstellungen"); Pumpe(100); Knips(f, System.IO.Path.Combine(ordner, "einstellungen-" + stil + ".png")); f.Height = 800; Pumpe(100);
-            foreach (var h in stil == "technik" ? new[] { "dark" } : new[] { "light", "dark" }) { f.Stelle(stil, "Türkis", h, false); Boxen(f, System.IO.Path.Combine(ordner, "boxen-" + stil + "-" + h)); Startbilder(f, System.IO.Path.Combine(ordner, "start-" + stil + "-" + h)); Popupdetails(f, System.IO.Path.Combine(ordner, "details-" + stil + "-" + h)); Datumsseite(f, System.IO.Path.Combine(ordner, "datum-" + stil + "-" + h)); }
+            foreach (var h in stil == "technik" ? new[] { "dark" } : new[] { "light", "dark" }) { f.Stelle(stil, "Türkis", h, false); Boxen(f, System.IO.Path.Combine(ordner, "boxen-" + stil + "-" + h)); Startbilder(f, System.IO.Path.Combine(ordner, "start-" + stil + "-" + h)); Popupdetails(f, System.IO.Path.Combine(ordner, "details-" + stil + "-" + h)); Paketdialog(f, System.IO.Path.Combine(ordner, "paket-" + stil + "-" + h)); Datumsseite(f, System.IO.Path.Combine(ordner, "datum-" + stil + "-" + h)); }
             Bewegt(); Umschalten(f, de);
             Reihenfolge(f, System.IO.Path.Combine(ordner, "reihenfolge-" + stil));
             foreach (var h in stil == "technik" ? new[] { "dark" } : new[] { "light", "dark" }) { f.Stelle(stil, "Türkis", h, false); UntenLinks(f, System.IO.Path.Combine(ordner, "unten-" + stil + "-" + h)); }
@@ -1237,7 +1239,7 @@ namespace WinUtilityTools
                 Ist(orte.All(o => !orte.Any(p => p != o && p.IntersectsWith(o))), "Abstand zwischen den Boxen: " + seite);
             }
             // Ohne eigene Rahmen im Rahmen: ein einzelner Eintrag auf einer Fläche.
-            f.Oeffne("Windows-ISO"); Pumpe(150); Ist(boxen().Count == (bild.Contains("technik") ? 8 : 10), "kein doppelter Rahmen um einzelne Karten");
+            f.Oeffne("Windows-ISO"); Pumpe(150); Ist(boxen().Count == (bild.Contains("technik") ? 9 : 11), "kein doppelter Rahmen um einzelne Karten");
 
             // Windows-Apps
             f.Oeffne("Windows-Apps"); Pumpe(200); Ist(Steht(f, T("Remove Windows apps", "Windows-Apps entfernen")) && warnung(T("removed for all users. You can get them back from the Microsoft Store.", "für alle Benutzer entfernt. Über den Microsoft Store bekommst du sie zurück.")), "Windows-Apps als Entfernen gekennzeichnet");

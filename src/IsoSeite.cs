@@ -13,13 +13,17 @@ namespace WinUtilityTools
 {
     public partial class Fenster
     {
-        internal IsoInfo iso; bool isoApps = true, isoTreiber, isoTweaks;
+        internal IsoInfo iso; bool isoApps = true, isoTreiber, isoTweaks, isoProgramme;
         // Windows-Einrichtung. Der Name gilt nur, solange WUT läuft. Er steht in keiner Einstellung, keinem Protokoll und keiner exportierten Auswahl.
         bool isoKonto, isoOffline, isoDatenschutz, isoKlartext, isoHardware; string isoName = "";
         // Tests setzen hier feste Dateien ein.
         internal Func<string> isoQuelle = null, isoZiel = null;
 
         List<Tweak> IsoTweaks { get { return auftrag.Where(p => p.K.StartsWith("t:") && p.Ausfuhr).Select(p => AlleTweaks.First(t => "t:" + t.id == p.K)).ToList(); } }
+
+        List<Posten> IsoProgramme { get { return auftrag.Where(p => p.K.StartsWith("p:") && Paket.Grund(p) == null).ToList(); } }
+        List<Posten> IsoOhne { get { return auftrag.Where(p => p.K.StartsWith("p:") && Paket.Grund(p) != null).ToList(); } }
+        static string IsoProgrammeName { get { return Sprache.T("Install queued programs", "Vorgemerkte Programme installieren"); } }
 
         void SeiteIso()
         {
@@ -29,9 +33,8 @@ namespace WinUtilityTools
                 Knopf(Sprache.T("Get it from Microsoft", "Bei Microsoft laden"), () => oeffne(WindowsIso.Seite)), Knopf(iso == null ? Sprache.T("Choose file", "Datei wählen") : Sprache.T("Choose another", "Andere wählen"), () => { var y = IsoWaehlen(); }, iso == null ? "Haupt" : null)), true));
             if (iso == null) return;
 
-            i = Abschnitt(inhalt, Sprache.T("2. Customize", "2. Anpassen")); var tw = IsoTweaks; Button los = null;
-            
-            Action pruefe = () => los.IsEnabled = (isoApps || isoTreiber || isoTweaks && tw.Count > 0 || isoKonto || isoOffline || isoDatenschutz || isoKlartext || isoHardware) && (!isoKonto || WindowsIso.KontoFehler(isoName) == null);
+            i = Abschnitt(inhalt, Sprache.T("2. Customize", "2. Anpassen")); var tw = IsoTweaks; var pr = IsoProgramme; var ohne = IsoOhne; Button los = null;
+            Action pruefe = () => los.IsEnabled = (isoApps || isoTreiber || isoTweaks && tw.Count > 0 || isoProgramme && pr.Count > 0 || isoKonto || isoOffline || isoDatenschutz || isoKlartext || isoHardware) && (!isoKonto || WindowsIso.KontoFehler(isoName) == null);
             Action<string, string, int, bool, bool, Action<bool>> dazuMit = (name, text, risiko, an, geht, setze) =>
             {
                 var z = Zeile(null, name, text, risiko, true); var c = new CheckBox { Content = z, IsChecked = an && geht, IsEnabled = geht, Style = (Style)FindResource("ZeileHaken") }; if (!geht) Graue(z);
@@ -41,6 +44,8 @@ namespace WinUtilityTools
             dazu(Sprache.T("Leave out preinstalled apps", "Vorinstallierte Apps weglassen"), Sprache.T("All apps from the “Windows apps” page", "Alle Apps aus dem Bereich „Windows-Apps“"), isoApps, true, w => isoApps = w);
             dazu(Sprache.T("Include the drivers of this PC", "Treiber dieses PCs übernehmen"), Sprache.T("Useful if you reinstall Windows on the same PC", "Praktisch, wenn du denselben PC neu aufsetzt"), isoTreiber, true, w => isoTreiber = w);
             dazu(Sprache.T("Include queued tweaks", "Vorgemerkte Tweaks einbauen"), tw.Count == 0 ? Sprache.T("None are queued. Switch them on under “Tweaks” first, you don't have to apply them.", "Es sind keine vorgemerkt. Schalte sie zuerst unter „Tweaks“ ein, anwenden musst du sie nicht.") : Sprache.T("Apply right after the installation: ", "Gelten dann direkt nach der Installation: ") + string.Join(", ", tw.Select(t => t.Name)), isoTweaks, tw.Count > 0, w => isoTweaks = w);
+            var fehlt = ohne.Count == 0 ? "" : Sprache.T(" Not possible in the ISO: ", " In der ISO nicht möglich: ") + string.Join(", ", ohne.Select(p => p.Name())) + ".";
+            dazu(IsoProgrammeName, (pr.Count > 0 ? Sprache.T("At the first sign-in, needs the internet: ", "Bei der ersten Anmeldung, braucht Internet: ") + string.Join(", ", pr.Select(p => p.Name())) + "." : ohne.Count > 0 ? Sprache.T("None that fit are queued.", "Es sind keine passenden vorgemerkt.") : Sprache.T("None are queued. Check them under “Programs” first, you don't have to apply them.", "Es sind keine vorgemerkt. Hake sie zuerst unter „Programme“ an, anwenden musst du sie nicht.")) + fehlt, isoProgramme, pr.Count > 0, w => isoProgramme = w);
 
             var u = Text(Sprache.T("Windows setup", "Windows-Einrichtung"), "Text", true); u.Margin = new Thickness(stil == "technik" ? 6 : 0, 10, 0, 9); AutomationProperties.SetHeadingLevel(u, AutomationHeadingLevel.Level3); i.Children.Add(u);
             FrameworkElement feld = null;
@@ -70,6 +75,8 @@ namespace WinUtilityTools
         static string IsoHardwareText { get { return Sprache.T("Skips TPM, Secure Boot, processor, memory, and storage. Microsoft doesn't support this. Updates, including security updates, may not arrive.", "Überspringt TPM, Secure Boot, Prozessor, Arbeitsspeicher und Speicherplatz. Microsoft unterstützt das nicht. Updates können ausbleiben, auch für die Sicherheit."); } }
         static string IsoKennwortText { get { return Sprache.T("WUT doesn't ask for a password, because anyone could read it in the ISO. The first time, Windows signs you in without one. Restart your PC after that, and Windows asks for a new password. Leave the field for the old one empty.", "WUT fragt kein Kennwort ab, denn in der ISO könnte es jeder lesen. Beim ersten Mal meldet dich Windows ohne Kennwort an. Starte den PC danach neu, dann verlangt Windows ein neues. Das Feld für das alte bleibt leer."); } }
 
+        static string IsoProgrammeText { get { return Sprache.T("After the first sign-in, a window opens and installs them one after another. It needs the internet and waits up to 10 minutes for it. If something is missing, you can start it again with the shortcut “WUT finish setup” on the desktop. By installing, you accept the license terms of the programs.", "Nach der ersten Anmeldung öffnet sich ein Fenster und installiert sie nacheinander. Das braucht Internet und wartet bis zu 10 Minuten darauf. Fehlt danach etwas, startest du es mit der Verknüpfung „WUT Einrichtung fortsetzen“ auf dem Desktop noch einmal. Beim Installieren stimmst du den Lizenzbedingungen der Programme zu."); } }
+
         // Eingabe des Kontonamens mit sofortiger Prüfung. Leerzeichen am Rand fallen einfach weg, sonst käme bei jedem Vor- und Nachnamen kurz eine Meldung.
         FrameworkElement IsoNamensfeld(Action danach)
         {
@@ -96,6 +103,7 @@ namespace WinUtilityTools
         {
             if (beschaeftigt) return;
             var q = iso; var tw = isoTweaks ? IsoTweaks : new List<Tweak>(); var wahl = new IsoWahl { Apps = isoApps ? apps.Select(a => a[0]).ToArray() : new string[0], Tweaks = tw.ToArray(), Treiber = isoTreiber, Konto = isoKonto ? isoName : null, OhneInternet = isoOffline, Datenschutz = isoDatenschutz, OhneVerschluesselung = isoKlartext, OhnePruefung = isoHardware };
+            var pr = isoProgramme ? IsoProgramme : new List<Posten>(); var ohne = isoProgramme ? IsoOhne : new List<Posten>(); if (pr.Count > 0) wahl.Paket = Paket.Skript(pr.Select(p => p.K), laufend, true);
             var ziel = isoZiel != null ? isoZiel() : IsoDialog(new SaveFileDialog { FileName = Path.GetFileNameWithoutExtension(q.Pfad) + "_WUT.iso", InitialDirectory = Path.GetDirectoryName(q.Pfad), OverwritePrompt = false }, Sprache.T("Save the new ISO", "Neue ISO speichern")); if (ziel == null) return;
             var ersetzen = File.Exists(ziel); var s = new StackPanel();
             Action<string, string, int, string> dazu = (name, text, risiko, kasten) =>
@@ -111,9 +119,11 @@ namespace WinUtilityTools
             if (wahl.Datenschutz) dazu(IsoDatenschutzName, IsoDatenschutzText + " " + Sprache.T("According to Microsoft, this can also turn off the protection against malicious websites. Check SmartScreen in Windows Security afterwards. Accounts you add later aren't asked either.", "Laut Microsoft kann das auch den Schutz vor schädlichen Webseiten ausschalten. Prüfe danach SmartScreen in der Windows-Sicherheit. Auch später angelegte Konten werden nicht gefragt."), 1, null);
             if (wahl.OhneVerschluesselung) dazu(IsoKlartextName, IsoKlartextText, 2, null);
             if (wahl.OhnePruefung) dazu(IsoHardwareName, IsoHardwareText, 2, null);
+            if (pr.Count > 0) dazu(IsoProgrammeName, IsoProgrammeText, 0, string.Join(", ", pr.Select(p => p.Name())));
+            if (pr.Count > 0 && ohne.Count > 0) { s.Children.Add(Text(Sprache.T("Programs that are not included", "Programme, die nicht hineinkommen"), "Text", true)); ZeigWeggelassen(s, ohne); }
             foreach (var t in tw) dazu(t.Name, t.Text, t.risiko, null);
             if (wahl.Konto == null && (wahl.Datenschutz || tw.Any(t => t.befehl != null || (t.reg ?? new string[0]).Any(r => RegEintrag.Lies(r).Pfad.StartsWith("HKCU\\"))))) s.Children.Add(Hinweis(Sprache.T("Personal settings apply to the account that signs in first.", "Persönliche Einstellungen gelten für das Konto, das sich zuerst anmeldet.")));
-            if (tw.Count > 0) s.Children.Add(Hinweis(Sprache.T("Nothing changes on this PC. The tweaks stay queued here.", "An diesem PC ändert sich nichts. Die Tweaks bleiben hier vorgemerkt.")));
+            if (tw.Count + pr.Count > 0) s.Children.Add(Hinweis(pr.Count == 0 ? Sprache.T("Nothing changes on this PC. The tweaks stay queued here.", "An diesem PC ändert sich nichts. Die Tweaks bleiben hier vorgemerkt.") : Sprache.T("Nothing changes on this PC. Your selection stays queued here.", "An diesem PC ändert sich nichts. Deine Auswahl bleibt hier vorgemerkt.")));
             s.Children.Add(Hinweis(Sprache.T("This takes a while and needs at least " + Groesse(q.Groesse) + " of free space. You choose the drive and the edition yourself in Windows Setup, as usual.", "Das dauert eine Weile und braucht mindestens " + Groesse(q.Groesse) + " freien Speicher. Laufwerk und Edition wählst du wie gewohnt selbst im Windows Setup.")));
             if (!await Frage(Sprache.T("Create ISO?", "ISO erstellen?"), s, Sprache.T("Create ISO", "ISO erstellen")) || beschaeftigt) return;
 
@@ -124,6 +134,7 @@ namespace WinUtilityTools
             }
             Protokoll.Schreib(titel + ": " + ziel);
             var e = new StackPanel(); e.Children.Add(Text(Sprache.T("The new ISO is ready.", "Die neue ISO ist fertig."))); e.Children.Add(Kasten(ziel + "\n" + Groesse(new FileInfo(ziel).Length)));
+            if (pr.Count > 0) e.Children.Add(Hinweis(Sprache.T("After the installation, connect the PC to the internet so that your programs can be installed.", "Verbinde den PC nach der Installation mit dem Internet, damit deine Programme installiert werden können.")));
             e.Children.Add(Hinweis(Sprache.T("Try it out before you need it, for example in a virtual machine. Back up your files before you reinstall Windows.", "Probier sie aus, bevor du sie brauchst, zum Beispiel in einer virtuellen Maschine. Sichere deine Dateien, bevor du Windows neu installierst.")));
             if (await Frage(Sprache.T("Done", "Fertig"), e, Sprache.T("Open folder", "Ordner öffnen"), Sprache.T("Close", "Schließen"))) oeffne(Path.GetDirectoryName(ziel));
         }

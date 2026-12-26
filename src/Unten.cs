@@ -83,7 +83,7 @@ namespace WinUtilityTools
         double platzRechts; // Breite neben dem Menü
         readonly StackPanel popupListe = new StackPanel { Margin = new Thickness(0, 0, 8, 0) }, popupMehr = new StackPanel { Visibility = Visibility.Collapsed };
         readonly Grid menue = new Grid { Background = Brushes.Transparent, Visibility = Visibility.Collapsed };
-        TextBlock popupZahl, versionName, versionStand; ToggleButton popupKopf; Button popupAn, popupLeeren, version, suchen, navHier; Path suchZeichen, zahnradZeichen; Seitenknopf zahnrad;
+        TextBlock popupZahl, versionName, versionStand; ToggleButton popupKopf; Button popupAn, popupLeeren, popupPaket, version, suchen, navHier; Path suchZeichen, zahnradZeichen; Seitenknopf zahnrad;
         readonly StackPanel fuss = new StackPanel(); // Version und Verweise, immer sichtbar unter dem Menü links
         readonly Grid symbole = new Grid { Margin = new Thickness(12, 2, 12, 8) }; // links die Verweise, ganz rechts das Zahnrad
         internal Action<string> oeffne = Ausfuehrer.Oeffne; // In den Tests ausgetauscht, damit kein Browser aufgeht.
@@ -102,9 +102,10 @@ namespace WinUtilityTools
             popupAn = Knopf("", () => { var x = Anwenden(); }, "Haupt"); popupAn.SetResourceReference(Control.FontSizeProperty, "FsPopup"); DockPanel.SetDock(popupAn, Dock.Right);
             // Die Liste klappt nach oben auf, Anzahl und „Anwenden“ bleiben an ihrem Platz.
             var zeile = new DockPanel(); zeile.Children.Add(popupAn); zeile.Children.Add(popupKopf);
-            var s = new StackPanel(); s.Children.Add(popupMehr); s.Children.Add(zeile);
-            // Mit Tab in der Reihenfolge, in der man es liest: Anzahl, Liste, „Alle verwerfen“, „Anwenden“.
-            KeyboardNavigation.SetTabNavigation(s, KeyboardNavigationMode.Local); KeyboardNavigation.SetTabNavigation(popupRolle, KeyboardNavigationMode.Local); popupKopf.TabIndex = 0; popupRolle.TabIndex = 1; popupLeeren.TabIndex = 2; popupAn.TabIndex = 3;
+            popupPaket = Knopf("", () => { var x = PaketSpeichern(); }, "Link"); popupPaket.HorizontalAlignment = HorizontalAlignment.Left; popupPaket.Margin = new Thickness(-9, 6, 0, -6);
+            var s = new StackPanel(); s.Children.Add(popupMehr); s.Children.Add(zeile); s.Children.Add(popupPaket);
+            // Mit Tab in der Reihenfolge, in der man es liest: Anzahl, Liste, „Alle verwerfen“, „Anwenden“, „Als Installationspaket speichern“.
+            KeyboardNavigation.SetTabNavigation(s, KeyboardNavigationMode.Local); KeyboardNavigation.SetTabNavigation(popupRolle, KeyboardNavigationMode.Local); popupKopf.TabIndex = 0; popupRolle.TabIndex = 1; popupLeeren.TabIndex = 2; popupAn.TabIndex = 3; popupPaket.TabIndex = 4;
             popup = Schwebend(s, new Thickness(), "AkRand"); popup.SetResourceReference(Border.PaddingProperty, "Pp"); schwebe.Children.Add(Schatten()); schwebe.Children.Add(popup);
 
             versionStand = Text("", "Leise", false, "FsKlein"); AutomationProperties.SetLiveSetting(versionStand, AutomationLiveSetting.Polite);
@@ -163,7 +164,7 @@ namespace WinUtilityTools
             // Wie im Menü: kräftiger, in „technik“ auch in der Akzentfarbe.
             zahnradZeichen.StrokeThickness = zahnrad.Offen ? 2 : 1.5; Farbe(zahnradZeichen, Shape.StrokeProperty, zahnrad.Offen && stil == "technik" ? "Ak" : "Zeichen");
 
-            var nurWeg = auftrag.Count > 0 && auftrag.All(p => p.Weg); popupAn.Content = AnwendenText(auftrag); popupAn.Style = (Style)FindResource(nurWeg ? "HauptWeg" : "Haupt"); Farbe(popup, Border.BorderBrushProperty, nurWeg ? "RotRand" : "AkRand"); popupLeeren.Content = Sprache.T("Discard all", "Alle verwerfen");
+            var nurWeg = auftrag.Count > 0 && auftrag.All(p => p.Weg); popupAn.Content = AnwendenText(auftrag); popupAn.Style = (Style)FindResource(nurWeg ? "HauptWeg" : "Haupt"); Farbe(popup, Border.BorderBrushProperty, nurWeg ? "RotRand" : "AkRand"); popupLeeren.Content = Sprache.T("Discard all", "Alle verwerfen"); popupPaket.Content = Sprache.T("Save as installation package", "Als Installationspaket speichern");
             if (auftrag.Count == 0) popupKopf.IsChecked = false;
             var auf = popupKopf.IsChecked == true;
             if (auftrag.Count > 0 && schwebe.Visibility != Visibility.Visible) Blende(schwebe);

@@ -353,6 +353,8 @@ namespace WinUtilityTools
         }
 
         public static string Argumente(string name, string start) { return "config \"" + name + "\" start= " + Sc[start]; }
+        // So steht die Startart in der Registry.
+        internal static int Nummer(string start) { return start == "Disabled" ? 4 : start == "Manual" ? 3 : 2; }
         public static void Setze(string name, string start)
         {
             var r = Ausfuehrer.Starte(Ausfuehrer.System32("sc.exe"), Argumente(name, start), null);

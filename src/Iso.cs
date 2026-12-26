@@ -152,9 +152,10 @@ namespace WinUtilityTools
     public class IsoInfo { public string Pfad, Architektur; public long Groesse; public string[] Editionen; }
     public class IsoWahl { public string[] Apps = new string[0]; public Tweak[] Tweaks = new Tweak[0]; public bool Treiber;
         // Windows-Einrichtung. „Konto“ ist der Name des lokalen Kontos oder null.
+        public string Paket; // Skript mit den Programmen für die erste Anmeldung, siehe Paket.cs. null = keines
         public string Konto; public bool OhneInternet, Datenschutz, OhneVerschluesselung, OhnePruefung;
         public bool Einrichtung { get { return Konto != null || OhneInternet || Datenschutz || OhneVerschluesselung || OhnePruefung; } }
-        public bool Antwort { get { return Apps.Length + Tweaks.Length > 0 || Einrichtung; } }
+        public bool Antwort { get { return Apps.Length + Tweaks.Length > 0 || Einrichtung || Paket != null; } }
     }
 
     public static class WindowsIso
@@ -249,6 +250,9 @@ namespace WinUtilityTools
             // Zusammengefasst, damit bei der ersten Anmeldung nicht für jeden Wert ein eigenes Fenster aufgeht.
             anmeldung.AddRange(Fasse(persoenlich.Distinct(), x => "cmd.exe /c \"" + string.Join(" & ", x) + "\"", MaxAnmeldung));
             system = system.Distinct().ToList(); // Eine Option und ein Tweak können dasselbe setzen.
+            // Ganz am Ende: Die Einrichtung soll nicht auf Programme warten, und jedes Stück muss an seiner Stelle bleiben.
+            if (w.Paket != null) { system.AddRange(Paket.Ablage(w.Paket)); anmeldung.Add(Paket.Start); }
+            if (system.Count > 500) throw new InvalidOperationException("Autounattend.xml"); // mehr erlaubt Windows nicht
             if (vorher.Concat(system).Any(b => b.Length > MaxSystem) || anmeldung.Any(b => b.Length > MaxAnmeldung)) throw new InvalidOperationException("Autounattend.xml");
 
             Func<string, string, object, XElement> teil = (abschnitt, name, x) => new XElement(N + "settings", new XAttribute("pass", abschnitt), new XElement(N + "component", new XAttribute("name", name), new XAttribute("processorArchitecture", architektur),
