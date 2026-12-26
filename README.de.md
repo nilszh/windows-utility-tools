@@ -43,8 +43,8 @@ WUT startet auf Englisch. Für Deutsch klickst du unten links auf das Zahnrad (*
 - **Tweaks:** Datenschutz, Werbung, Explorer, Taskleiste, Spiele und System
 - **Autostart:** festlegen, was mit Windows startet. Defekte Einträge, deren Programm zum Beispiel fehlt, sind markiert und lassen sich zusammen aufräumen. Jeden Eintrag kannst du löschen und über den Verlauf zurückholen.
 - **Windows-Apps, Windows Update, Werkzeuge und Aufräumen**
-- **Installationspaket:** vorgemerkte Programme, Tweaks und Windows-Apps als einzelne .bat für einen anderen PC speichern. Mehr dazu [weiter unten](#installationspaket).
-- **Windows-ISO:** Windows 11 bei Microsoft herunterladen und daraus oder aus einer vorhandenen ISO ein eigenes Installationsmedium erstellen: ohne vorinstallierte Apps, mit den Treibern dieses PCs oder mit deinen vorgemerkten Tweaks und Programmen. Mehr dazu [weiter unten](#windows-iso).
+- **Installationspaket:** Programme, Tweaks und Windows-Apps auswählen und als einzelne .bat für einen anderen PC speichern. Mehr dazu [weiter unten](#installationspaket).
+- **Windows-ISO:** Windows 11 bei Microsoft herunterladen und daraus oder aus einer vorhandenen ISO ein eigenes Installationsmedium erstellen: ohne vorinstallierte Apps, mit den Treibern dieses PCs oder mit Tweaks und Programmen deiner Wahl. Mehr dazu [weiter unten](#windows-iso).
 - **Wiederherstellung:** Wiederherstellungspunkte erstellen, laden und löschen. Vor jeder Änderung am System legt das Programm einen Punkt an, wenn du den Haken in der Bestätigung nicht entfernst.
 - **Updates:** Das Programm sucht beim Start auf GitHub nach einer neuen Version und installiert sie auf Wunsch. Die Suche lässt sich ausschalten. Ein Klick auf die Version unten links sucht von Hand, installiert das Update oder wechselt zu einer älteren Version (ab 0.4.0, bei der portablen Version ab 0.7.0). Darunter führen drei Symbole zum GitHub-Projekt, zur Webseite und zu Ko-Fi.
 - **Verlauf:** vor jedem Tweak werden die bisherigen Werte gesichert und lassen sich zurückholen, ebenso gelöschte Autostart-Einträge
@@ -53,13 +53,13 @@ Nichts wird sofort geändert. Alles sammelt sich unten rechts als Auftrag und wi
 
 ## Installationspaket
 
-„Als Installationspaket speichern“ unten rechts macht aus den vorgemerkten Änderungen eine einzige lesbare .bat-Datei. Sie läuft auf jedem PC mit Windows 11, ganz ohne WUT. Starte sie mit einem Doppelklick, oder mit `/S`, dann fragt sie nicht nach.
+Auf der Seite „Installationspaket“ wählst du, was ein anderer PC bekommen soll. „Paket speichern“ macht daraus eine einzige lesbare .bat-Datei. Sie läuft auf jedem PC mit Windows 11, ganz ohne WUT. Starte sie mit einem Doppelklick, oder mit `/S`, dann fragt sie nicht nach.
 
 - Sie holt sich selbst Adminrechte, installiert Programme über WinGet und überspringt, was schon da ist. Geht etwas schief, macht sie weiter. Den PC startet sie nie neu.
 - Bevor sie Registry-Werte oder Dienste ändert, sichert sie die alten Werte in einer .reg-Datei. Befehle wie das Ausschalten des Ruhezustands lassen sich so nicht sichern, dafür nennt das Log den Befehl zum Rückgängigmachen. Log und .reg-Datei liegen unter `%ProgramFiles%\WUT Package`.
 - Rückgabewerte: 0 = alles geklappt, 1 = etwas ging schief, 2 = abgebrochen, 3 = kein Windows 11.
-- Nicht dabei: Programme direkt vom Hersteller oder von GitHub, Autostart, Updates, Deinstallieren, Aufräumen und das Rückgängigmachen von Tweaks. WUT zeigt sie vor dem Speichern mit Grund.
-- Hinein kommt nur, was sich vormerken lässt. Programme, die auf diesem PC schon installiert sind, und Tweaks, die schon an sind, gehören nicht dazu.
+- Nicht dabei: Programme direkt vom Hersteller oder von GitHub, Autostart, Updates, Deinstallieren, Aufräumen und das Rückgängigmachen von Tweaks. Programme, die nicht hineinpassen, sind in der Liste gesperrt, mit Grund.
+- Was dieser PC schon hat, spielt keine Rolle: Auch hier installierte Programme und schon eingeschaltete Tweaks kannst du auswählen. Das Auswählen ändert nichts an diesem PC und hat mit den vorgemerkten Änderungen nichts zu tun. „Vorgemerkte übernehmen“ kopiert sie in deine Auswahl. Beim Schließen vergisst WUT die Auswahl.
 - Die Datei ist nicht signiert. Lädst du sie herunter, warnt Windows eventuell.
 
 ## Windows-ISO
@@ -73,8 +73,8 @@ Lass WUT Windows 11 herunterladen oder wähle eine Original-ISO, die du schon ha
 - Laufwerk und Edition wählst du weiterhin selbst im Windows Setup. Kennwörter und Produktschlüssel trägt WUT nie ein.
 - Unter „Windows-Einrichtung“ kannst du mehr festlegen, alles ist anfangs aus: ein lokales Konto anlegen, ohne Internet einrichten, die Datenschutzfragen überspringen, die automatische Geräteverschlüsselung verhindern und die Hardwareprüfung umgehen. Letzteres unterstützt Microsoft nicht, Updates können ausbleiben.
 - Das lokale Konto beginnt ohne Kennwort. Starte den PC nach der ersten Anmeldung neu, dann verlangt Windows ein neues. Der Kontoname steht in der Antwortdatei, wer die ISO hat, kann ihn lesen.
-- Einstellungen, die zu einem Konto gehören, gelten für das Konto, das sich zuerst anmeldet. Was schon eingeschaltet ist, lässt sich nicht vormerken und deshalb auch nicht einbauen.
-- Vorgemerkte Programme stecken nicht selbst in der ISO. In der Antwortdatei steht nur das Installationspaket. Es öffnet sich nach der ersten Anmeldung in einem eigenen Fenster und braucht Internet. Solange etwas fehlt, bleibt die Verknüpfung „WUT Einrichtung fortsetzen“ auf dem Desktop.
+- Einstellungen, die zu einem Konto gehören, gelten für das Konto, das sich zuerst anmeldet. Programme und Tweaks wählst du direkt auf dieser Seite in einer eigenen Auswahl, auch wenn dieser PC sie schon hat.
+- Die gewählten Programme stecken nicht selbst in der ISO. In der Antwortdatei steht nur das Installationspaket. Es öffnet sich nach der ersten Anmeldung in einem eigenen Fenster und braucht Internet. Solange etwas fehlt, bleibt die Verknüpfung „WUT Einrichtung fortsetzen“ auf dem Desktop.
 - Einen USB-Stick beschreibt WUT nicht. Bring die ISO mit einem Werkzeug deiner Wahl darauf. Dabei wird der Stick gelöscht.
 - Probier die ISO in einer virtuellen Maschine aus, bevor du sie brauchst. Hat das Windows Setup Probleme mit einem Treiber, erstelle die ISO noch einmal ohne Treiber.
 

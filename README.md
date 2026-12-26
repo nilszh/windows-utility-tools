@@ -43,8 +43,8 @@ WUT starts in English. To switch to German, click the gear in the lower left (**
 - **Tweaks:** privacy, ads, File Explorer, taskbar, games, and system
 - **Startup:** choose what starts with Windows. Broken entries, for example ones whose program is gone, are marked and can be cleaned up together. You can delete any entry and bring it back from the history.
 - **Windows apps, Windows Update, Tools, and Cleanup**
-- **Installation package:** save the queued programs, tweaks, and Windows apps as a single .bat for another PC. See [below](#installation-package).
-- **Windows ISO:** download Windows 11 from Microsoft and make your own installation medium from it or from an ISO you already have: without preinstalled apps, with the drivers of this PC, or with the tweaks and programs you queued. See [below](#windows-iso).
+- **Installation package:** choose programs, tweaks, and Windows apps and save them as a single .bat for another PC. See [below](#installation-package).
+- **Windows ISO:** download Windows 11 from Microsoft and make your own installation medium from it or from an ISO you already have: without preinstalled apps, with the drivers of this PC, or with the tweaks and programs you choose. See [below](#windows-iso).
 - **Restore:** create, load, and delete restore points. The program creates one before every change to the system, unless you clear the check box in the confirmation.
 - **Updates:** at startup, the program checks GitHub for a new version and installs it if you want. You can turn this check off. Click the version in the lower left to check manually, install the update, or switch to an older version (0.4.0 or later, 0.7.0 or later in the portable version). The three icons below it lead to the GitHub project, the website, and Ko-fi.
 - **History:** your previous values are backed up before every tweak, and you can restore them. The same goes for deleted startup entries.
@@ -53,13 +53,13 @@ Nothing changes right away. Everything you choose is queued in the lower right a
 
 ## Installation package
 
-“Save as installation package” at the bottom right turns the queued changes into one readable .bat file. It runs on any PC with Windows 11, without WUT. Double-click it, or run it with `/S` to skip its questions.
+On the “Installation package” page, choose what another PC should get. “Save package” turns your selection into one readable .bat file. It runs on any PC with Windows 11, without WUT. Double-click it, or run it with `/S` to skip its questions.
 
 - It asks for administrator rights itself, installs programs through WinGet, and skips what is already there. If something fails, it moves on. It never restarts the PC.
 - Before it changes registry values or services, it saves the old values in a .reg file. Commands, such as turning off hibernation, can't be saved that way, so the log names the command to undo them. The log and the .reg file are in `%ProgramFiles%\WUT Package`.
 - Exit codes: 0 = everything worked, 1 = something failed, 2 = canceled, 3 = not Windows 11.
-- Not included: programs that come straight from the developer or from GitHub, startup entries, updates, uninstalling, cleanup, and undoing tweaks. WUT lists them with the reason before it saves.
-- Only queued changes can go into it. Programs already installed on this PC and tweaks that are already on can't be queued.
+- Not included: programs that come straight from the developer or from GitHub, startup entries, updates, uninstalling, cleanup, and undoing tweaks. Programs that can't go into it are locked in the list, with the reason.
+- It doesn't matter what this PC already has: you can choose programs that are installed here and tweaks that are already on. Choosing changes nothing on this PC and is separate from the queued changes. “Add queued entries” copies those into your selection. WUT forgets the selection when you close it.
 - The file isn't signed, so Windows may show a warning if you download it.
 
 ## Windows ISO
@@ -73,8 +73,8 @@ Let WUT download Windows 11, or choose an original ISO you already have. WUT onl
 - You still choose the drive and the edition yourself in Windows Setup. WUT never adds passwords or product keys.
 - Under “Windows setup” you can choose more, all off by default: create a local account, set up without internet, skip the privacy questions, prevent automatic device encryption, and bypass the hardware check. Microsoft doesn't support the last one, and updates may not arrive.
 - The local account starts without a password. Restart after the first sign-in, and Windows asks for a new one. The account name is in the answer file, so anyone with the ISO can read it.
-- Settings that belong to an account apply to the one that signs in first. Tweaks that are already on can't be queued, so they can't be included either.
-- Queued programs aren't in the ISO themselves. The answer file only contains the installation package, which opens in its own window after the first sign-in and needs the internet. As long as something is missing, the shortcut “WUT finish setup” stays on the desktop.
+- Settings that belong to an account apply to the one that signs in first. You choose programs and tweaks right on this page, with their own selection, even if this PC already has them.
+- The programs you choose aren't in the ISO themselves. The answer file only contains the installation package, which opens in its own window after the first sign-in and needs the internet. As long as something is missing, the shortcut “WUT finish setup” stays on the desktop.
 - WUT doesn't write to USB drives. Use a tool of your choice to put the ISO on one. That erases the USB drive.
 - Try the ISO out in a virtual machine before you need it. If Windows Setup has trouble with a driver, create the ISO again without drivers.
 
