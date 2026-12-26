@@ -29,6 +29,16 @@
 <main id="inhalt" class="breite text" tabindex="-1">
 <h1>Changelog</h1>
 <p>What changed in each version of WUT, newest first. Dates are day-month-year.</p>
+<section class="ausgabe" id="v0.9.0">
+<h2>Version <span class="version">0.9.0</span></h2>
+<p class="datum"><time datetime="2026-12-27">27-12-2026</time></p>
+<ul>
+  <li><strong>Leftovers after uninstalling:</strong> When you uninstall a program, WUT can now look for what it left behind: folders, shortcuts, registry keys, services, scheduled tasks, and firewall rules. Only what clearly belongs to the program is preselected, and you decide what goes. WUT deletes leftovers only after creating a fresh restore point. Folders and shortcuts go to the Recycle Bin, and you can bring the rest back under History. This is new, so look through the list before you delete anything.</li>
+  <li><strong>OP.GG:</strong> It is now under “Launchers &amp; games”. WUT gets it directly from the manufacturer and checks the digital signature before the installer starts.</li>
+  <li><strong>Started from the ZIP:</strong> If you open WUT from inside the ZIP file, it now asks you to extract it first and then closes. Started from there, it would lose its data.</li>
+  <li><strong>Fixed: program list:</strong> If WUT can’t check which programs are installed but WinGet works otherwise, you can now still install programs. WUT also creates its folder for temporary files again if it is missing, and uses another one if the path is too long.</li>
+</ul>
+</section>
 <section class="ausgabe" id="v0.8.0">
 <h2>Version <span class="version">0.8.0</span></h2>
 <p class="datum"><time datetime="2026-12-26">26-12-2026</time></p>
