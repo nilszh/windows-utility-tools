@@ -31,8 +31,7 @@
 <p>What changed in each version of WUT, newest first. Dates are day-month-year.</p>
 <section class="ausgabe" id="v0.7.0">
 <h2>Version <span class="version">0.7.0</span></h2>
-<!-- PLATZHALTER: beim Release durch <time datetime="JJJJ-MM-TT">TT-MM-JJJJ</time> ersetzen, in beiden Sprachen. -->
-<p class="datum"><mark>[PLACEHOLDER: release date, DD-MM-YYYY]</mark></p>
+<p class="datum"><time datetime="2026-12-26">26-12-2026</time></p>
 <ul>
   <li><strong>See what a change does:</strong> the list of queued changes at the bottom right is a little larger, and every entry now has a “Details” button. It tells you in plain words what happens when you apply the change, with the technical data below. WUT shows the same explanation when it asks you to confirm.</li>
   <li><strong>Settings behind a gear:</strong> you now open the settings with the gear in the lower left, to the right of the icons for GitHub, the website, and Ko-fi. The menu entry under “Your PC” is gone.</li>
@@ -43,10 +42,11 @@
   <li><strong>Size:</strong> make everything in WUT smaller or larger in the settings, from 80% to 200%, on top of the scaling in Windows. Ctrl + plus, Ctrl + minus, and Ctrl + mouse wheel work on every page, and Ctrl + 0 always goes back to 100%.</li>
   <li><strong>Accessibility:</strong> the settings now have a high-contrast option, a switch that always turns off animations, and a stronger focus frame. If a contrast theme is on in Windows, WUT uses its colors.</li>
   <li><strong>Keyboard and screen readers:</strong> you can reach everything with the keyboard, and the focus stays where you were. F6 moves between menu, page, and queued changes. Screen readers now get headings, clear names, progress, and results. This also applies to the setup.</li>
-  <li><strong>Windows setup in your ISO:</strong> the “Windows ISO” page has five new options, all off by default. Create a local account instead of using a Microsoft account, set up Windows without internet, skip the privacy questions, prevent automatic device encryption, or bypass the hardware check. WUT tells you what each one means before it creates the ISO. The ISO never contains a password. Windows asks you to set one after the first restart.</li>
+  <li><strong>Windows setup in your ISO:</strong> the “Windows ISO” page has five new options, all off by default. Create a local account instead of using a Microsoft account, set up Windows without internet, skip the privacy questions, prevent automatic device encryption, or bypass the hardware check. WUT tells you what each one means before it creates the ISO. The ISO never contains a password. Windows asks you to set one after the first restart. We haven’t installed Windows from an ISO made with this version yet, so try it in a virtual machine first.</li>
   <li><strong>Installation package:</strong> save what you queued as a single .bat file and run it on another PC with Windows 11, without WUT. It installs your programs, removes Windows apps, and turns on tweaks one after another. If something fails, it moves on, and at the end you see what worked. Before you save, WUT shows what goes into the package and what doesn’t.</li>
   <li><strong>Programs in your ISO:</strong> WUT can include the programs you queued. After the first sign-in, Windows installs them in a window of their own, which needs the internet. If something is missing, a shortcut on the desktop lets you try again.</li>
   <li><strong>Download Windows 11:</strong> the “Windows ISO” page now gets Windows 11 directly from Microsoft. Choose the language and x64 or ARM64, and WUT downloads the file, checks it, and builds a complete ISO from it. You can keep using WUT meanwhile, stop at any time, and continue later, even after a restart. This needs about 25 GB of free space, and only the ISO remains.</li>
+  <li><strong>Fixed:</strong> on a freshly installed Windows the program list could stay locked because WinGet was not ready yet. WUT now tries again by itself, and there is a “Try again” button.</li>
   <li><strong>Fixed:</strong> updates failed for a few programs, such as Opera GX, with “No installed package found”. WUT now finds them by their entry in Windows.</li>
   <li><strong>One update for all:</strong> WUT updates itself no matter how you use it. The settings now show which kind you have and where its data is.</li>
 </ul>
