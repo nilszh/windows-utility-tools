@@ -944,9 +944,67 @@ namespace WinUtilityTools
             Ist(weg.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).OrderBy(x => x).SequenceEqual(ap.Select(a => "WEG " + a).OrderBy(x => x)), "genau die Apps aus der Liste: " + weg);
         }
 
+        static void Kontonamen()
+        {
+            foreach (var s in new[] { "Max", "Max Muster", "Jörg Müßig", "Zoë", "O'Neil", "A&B", "M. Muster", ".max", "max-1_2", "a!b^c$(d)", "日本", "12345678901234567890", "Administrator2", "Gastgeber", "Common", "Com10" }) Ist(WindowsIso.KontoFehler(s) == null, "Kontoname erlaubt: " + s + ": " + WindowsIso.KontoFehler(s));
+            Action<string, string> falsch = (text, namen) => { foreach (var s in namen.Split('~')) { var f = WindowsIso.KontoFehler(s) ?? ""; Ist(f.Contains(text), "Kontoname abgelehnt: „" + s + "“: " + f); var zu = false; try { WindowsIso.Antwortdatei(new IsoWahl { Konto = s }, "amd64"); } catch (ArgumentException x) { zu = x.Message == f; } Ist(zu, "auch beim Erstellen abgelehnt, ohne den Namen zu nennen: " + s); } };
+            falsch(T("Enter a name", "Gib einen Namen"), "~ ~   "); Ist(WindowsIso.KontoFehler(null) != null, "ohne Namen");
+            falsch(T("space", "Leerzeichen"), " Max~Max ~ Max "); falsch(T("up to 20", "höchstens 20"), "123456789012345678901~" + new string('x', 300));
+            falsch(T("aren't allowed", "nicht erlaubt"), string.Join("~", "\"/\\[]:;|=,+*?<>@%".Select(c => "a" + c + "b")) + "~\" & calc & \"~</Name>~%TEMP%~a\" /add");
+            falsch(T("invisible characters", "unsichtbaren Zeichen"), "a\nb~a\tb~a\0b~a\u200Eb~a\u00A0b~Max😀~a\uD800b~a\uE000b"); falsch(T("period", "Punkt"), "Max.~..~.");
+            falsch(T("Windows uses this name", "verwendet Windows selbst"), "NONE~none~Administrator~administrator~GUEST~Gast~DefaultAccount~WDAGUtilityAccount~defaultuser0~System~Local Service~Administratoren~Benutzer~Gäste~Users~Jeder~Public~Default~con~NUL~com1~LPT9~COM²~nul.txt~Con .a");
+        }
+
+        // Jede Option der Windows-Einrichtung einzeln und alle Kombinationen: genau die eigenen Einträge, alles andere wie ohne sie.
+        static void Einrichtungsdatei()
+        {
+            System.Xml.Linq.XNamespace n = "urn:schemas-microsoft-com:unattend", wcm = "http://schemas.microsoft.com/WMIConfig/2002/State"; var tw = Json.Lade<Dictionary<string, Tweak[]>>("tweaks.json").Where(g => g.Key != "Windows Update").SelectMany(g => g.Value).ToArray(); var ap = Json.Lade<string[][]>("windows-apps.json").Select(a => a[0]).ToArray();
+            Func<IsoWahl, string, System.Xml.Linq.XElement> lies = (w, arch) => { using (var r = System.Xml.XmlReader.Create(new StringReader(WindowsIso.Antwortdatei(w, arch)))) return System.Xml.Linq.XDocument.Load(r).Root; };
+            Func<System.Xml.Linq.XElement, string, string, List<string>> befehle = (x, pass, feld) => x.Elements().Where(e => e.Attribute("pass").Value == pass).SelectMany(e => e.Descendants(n + feld)).Select(e => e.Value).ToList();
+            const string anfang = "reg.exe add \"HKLM\\"; var labor = new[] { "TPM", "SecureBoot", "CPU", "RAM", "Storage" }.Select(p => anfang + "SYSTEM\\Setup\\LabConfig\" /v \"Bypass" + p + "Check\" /t REG_DWORD /d \"1\" /f").ToList();
+            var netz = anfang + "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\OOBE\" /v \"BypassNRO\" /t REG_DWORD /d \"1\" /f"; var klar = anfang + "SYSTEM\\CurrentControlSet\\Control\\BitLocker\" /v \"PreventDeviceEncryption\" /t REG_DWORD /d \"1\" /f"; var fragen = anfang + "SOFTWARE\\Policies\\Microsoft\\Windows\\OOBE\" /v \"DisablePrivacyExperience\" /t REG_DWORD /d \"1\" /f";
+            var antworten = new[] { "werbeid", "angepasst", "eingabedaten" }.SelectMany(id => tw.Single(t => t.id == id).reg).Select(r => WindowsIso.RegBefehl(RegEintrag.Lies(r))).ToList(); Ist(antworten.Count == 4 && antworten.All(b => b.Contains("HKCU\\")), "persönliche Antworten: " + antworten.Count);
+            foreach (var arch in new[] { "amd64", "arm64" }) foreach (var mitRest in new[] { false, true })
+            {
+                var ohne = lies(new IsoWahl { Apps = mitRest ? ap : new string[0], Tweaks = mitRest ? tw : new Tweak[0] }, arch); Ist(!ohne.Descendants(n + "OOBE").Any() && !ohne.Descendants(n + "UserAccounts").Any(), "ohne Optionen wie bisher");
+                for (int k = 1; k < 32; k++)
+                {
+                    bool konto = (k & 1) > 0, offline = (k & 2) > 0, daten = (k & 4) > 0, verschl = (k & 8) > 0, hardware = (k & 16) > 0; var wo = arch + (mitRest ? ", mit Apps und Tweaks, " : ", ") + k; const string name = "Jörg & O'Neil";
+                    var w = new IsoWahl { Apps = mitRest ? ap : new string[0], Tweaks = mitRest ? tw : new Tweak[0], Konto = konto ? name : null, OhneInternet = offline, Datenschutz = daten, OhneVerschluesselung = verschl, OhnePruefung = hardware }; Ist(w.Einrichtung && w.Antwort, "schreibt eine Antwortdatei, " + wo);
+                    var roh = WindowsIso.Antwortdatei(w, arch); var x = lies(w, arch); var pe = befehle(x, "windowsPE", "Path"); var system = befehle(x, "specialize", "Path"); var anmeldung = befehle(x, "oobeSystem", "CommandLine");
+                    var soll = new List<string> { "windowsPE" }; if (mitRest || offline || daten || verschl) soll.Add("specialize"); if (mitRest || konto || daten) soll.Add("oobeSystem"); Ist(x.Elements().Select(e => e.Attribute("pass").Value).SequenceEqual(soll), "Abschnitte, " + wo); Ist(x.Elements().All(e => e.Elements().Count() == 1) && x.Descendants(n + "component").All(e => e.Attribute("processorArchitecture").Value == arch), "eine Komponente je Abschnitt, " + wo);
+                    Ist(pe.SequenceEqual(hardware ? labor : new List<string>()) && x.Elements().First().Descendants(n + "UseConfigurationSet").Single().Value == "false", "Hardwareprüfung vor der Installation, " + wo);
+                    Ist(system.Count(b => b == netz) == (offline ? 1 : 0) && system.Count(b => b == fragen) == (daten ? 1 : 0) && system.Count(b => b == klar) == (verschl || mitRest ? 1 : 0), "Werte für das ganze Windows, keiner doppelt, " + wo);
+                    var ohneSystem = befehle(ohne, "specialize", "Path"); Ist(ohneSystem.All(system.Contains) && system.Count == ohneSystem.Count + (offline ? 1 : 0) + (daten ? 1 : 0) + (verschl && !mitRest ? 1 : 0), "Apps und Tweaks bleiben vollständig, " + wo);
+                    var gruppen = string.Join("\n", anmeldung); Ist(antworten.All(b => Regex.Matches(gruppen, Regex.Escape(b)).Count == (daten || mitRest ? 1 : 0)), "sparsame Antworten für das Konto, " + wo); if (mitRest) foreach (var r in tw.SelectMany(t => t.reg ?? new string[0]).Select(RegEintrag.Lies).Where(r => r.Pfad.StartsWith("HKCU"))) Ist(gruppen.Contains(WindowsIso.RegBefehl(r)), "Tweak bleibt, " + wo + ": " + r.Name);
+                    var seiten = x.Descendants(n + "OOBE").SelectMany(e => e.Elements()).Select(e => e.Name.LocalName + "=" + e.Value).ToList(); Ist(seiten.SequenceEqual(new[] { konto ? "HideOnlineAccountScreens=true" : null, daten ? "ProtectYourPC=3" : null }.Where(s => s != null)), "Seiten der Einrichtung, " + wo + ": " + string.Join("|", seiten));
+                    if (konto)
+                    {
+                        var a = x.Descendants(n + "LocalAccount").Single(); Ist(a.Attribute(wcm + "action").Value == "add" && string.Join("|", a.Elements().Select(e => e.Name.LocalName)) == "Password|Group|Name" && a.Element(n + "Name").Value == name && a.Element(n + "Group").Value == "Administrators" && a.Parent.Name == n + "LocalAccounts" && a.Parent.Parent.Name == n + "UserAccounts", "Konto mit Administratorrechten, " + wo);
+                        Ist(anmeldung[0] == "net.exe accounts /maxpwage:unlimited" && anmeldung[1] == "net.exe user \"" + name + "\" /logonpasswordchg:yes" && anmeldung.Count(b => b.StartsWith("net.exe")) == 2, "Windows verlangt ein Kennwort, zuerst vor allen anderen Befehlen, " + wo);
+                        Ist(roh.Contains("<Name>Jörg &amp; O'Neil</Name>") && Regex.Matches(roh, "O'Neil").Count == 2, "Name maskiert und nur an zwei Stellen, " + wo); Ist(string.Join("|", x.Elements().Last().Elements().Single().Elements().Select(e => e.Name.LocalName)) == "OOBE|UserAccounts|FirstLogonCommands", "Reihenfolge der Einrichtung, " + wo);
+                    }
+                    else Ist(!x.Descendants(n + "UserAccounts").Any() && !gruppen.Contains("net.exe"), "kein Konto, " + wo);
+                    // Kein Kennwort, kein Datenträger, keine automatische Anmeldung, kein Schlüssel, keine Lizenz.
+                    Ist(x.Descendants(n + "Password").Count() == (konto ? 1 : 0) && x.Descendants(n + "Password").All(e => e.Element(n + "Value").Value == "" && e.Element(n + "PlainText").Value == "true"), "kein Kennwort in der Datei, " + wo);
+                    var erlaubt = "unattend settings component UseConfigurationSet RunSynchronous RunSynchronousCommand FirstLogonCommands SynchronousCommand Order Path CommandLine OOBE HideOnlineAccountScreens ProtectYourPC UserAccounts LocalAccounts LocalAccount Password Value PlainText Group Name".Split(' '); Ist(x.DescendantsAndSelf().All(e => e.Name.Namespace == n && erlaubt.Contains(e.Name.LocalName)), "nur bekannte Einträge, " + wo);
+                    Ist(!Regex.IsMatch(roh, @"DiskConfiguration|ImageInstall|InstallTo|ProductKey|AcceptEula|AutoLogon|AdministratorPassword|diskpart|format(\.com|-volume)|clear-disk|remove-partition|SkipMachineOOBE|reg(\.exe)? (load|save|restore|copy|unload|delete)", RegexOptions.IgnoreCase), "keine Laufwerke, keine automatische Anmeldung, " + wo);
+                    Ist(pe.Concat(system).All(b => b.Length <= 259) && anmeldung.All(b => b.Length <= 1024), "Höchstlängen, " + wo); foreach (var e in x.Descendants().Where(e => e.Name.LocalName == "RunSynchronous" || e.Name.LocalName == "FirstLogonCommands")) Ist(e.Elements().Select(c => (int)c.Element(n + "Order")).SequenceEqual(Enumerable.Range(1, e.Elements().Count())), "Reihenfolge, " + wo);
+                }
+            }
+            // Ein Name mit allen erlaubten Sonderzeichen kommt als ein einziges Argument an. Nur ausgegeben, kein Konto wird geändert.
+            foreach (var name in new[] { "Jörg & O'Neil", "a!b^c$(d)`e#~{}", "&calc&", "12345678901234567890" })
+            {
+                var b = befehle(lies(new IsoWahl { Konto = name }, "amd64"), "oobeSystem", "CommandLine")[1]; int zahl; var z = CommandLineToArgvW(b, out zahl); var teile = Enumerable.Range(0, zahl).Select(i => System.Runtime.InteropServices.Marshal.PtrToStringUni(System.Runtime.InteropServices.Marshal.ReadIntPtr(z, i * IntPtr.Size))).ToArray(); LocalFree(z);
+                Ist(teile.SequenceEqual(new[] { "net.exe", "user", name, "/logonpasswordchg:yes" }), "Name ist genau ein Argument: " + string.Join("|", teile));
+            }
+        }
+        [System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern IntPtr CommandLineToArgvW(string s, out int n);
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern IntPtr LocalFree(IntPtr p);
+
         static void Isos()
         {
-            Antworten();
+            Antworten(); Kontonamen(); Einrichtungsdatei();
             var o = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "wut-isotest-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(o); Func<string, string> nach = d => System.IO.Path.Combine(o, d); var frei = WindowsIso.Frei; var export = WindowsIso.ExportiereTreiber;
             Func<string> reste = () => string.Join("|", Directory.GetFileSystemEntries(o).Select(System.IO.Path.GetFileName).Where(x => x.EndsWith(".tmp")).Concat(Directory.GetDirectories(System.IO.Path.GetTempPath(), "wut-iso-*").Select(System.IO.Path.GetFileName)));
             WindowsIso.ExportiereTreiber = (z, h) => { throw new InvalidOperationException("Tests exportieren keine echten Treiber."); };
@@ -986,6 +1044,13 @@ namespace WinUtilityTools
                 schlecht("eigene ISO nicht noch einmal", schon, () => WindowsIso.Pruefe(ziel));
                 TestIso(nach("groesser.iso"), arm); WindowsIso.Erstelle(nach("groesser.iso"), nach("arm-neu.iso"), false, new IsoWahl { Apps = wahl.Apps }, z => { }, a => { }, nie); using (var l = new IsoLeser(nach("arm-neu.iso"))) Ist(l.Starts().Count == 1 && l.Starts()[0].Plattform == 0xEF && System.Text.Encoding.UTF8.GetString(l.Lies(l.Dateien["Autounattend.xml"])).Contains("\"arm64\""), "ARM startet nur über UEFI");
                 if (!Sprache.Deutsch) Eingebunden(ziel, inhalt);
+                // Nur Optionen der Einrichtung, ohne Apps und Tweaks: Die Antwortdatei muss trotzdem in die ISO.
+                foreach (var q in new[] { "Quelle.iso", "arm.iso" }) foreach (var w in new[] { new IsoWahl { OhnePruefung = true }, new IsoWahl { Konto = "Jörg & Söhne", OhneInternet = true, Datenschutz = true, OhneVerschluesselung = true, OhnePruefung = true } })
+                {
+                    WindowsIso.Erstelle(nach(q), nach("einrichtung.iso"), true, w, z => { }, a => { }, nie); var arch = q == "arm.iso" ? "arm64" : "amd64"; using (var l = new IsoLeser(nach("einrichtung.iso"))) Ist(System.Text.Encoding.UTF8.GetString(l.Lies(l.Dateien["Autounattend.xml"])) == WindowsIso.Antwortdatei(w, arch), "Einrichtung in der ISO, " + arch); Ist(Summe(quelle) == davor, "Original unverändert, " + arch);
+                }
+                WindowsIso.Erstelle(quelle, nach("einrichtung.iso"), true, new IsoWahl(), z => { }, a => { }, nie); using (var l = new IsoLeser(nach("einrichtung.iso"))) Ist(!l.Dateien.ContainsKey("Autounattend.xml"), "ohne Auswahl keine Antwortdatei");
+                { var protokolliert = false; try { WindowsIso.Erstelle(quelle, nach("einrichtung2.iso"), false, new IsoWahl { Konto = "Geheim%Name" }, z => { }, a => { }, nie); } catch (ArgumentException x) { protokolliert = x.ToString().Contains("Geheim"); } Ist(!protokolliert && !File.Exists(nach("einrichtung2.iso")) && reste() == "", "falscher Name: keine ISO, Name nicht in der Meldung"); }
 
                 // Nichts Falsches überschreiben
                 var selbst = T("can't replace the original", "darf das Original nicht ersetzen"); foreach (var z in new[] { quelle, quelle.ToUpperInvariant(), nach(@"x\..\Quelle.iso") }) schlecht("Quelle gleich Ziel", selbst, () => baue(z, true, nie));
@@ -1038,6 +1103,7 @@ namespace WinUtilityTools
                 Klick(f, tweaks); Klick(f, treiber); Knips(f, bild("seite")); Klick(f, erstellen); Ist(offen.All(t => Steht(f, t.Text) && Steht(f, Fenster.RisikoText(t.risiko))) && Steht(f, T("Nothing changes on this PC", "An diesem PC ändert sich nichts")) && Fokus(f) == erstellen, "Nachfrage mit Warnung zu riskanten Tweaks"); Knips(f, bild("nachfrage")); Klick(f, abbrechen); Klick(f, treiber);
                 Klick(f, erstellen); los(); warteAuf(T("The new ISO is ready.", "Die neue ISO ist fertig.")); Knips(f, bild("fertig")); ziele.Clear(); Klick(f, T("Open folder", "Ordner öffnen")); Pumpe(100); Ist(ziele.SequenceEqual(new[] { o }), "Ordner geöffnet: " + string.Join("|", ziele));
                 using (var l = new IsoLeser(ziel)) { var a = System.Text.Encoding.UTF8.GetString(l.Lies(l.Dateien["Autounattend.xml"])); Ist(offen.All(t => a.Contains(RegEintrag.Lies(t.reg[0]).Name)) && a.Contains("Clipchamp.Clipchamp") && !l.Dateien.Keys.Any(k => k.StartsWith("$")), "Auswahl steht in der ISO"); } Ist(Steht(f, T("2 changes", "2 Änderungen")), "Tweaks bleiben vorgemerkt");
+                Einrichtungsablauf(f, ziel, bild, los, warteAuf);
                 // Abbrechen im laufenden Vorgang: vorhandene Datei bleibt.
                 var vorher = Summe(ziel); WindowsIso.Frei = x => { while (!stoppGedrueckt) System.Threading.Thread.Sleep(20); return long.MaxValue; }; stoppGedrueckt = false; Klick(f, erstellen); Ist(Steht(f, T("This file will be replaced", "Diese Datei wird ersetzt")), "Nachfrage vor dem Ersetzen"); los(); Pumpe(300); Ist(Steht(f, T("Creating ISO", "ISO wird erstellt")), "Fortschritt"); Knips(f, bild("laeuft")); Klick(f, abbrechen); Ist(Steht(f, T("Cancelling …", "Wird abgebrochen …")), "Abbrechen angenommen"); stoppGedrueckt = true;
                 warteAuf(T("Cancelled. The unfinished file", "Abgebrochen. Die unfertige Datei")); Ist(Summe(ziel) == vorher && Directory.GetFiles(o).Length == 3, "abgebrochen: alte Datei bleibt, nichts Halbes daneben"); Pumpe(200);
@@ -1045,6 +1111,31 @@ namespace WinUtilityTools
                 Klick(f, T("2 changes queued", "2 Änderungen vorgemerkt")); Klick(f, T("Discard all", "Alle verwerfen")); Pumpe(150); Ist(!Haken(f, tweaks).IsEnabled, "ohne Auftrag keine Tweaks");
             }
             finally { stoppGedrueckt = true; WindowsIso.Frei = frei; WindowsIso.ExportiereTreiber = export; f.oeffne = alt; f.isoQuelle = f.isoZiel = null; f.iso = null; Directory.Delete(o, true); }
+        }
+        internal static string[] Einrichtungsoptionen { get { return new[] { T("Create a local account", "Lokales Konto anlegen"), T("Set up without internet", "Ohne Internet einrichten"), T("Skip privacy questions", "Datenschutzfragen überspringen"), T("Prevent automatic device encryption", "Automatische Geräteverschlüsselung verhindern"), T("Bypass the hardware check", "Hardwareprüfung umgehen") }; } }
+        internal static System.Windows.Controls.TextBox Kontofeld(Fenster f) { return Alle<System.Windows.Controls.TextBox>(f).FirstOrDefault(x => x.IsVisible && System.Windows.Automation.AutomationProperties.GetName(x) == T("Account name", "Kontoname")); }
+        // Die Optionen der Windows-Einrichtung auf der Seite, in der Nachfrage und in der fertigen ISO.
+        static void Einrichtungsablauf(Fenster f, string ziel, Func<string, string> bild, Action los, Action<string> warteAuf)
+        {
+            var o = Einrichtungsoptionen; string erstellen = T("Create ISO", "ISO erstellen"), abbrechen = T("Cancel", "Abbrechen"), apps = T("Leave out preinstalled apps", "Vorinstallierte Apps weglassen"), tweaks = T("Include queued tweaks", "Vorgemerkte Tweaks einbauen"), leer = T("Enter a name for the account.", "Gib einen Namen für das Konto ein.");
+            Ist(o.All(x => Haken(f, x) != null && Haken(f, x).IsChecked == false && Haken(f, x).IsEnabled) && Kontofeld(f) == null, "Einrichtung: alles aus, kein Namensfeld"); Klick(f, erstellen); Ist(!o.Any(x => Alle<System.Windows.Controls.TextBlock>(f).Count(t => t.IsVisible && t.Text == x) > 1), "Nachfrage nennt keine nicht gewählte Option"); Klick(f, abbrechen);
+            Klick(f, o[1]); Klick(f, erstellen); Ist(Alle<System.Windows.Controls.TextBlock>(f).Count(t => t.IsVisible && t.Text.Contains(T("Windows then asks for a name itself", "fragt Windows danach selbst nach einem Namen"))) == 2, "ohne Konto erklärt die Nachfrage, dass Windows nach einem Namen fragt"); Klick(f, abbrechen); Klick(f, o[1]);
+            // Jede Option für sich reicht für eine neue ISO. Nur das Konto braucht erst einen Namen.
+            Klick(f, apps); Klick(f, tweaks); Ist(!Da(f, erstellen), "nichts gewählt"); foreach (var x in o) { Klick(f, x); Ist(Da(f, erstellen) == (x != o[0]), "allein wählbar: " + x); Klick(f, x); Ist(!Da(f, erstellen), "wieder aus: " + x); }
+            Klick(f, o[0]); Pumpe(80); var feld = Kontofeld(f); Ist(feld != null && Steht(f, leer), "Namensfeld mit Hinweis"); var gesagt = new List<string>(); var echt = Zugang.Gesagt; Zugang.Gesagt = gesagt.Add;
+            try
+            {
+                foreach (var x in new[] { Tuple.Create("Max<", T("aren't allowed", "nicht erlaubt")), Tuple.Create("Administrator", T("Windows uses this name", "verwendet Windows selbst")), Tuple.Create(new string('a', 21), T("too long", "zu lang")), Tuple.Create("Max.", T("end with a period", "Punkt enden")) }) { feld.Text = x.Item1; Pumpe(80); Ist(Steht(f, x.Item2) && !Da(f, erstellen) && System.Windows.Automation.AutomationProperties.GetHelpText(feld).Contains(x.Item2) && gesagt.Any(s => s.Contains(x.Item2)), "sofort gemeldet, auch dem Vorleseprogramm: " + x.Item1); }
+                Knips(f, bild("konto-falsch")); feld.Text = " Max Muster "; Pumpe(80); Ist(Da(f, erstellen) && !Steht(f, T("end with a period", "Punkt enden")) && System.Windows.Automation.AutomationProperties.GetHelpText(feld) == "", "gültiger Name, Leerzeichen am Rand zählen nicht");
+            }
+            finally { Zugang.Gesagt = echt; }
+            f.Oeffne("Tweaks"); Pumpe(80); f.Oeffne("Windows-ISO"); Pumpe(80); Ist(Kontofeld(f) != null && Kontofeld(f).Text == "Max Muster" && Da(f, erstellen), "Name bleibt in dieser Sitzung gemerkt"); foreach (var x in o.Skip(1)) Klick(f, x);
+            Klick(f, erstellen); Ist(o.All(x => Alle<System.Windows.Controls.TextBlock>(f).Count(t => t.IsVisible && t.Text == x) == 2) && Alle<System.Windows.Controls.TextBlock>(f).Any(t => t.Text == "Max Muster"), "Nachfrage nennt jede Option und den Namen");
+            foreach (var x in new[] { T("asks for a new password", "verlangt Windows ein neues"), T("anyone can use the PC", "kommt jeder an den PC"), T("“I don't have internet”", "„Ich habe kein Internet“"), T("Check SmartScreen", "Prüfe danach SmartScreen"), T("your data is less protected", "sind deine Daten weniger geschützt"), T("Microsoft doesn't support this", "Microsoft unterstützt das nicht"), T("You choose the drive and the edition yourself", "Laufwerk und Edition wählst du") }) Ist(Steht(f, x), "Folge genannt: " + x);
+            Ist(Alle<System.Windows.Controls.TextBlock>(f).Count(t => t.IsVisible && t.Text.Contains(T("Windows then asks for a name itself", "fragt Windows danach selbst nach einem Namen"))) == 1, "mit Konto steht das nur auf der Seite"); Knips(f, bild("einrichtung")); los(); warteAuf(T("The new ISO is ready.", "Die neue ISO ist fertig.")); Klick(f, T("Close", "Schließen"));
+            using (var l = new IsoLeser(ziel)) Ist(System.Text.Encoding.UTF8.GetString(l.Lies(l.Dateien["Autounattend.xml"])) == WindowsIso.Antwortdatei(new IsoWahl { Konto = "Max Muster", OhneInternet = true, Datenschutz = true, OhneVerschluesselung = true, OhnePruefung = true }, "amd64"), "Auswahl der Einrichtung steht in der ISO");
+            var ort = Fenster.Einstellungen.Substring(5); using (var k = Registry.CurrentUser.OpenSubKey(ort)) Ist(!k.GetValueNames().Any(v => (k.GetValue(v) + "").Contains("Muster")), "Name steht in keiner Einstellung");
+            foreach (var x in o) Klick(f, x); Klick(f, apps); Klick(f, tweaks); Ist(Kontofeld(f) == null && Da(f, erstellen), "wieder wie vorher");
         }
         static volatile bool stoppGedrueckt; // hält das Erstellen an, bis der Test auf Abbrechen gedrückt hat
 
@@ -1076,6 +1167,8 @@ namespace WinUtilityTools
             foreach (var h in stil == "technik" ? new[] { "dark" } : new[] { "light", "dark" })
             {
                 f.Stelle(stil, "Türkis", h, false); f.Oeffne("Windows-ISO"); Pumpe(120); var c = Haken(f, T("Include queued tweaks", "Vorgemerkte Tweaks einbauen")); Ist(c != null && !c.IsEnabled && c.IsChecked == false && Haken(f, T("Leave out preinstalled apps", "Vorinstallierte Apps weglassen")).IsChecked == true && Haken(f, T("Include the drivers of this PC", "Treiber dieses PCs übernehmen")).IsChecked == false, "ISO: Vorauswahl wie im Mockup"); Knips(f, System.IO.Path.Combine(ordner, "iso-" + stil + "-" + h + ".png"));
+                // Mit allen Optionen der Einrichtung, in einem hohen Fenster ganz zu sehen.
+                f.Height = 1500; foreach (var x in Einrichtungsoptionen) Klick(f, x); Kontofeld(f).Text = "Max Muster"; Pumpe(150); Lesbar(f, "einrichtung-" + stil + "-" + h); Knips(f, System.IO.Path.Combine(ordner, "einrichtung-" + stil + "-" + h + ".png")); foreach (var x in Einrichtungsoptionen) Klick(f, x); Ist(Kontofeld(f) == null, "Namensfeld wieder zu"); f.Height = 800; Pumpe(100);
             }
             // Jede Seite im kleinsten Fenster.
             f.Width = f.MinWidth; f.Height = f.MinHeight; foreach (var n in f.SeitenNamen) { f.Oeffne(n); Pumpe(120); Knips(f, System.IO.Path.Combine(ordner, "klein-" + n + ".png")); } f.Width = 1240; f.Height = 800;
@@ -1144,7 +1237,7 @@ namespace WinUtilityTools
                 Ist(orte.All(o => !orte.Any(p => p != o && p.IntersectsWith(o))), "Abstand zwischen den Boxen: " + seite);
             }
             // Ohne eigene Rahmen im Rahmen: ein einzelner Eintrag auf einer Fläche.
-            f.Oeffne("Windows-ISO"); Pumpe(150); Ist(boxen().Count == (bild.Contains("technik") ? 3 : 5), "kein doppelter Rahmen um einzelne Karten");
+            f.Oeffne("Windows-ISO"); Pumpe(150); Ist(boxen().Count == (bild.Contains("technik") ? 8 : 10), "kein doppelter Rahmen um einzelne Karten");
 
             // Windows-Apps
             f.Oeffne("Windows-Apps"); Pumpe(200); Ist(Steht(f, T("Remove Windows apps", "Windows-Apps entfernen")) && warnung(T("removed for all users. You can get them back from the Microsoft Store.", "für alle Benutzer entfernt. Über den Microsoft Store bekommst du sie zurück.")), "Windows-Apps als Entfernen gekennzeichnet");

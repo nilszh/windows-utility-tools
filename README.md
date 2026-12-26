@@ -46,7 +46,9 @@ Nothing changes right away. Everything you choose is queued in the lower right a
 Download the original ISO from Microsoft and choose it in WUT. WUT only reads it and saves the result as a new ISO file.
 
 - The new ISO holds the same files as the original, plus an answer file for Windows Setup (`Autounattend.xml`) and, if you want, your drivers in `$WinPEDriver$`.
-- You still choose the drive, the edition, and the account yourself in Windows Setup. WUT doesn't bypass any hardware requirements and doesn't add passwords or product keys.
+- You still choose the drive and the edition yourself in Windows Setup. WUT never adds passwords or product keys.
+- Under “Windows setup” you can choose more, all off by default: create a local account, set up without internet, skip the privacy questions, prevent automatic device encryption, and bypass the hardware check. Microsoft doesn't support the last one, and updates may not arrive.
+- The local account starts without a password. Restart after the first sign-in, and Windows asks for a new one. The account name is in the answer file, so anyone with the ISO can read it.
 - Settings that belong to an account apply to the one that signs in first. Tweaks that are already on can't be queued, so they can't be included either.
 - WUT doesn't write to USB drives. Use a tool of your choice to put the ISO on one. That erases the USB drive.
 - Try the ISO out in a virtual machine before you need it. If Windows Setup has trouble with a driver, create the ISO again without drivers.

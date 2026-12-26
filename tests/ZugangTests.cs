@@ -106,6 +106,9 @@ namespace WinUtilityTools
             Beispiele(f); f.AllesAuf();
 
             Merken(f); Kuerzelprobe(f); Farbwechsel(f, stil); Rundgang(f, stil);
+            // Ab hier mit allen Optionen der Windows-Einrichtung, damit auch das Namensfeld überall geprüft wird. Dazu noch einmal der Rundgang und die Meldung bei einem falschen Namen.
+            f.Oeffne("Windows-ISO"); Pumpe(50); foreach (var x in Einrichtungsoptionen) Klick(f, x); Pumpe(50); Kontofehler(f, stil, helligkeiten, datei); Kontofeld(f).Text = "Max Muster"; Pumpe(50); Namen(f, "Windows-ISO mit Einrichtung"); Kreis(f, "Windows-ISO mit Einrichtung", false);
+            Ist(Alle<TextBlock>(f).Count(x => x.IsVisible && AutomationProperties.GetHeadingLevel(x) == AutomationHeadingLevel.Level3) == 1, "Windows-Einrichtung ist eine Überschrift"); foreach (var x in Einrichtungsoptionen) Ist(AutomationProperties.GetHelpText(Haken(f, x)).Length > 30, "Folge für Vorleseprogramme: " + x);
             // Jede Seite in jeder Größe, im üblichen und im kleinsten Fenster auf einem kleinen Notebook.
             foreach (var g in new[] { 80, 100, 150, 200 }) foreach (var klein in new[] { false, true })
             {
@@ -201,6 +204,15 @@ namespace WinUtilityTools
             {
                 f.Oeffne(n); Pumpe(50); Namen(f, n); Kreis(f, n, false); var h = Alle<TextBlock>(f).Where(x => x.IsVisible && AutomationProperties.GetHeadingLevel(x) == AutomationHeadingLevel.Level1).ToList(); Ist(h.Count == 1, "eine Hauptüberschrift auf " + n + ": " + h.Count);
             }
+        }
+        // Die Meldung zum Kontonamen: Fokus bleibt im Feld, Leertaste schaltet, alles lesbar in jeder Größe und mit hohem Kontrast.
+        static void Kontofehler(Fenster f, string stil, string[] helligkeiten, Func<string, string> datei)
+        {
+            var feld = Kontofeld(f); feld.Focus(); feld.Text = "Max%"; Pumpe(80); Ist(FocusManager.GetFocusedElement(f) == feld && feld.IsVisible, "Fokus bleibt beim Tippen im Feld"); Ist(AutomationProperties.GetIsRequiredForForm(feld) && AutomationProperties.GetHelpText(feld) != "", "Feld nennt den Fehler"); Namen(f, "Kontoname falsch");
+            foreach (var g in new[] { 80, 100, 150, 200 }) { Bildschirm(f, new Size(1366, 728)); f.StelleGroesse(g, false); f.Width = f.MinWidth; f.Height = f.MinHeight; Pumpe(80); Lesbar(f, "kontoname-" + g); Drin(f, "kontoname-" + g); Kontofeld(f).BringIntoView(); Pumpe(80); if (g == 200) KnipsGross(f, datei(stil + "-kontoname-200")); }
+            Bildschirm(f, new Size(2560, 1400)); f.StelleGroesse(100, false); f.Width = 1240; f.Height = 800;
+            foreach (var h in helligkeiten) { f.Stelle(stil, "Türkis", h, false); Pumpe(50); Textfarben(f, 4.5, "kontoname-" + stil + "-" + h); f.StelleZugang(true, null, null, false); Pumpe(50); Textfarben(f, 7, "kontoname-kontrast-" + stil + "-" + h); Kontofeld(f).BringIntoView(); Pumpe(80); KnipsGross(f, datei("kontrast-" + stil + "-" + h + "-kontoname")); f.StelleZugang(false, null, null, false); }
+            f.Stelle(stil, "Türkis", helligkeiten[0], false); Pumpe(50);
         }
         // Was gerade bedienbar ist: Nachfrage, Versionsmenü oder das ganze Fenster.
         static FrameworkElement Raum(Fenster f)

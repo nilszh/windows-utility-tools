@@ -1,6 +1,7 @@
 // Windows-ISO: Original lesen, Antwortdatei schreiben, neue ISO erzeugen. Das Original wird nur gelesen und nie eingebunden, das Windows-Abbild darin bleibt unverändert.
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
@@ -149,7 +150,12 @@ namespace WinUtilityTools
     }
 
     public class IsoInfo { public string Pfad, Architektur; public long Groesse; public string[] Editionen; }
-    public class IsoWahl { public string[] Apps = new string[0]; public Tweak[] Tweaks = new Tweak[0]; public bool Treiber; }
+    public class IsoWahl { public string[] Apps = new string[0]; public Tweak[] Tweaks = new Tweak[0]; public bool Treiber;
+        // Windows-Einrichtung. „Konto“ ist der Name des lokalen Kontos oder null.
+        public string Konto; public bool OhneInternet, Datenschutz, OhneVerschluesselung, OhnePruefung;
+        public bool Einrichtung { get { return Konto != null || OhneInternet || Datenschutz || OhneVerschluesselung || OhnePruefung; } }
+        public bool Antwort { get { return Apps.Length + Tweaks.Length > 0 || Einrichtung; } }
+    }
 
     public static class WindowsIso
     {
@@ -193,13 +199,47 @@ namespace WinUtilityTools
         }
 
         // ---------- Antwortdatei ----------
-        // Nur Befehle für nach dem Kopieren. Datenträger, Edition, Schlüssel, Konto und Lizenz fragt Windows Setup wie immer selbst ab.
+        // Datenträger, Edition, Schlüssel und Lizenz fragt Windows Setup wie immer selbst ab. Konto, Datenschutzfragen und Hardwareprüfung nur dann nicht, wenn es so gewählt ist.
+        // Gesperrte Namen: eingebaute Konten und Gruppen auf Englisch, Deutsch und in einigen weiteren Sprachen, dazu Ordner, die es unter C:\Users schon gibt.
+        static readonly HashSet<string> Vergeben = new HashSet<string>(("NONE|Administrator|Administrateur|Administrador|Amministratore|Guest|Gast|Invité|Invitado|Ospite|DefaultAccount|WDAGUtilityAccount|defaultuser0|SYSTEM|LOCAL SERVICE|LocalService|NETWORK SERVICE|NetworkService|Lokaler Dienst|Netzwerkdienst|" +
+            "Administrators|Administratoren|Users|Benutzer|Guests|G\u00e4ste|Power Users|Hauptbenutzer|Backup Operators|Replicator|IIS_IUSRS|Everyone|Jeder|INTERACTIVE|NETWORK|SERVICE|BATCH|Public|Default|Default User|All Users").Split('|'), StringComparer.OrdinalIgnoreCase);
+        // Regeln für den Kontonamen aus der Dokumentation von Microsoft (LocalAccount Name, NetUserAdd, Dateinamen). null = erlaubt.
+        public static string KontoFehler(string s)
+        {
+            if (string.IsNullOrWhiteSpace(s)) return Sprache.T("Enter a name for the account.", "Gib einen Namen für das Konto ein.");
+            if (s != s.Trim()) return Sprache.T("The name can't start or end with a space.", "Der Name darf nicht mit einem Leerzeichen beginnen oder enden.");
+            if (s.Length > 20) return Sprache.T("The name is too long. Windows allows up to 20 characters.", "Der Name ist zu lang. Windows erlaubt höchstens 20 Zeichen.");
+            if (s.IndexOfAny("\"/\\[]:;|=,+*?<>@%".ToCharArray()) >= 0) return Sprache.T("These characters aren't allowed: ", "Diese Zeichen sind nicht erlaubt: ") + "\" / \\ [ ] : ; | = , + * ? < > @ %";
+            if (s.Any(c => char.IsSurrogate(c) || char.IsControl(c) || c != ' ' && char.IsWhiteSpace(c) || new[] { UnicodeCategory.Format, UnicodeCategory.PrivateUse, UnicodeCategory.OtherNotAssigned, UnicodeCategory.LineSeparator, UnicodeCategory.ParagraphSeparator }.Contains(char.GetUnicodeCategory(c)))) return Sprache.T("The name can't contain emoji or invisible characters.", "Der Name darf keine Emojis und keine unsichtbaren Zeichen enthalten.");
+            if (s.EndsWith(".")) return Sprache.T("The name can't end with a period.", "Der Name darf nicht mit einem Punkt enden.");
+            if (Vergeben.Contains(s) || Regex.IsMatch(s, @"^(CON|PRN|AUX|NUL|(COM|LPT)[0-9¹²³])\s*(\..*)?$", RegexOptions.IgnoreCase)) return Sprache.T("Windows uses this name itself. Please choose a different one.", "Diesen Namen verwendet Windows selbst. Bitte wähle einen anderen.");
+            return null;
+        }
+        // Was das Setup vor der Installation prüft. Microsoft beschreibt diese Werte nicht.
+        static readonly string[] Pruefungen = { "BypassTPMCheck", "BypassSecureBootCheck", "BypassCPUCheck", "BypassRAMCheck", "BypassStorageCheck" };
+        // Persönliche Antworten auf die Datenschutzfragen, mit denselben Werten wie die Tweaks. Den Rest regelt ProtectYourPC.
+        static readonly string[] Antworten = { "werbeid", "angepasst", "eingabedaten" };
         static readonly XNamespace N = "urn:schemas-microsoft-com:unattend", Wcm = "http://schemas.microsoft.com/WMIConfig/2002/State";
         const int MaxSystem = 259, MaxAnmeldung = 1024; // Grenzen aus der Dokumentation von Microsoft
 
         public static string Antwortdatei(IsoWahl w, string architektur)
         {
             var system = AppBefehle(w.Apps); var anmeldung = new List<string>(); var persoenlich = new List<string>();
+            var vorher = w.OhnePruefung ? Pruefungen.Select(p => RegBefehl(Zahl(@"HKLM\SYSTEM\Setup\LabConfig", p))).ToList() : new List<string>();
+            if (w.OhneInternet) system.Add(RegBefehl(Zahl(@"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\OOBE", "BypassNRO")));
+            if (w.OhneVerschluesselung) system.Add(RegBefehl(Zahl(@"HKLM\SYSTEM\CurrentControlSet\Control\BitLocker", "PreventDeviceEncryption")));
+            if (w.Datenschutz)
+            {
+                system.Add(RegBefehl(Zahl(@"HKLM\SOFTWARE\Policies\Microsoft\Windows\OOBE", "DisablePrivacyExperience")));
+                persoenlich.AddRange(Json.Lade<Dictionary<string, Tweak[]>>("tweaks.json").Values.SelectMany(t => t).Where(t => Antworten.Contains(t.id)).SelectMany(t => t.reg).Select(x => RegBefehl(RegEintrag.Lies(x))));
+            }
+            if (w.Konto != null)
+            {
+                if (KontoFehler(w.Konto) != null) throw new ArgumentException(KontoFehler(w.Konto)); // ohne den Namen, denn Meldungen können im Protokoll landen
+                // Zuerst, damit das Kennwort auch dann verlangt wird, wenn ein späterer Befehl hängt. An der laufenden Anmeldung ändert das nichts.
+                // Ohne den ersten Befehl würde das neue Kennwort nach 42 Tagen ablaufen.
+                anmeldung.Add("net.exe accounts /maxpwage:unlimited"); anmeldung.Add("net.exe user \"" + w.Konto + "\" /logonpasswordchg:yes");
+            }
             foreach (var t in w.Tweaks)
             {
                 foreach (var e in (t.reg ?? new string[0]).Select(RegEintrag.Lies)) (e.Pfad.StartsWith("HKCU\\") ? persoenlich : system).Add(RegBefehl(e));
@@ -207,20 +247,28 @@ namespace WinUtilityTools
                 if (t.befehl != null) anmeldung.Add("powershell.exe -NoProfile -EncodedCommand " + Convert.ToBase64String(Encoding.Unicode.GetBytes(Sprache.Setze(t.befehl))));
             }
             // Zusammengefasst, damit bei der ersten Anmeldung nicht für jeden Wert ein eigenes Fenster aufgeht.
-            anmeldung.AddRange(Fasse(persoenlich, x => "cmd.exe /c \"" + string.Join(" & ", x) + "\"", MaxAnmeldung));
-            if (system.Any(b => b.Length > MaxSystem) || anmeldung.Any(b => b.Length > MaxAnmeldung)) throw new InvalidOperationException("Autounattend.xml");
+            anmeldung.AddRange(Fasse(persoenlich.Distinct(), x => "cmd.exe /c \"" + string.Join(" & ", x) + "\"", MaxAnmeldung));
+            system = system.Distinct().ToList(); // Eine Option und ein Tweak können dasselbe setzen.
+            if (vorher.Concat(system).Any(b => b.Length > MaxSystem) || anmeldung.Any(b => b.Length > MaxAnmeldung)) throw new InvalidOperationException("Autounattend.xml");
 
             Func<string, string, object, XElement> teil = (abschnitt, name, x) => new XElement(N + "settings", new XAttribute("pass", abschnitt), new XElement(N + "component", new XAttribute("name", name), new XAttribute("processorArchitecture", architektur),
                 new XAttribute("publicKeyToken", "31bf3856ad364e35"), new XAttribute("language", "neutral"), new XAttribute("versionScope", "nonSxS"), x));
             Func<string, string, List<string>, IEnumerable<XElement>> liste = (art, feld, l) => l.Select((b, i) => new XElement(N + art, new XAttribute(Wcm + "action", "add"), new XElement(N + "Order", i + 1), new XElement(N + feld, b)));
             var alles = new XElement(N + "unattend", new XAttribute(XNamespace.Xmlns + "wcm", Wcm.NamespaceName),
                 // Der Standardwert von Windows. Setup übernimmt eine Antwortdatei nur, wenn schon für den ersten Abschnitt etwas darin steht.
-                teil("windowsPE", "Microsoft-Windows-Setup", new XElement(N + "UseConfigurationSet", "false")));
+                teil("windowsPE", "Microsoft-Windows-Setup", new object[] { vorher.Count == 0 ? null : new XElement(N + "RunSynchronous", liste("RunSynchronousCommand", "Path", vorher)), new XElement(N + "UseConfigurationSet", "false") }));
             if (system.Count > 0) alles.Add(teil("specialize", "Microsoft-Windows-Deployment", new XElement(N + "RunSynchronous", liste("RunSynchronousCommand", "Path", system))));
-            if (anmeldung.Count > 0) alles.Add(teil("oobeSystem", "Microsoft-Windows-Shell-Setup", new XElement(N + "FirstLogonCommands", liste("SynchronousCommand", "CommandLine", anmeldung))));
+            var oobe = new List<XElement>(); if (w.Konto != null) oobe.Add(new XElement(N + "HideOnlineAccountScreens", "true")); if (w.Datenschutz) oobe.Add(new XElement(N + "ProtectYourPC", 3));
+            var shell = new List<XElement>(); if (oobe.Count > 0) shell.Add(new XElement(N + "OOBE", oobe));
+            // Leeres Kennwort. Den englischen Gruppennamen übersetzt Windows selbst.
+            if (w.Konto != null) shell.Add(new XElement(N + "UserAccounts", new XElement(N + "LocalAccounts", new XElement(N + "LocalAccount", new XAttribute(Wcm + "action", "add"),
+                new XElement(N + "Password", new XElement(N + "Value", ""), new XElement(N + "PlainText", "true")), new XElement(N + "Group", "Administrators"), new XElement(N + "Name", w.Konto)))));
+            if (anmeldung.Count > 0) shell.Add(new XElement(N + "FirstLogonCommands", liste("SynchronousCommand", "CommandLine", anmeldung)));
+            if (shell.Count > 0) alles.Add(teil("oobeSystem", "Microsoft-Windows-Shell-Setup", shell));
             return "<?xml version=\"1.0\" encoding=\"utf-8\"?>\r\n" + alles;
         }
 
+        static RegEintrag Zahl(string pfad, string name) { return new RegEintrag { Pfad = pfad, Name = name, Wert = "1" }; }
         static List<string> AppBefehle(string[] apps)
         {
             foreach (var a in apps) if (!Winget.Gueltig(a)) throw new ArgumentException(Sprache.T("Invalid app name: ", "Ungültiger App-Name: ") + a);
@@ -292,7 +340,7 @@ namespace WinUtilityTools
                         PruefePlatz(daneben, gross + dateien.Sum(d => d.Length + 4096));
                     }
                     weiter(); zeile(Sprache.T("Writing the new ISO …", "Die neue ISO wird geschrieben …"));
-                    var antwort = w.Apps.Length + w.Tweaks.Length == 0 ? null : new UTF8Encoding(false).GetBytes(Antwortdatei(w, info.Architektur));
+                    var antwort = !w.Antwort ? null : new UTF8Encoding(false).GetBytes(Antwortdatei(w, info.Architektur));
                     using (var aus = new FileStream(teil, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16)) { angelegt = true; Schreibe(l, info, antwort, w.Treiber ? arbeit : null, aus, anteil, weiter); }
                     weiter(); zeile(Sprache.T("Checking the new ISO …", "Die neue ISO wird geprüft …")); Vergleiche(l, info, antwort, w.Treiber ? arbeit : null, teil);
                 }

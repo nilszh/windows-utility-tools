@@ -46,7 +46,9 @@ Nichts wird sofort geändert. Alles sammelt sich unten rechts als Auftrag und wi
 Lade die Original-ISO bei Microsoft und wähle sie in WUT aus. WUT liest sie nur und speichert das Ergebnis als neue ISO-Datei.
 
 - Die neue ISO enthält dieselben Dateien wie das Original, dazu eine Antwortdatei für das Windows Setup (`Autounattend.xml`) und auf Wunsch deine Treiber in `$WinPEDriver$`.
-- Laufwerk, Edition und Konto wählst du weiterhin selbst im Windows Setup. WUT umgeht keine Hardware-Anforderungen und trägt keine Kennwörter oder Produktschlüssel ein.
+- Laufwerk und Edition wählst du weiterhin selbst im Windows Setup. Kennwörter und Produktschlüssel trägt WUT nie ein.
+- Unter „Windows-Einrichtung“ kannst du mehr festlegen, alles ist anfangs aus: ein lokales Konto anlegen, ohne Internet einrichten, die Datenschutzfragen überspringen, die automatische Geräteverschlüsselung verhindern und die Hardwareprüfung umgehen. Letzteres unterstützt Microsoft nicht, Updates können ausbleiben.
+- Das lokale Konto beginnt ohne Kennwort. Starte den PC nach der ersten Anmeldung neu, dann verlangt Windows ein neues. Der Kontoname steht in der Antwortdatei, wer die ISO hat, kann ihn lesen.
 - Einstellungen, die zu einem Konto gehören, gelten für das Konto, das sich zuerst anmeldet. Was schon eingeschaltet ist, lässt sich nicht vormerken und deshalb auch nicht einbauen.
 - Einen USB-Stick beschreibt WUT nicht. Bring die ISO mit einem Werkzeug deiner Wahl darauf. Dabei wird der Stick gelöscht.
 - Probier die ISO in einer virtuellen Maschine aus, bevor du sie brauchst. Hat das Windows Setup Probleme mit einem Treiber, erstelle die ISO noch einmal ohne Treiber.
