@@ -384,6 +384,7 @@ namespace WinUtilityTools
         {
             { "krisgfx9/Wireless-Device-Battery-Monitor", new[] { "{7E0B5C2A-3F4D-4C8E-9B61-2D5A8F1C4E93}_is1", "BatteryHub contributors" } },
             { "LewisOrton/tailremote", new[] { null, "TailRemote" } },
+            { "nilszh/AirMirror", new[] { "{31AFA3D8-EA36-40DE-BA17-94CC616BF8D7}_is1", "AirMirror" } },
             { "PilzNagel/Sidekick-Monitor", new[] { "aae8d241-3176-5e88-b5ce-91816d5c40f7", null } }
         };
         public static bool Bekannt(string id) { return Kennzeichen.ContainsKey(GitHub.Projekt(id)); }

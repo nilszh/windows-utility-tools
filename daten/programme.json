@@ -54,6 +54,7 @@
 "Medien":[
   ["VideoLAN.VLC","VLC","Plays almost any video","Spielt fast jedes Video ab"],
   ["OBSProject.OBSStudio","OBS Studio","Record and stream","Aufnehmen und streamen"],
+  ["github:nilszh/AirMirror#^AirMirror-Setup-.*\\.exe$","AirMirror","Show your iPhone, iPad, or Mac on this PC and play AirPlay music","iPhone, iPad oder Mac auf dem PC anzeigen und AirPlay-Musik abspielen"],
   ["Spotify.Spotify","Spotify","Stream music","Musik streamen"],
   ["GIMP.GIMP.3","GIMP","Image editing","Bildbearbeitung"],
   ["KDE.Krita","Krita","Paint and draw","Malen und zeichnen"],
