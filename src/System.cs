@@ -97,7 +97,24 @@ namespace WinUtilityTools
             return new InvalidOperationException((letzte ?? Sprache.T("WinGet reported an error.", "WinGet meldet einen Fehler.")) + Sprache.T(" (code 0x", " (Code 0x") + r.Code.ToString("X8") + ")");
         }
         public static void Installiere(string id, Action<string> z) { Fuehre(Neu, id, z); }
-        public static void Aktualisiere(string id, Action<string> z) { Fuehre("upgrade --accept-package-agreements", id, z); }
+        // Manche Programme, zum Beispiel Opera GX, bietet WinGet zum Aktualisieren an, findet sie unter der Paket-Kennung aber nicht wieder.
+        // Dann zählt ihr eigener Uninstall-Eintrag, aber nur, wenn er eindeutig ist und WinGet ihn demselben Paket zuordnet.
+        const string Erneuern = "upgrade --accept-package-agreements"; internal const int NichtGefunden = unchecked((int)0x8A150014);
+        public static void Aktualisiere(ProgrammUpdate u, Action<string> z) { Aktualisiere(u, z, (a, q, l) => Rufe(a, q, l), Installierte.Alle); }
+        internal static void Aktualisiere(ProgrammUpdate u, Action<string> z, Func<string, string, Action<string>, Lauf> rufe, Func<List<ArpEintrag>> alle)
+        {
+            var quelle = Quelle(u.Id); var r = rufe(Befehl(Erneuern, u.Id) + " --silent", quelle, z);
+            if (r.Code == NichtGefunden)
+            {
+                var e = alle().Where(x => x.Name == u.Name).ToArray();
+                if (e.Length == 1 && ArpGueltig(e[0].Arp))
+                {
+                    var wahl = " --id \"" + e[0].Arp + "\" --exact"; var da = LiesTabelle(rufe("list" + wahl, quelle, null).Text);
+                    if (da.Count == 1 && da[0].Id == u.Id) r = rufe(Erneuern + wahl + " --silent", quelle, z);
+                }
+            }
+            if (!Fertig.Contains(r.Code)) throw Fehler(r);
+        }
 
         // Die ARP-Kennung meint genau einen Uninstall-Schlüssel, und WinGet ruft dessen Befehl auf. Die Paket-Kennung taugt dafür nicht:
         // WinGet rät sie teils nur nach dem Namen und kann ein fremdes Programm meinen. Eine Quelle darf hier nicht stehen.

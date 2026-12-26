@@ -385,6 +385,30 @@ namespace WinUtilityTools
 
         static void Deinstallieren()
         {
+            {
+                // WinGet bietet ein Update an, findet das Programm unter seiner Paket-Kennung aber nicht (Opera GX).
+                var og = new ProgrammUpdate { Id = "Opera.OperaGX", Name = "Opera GX Stable 1.0", Alt = "1.0", Neu = "1.1" }; const string ogArp = @"ARP\User\X64\Opera GX 1.0";
+                Func<string, string> tabelle = id => "Name                 Id             Version  Available\n---------------------------------------------------\nOpera GX Stable 1.0  " + id.PadRight(15) + "1.0      1.1\n";
+                Func<string, int, int, string, string[], string> probe = (gemeldet, erster, zweiter, arp, namen) =>
+                {
+                    var rufe = new List<string>(); var ende = "ok";
+                    try
+                    {
+                        Winget.Aktualisiere(og, null, (ruf, qu, za) => { rufe.Add(ruf + "@" + qu); return ruf.StartsWith("list") ? new Lauf { Code = 0, Text = tabelle(gemeldet) } : new Lauf { Code = ruf.Contains("ARP") ? zweiter : erster, Text = "No installed package found." }; },
+                            () => namen.Select(n => new ArpEintrag { Arp = arp, Name = n }).ToList());
+                    }
+                    catch (InvalidOperationException) { ende = "Fehler"; }
+                    return ende + " " + string.Join("|", rufe);
+                };
+                var ein = new[] { "Opera GX Stable 1.0", "Anderes" }; const string anfang = "upgrade --accept-package-agreements --id ", erst = anfang + "Opera.OperaGX --exact --silent@winget", liste = "|list --id \"" + ogArp + "\" --exact@winget", dann = "|" + anfang + "\"" + ogArp + "\" --exact --silent@winget";
+                Ist(probe("Opera.OperaGX", 0, 0, ogArp, ein) == "ok " + erst, "Update über die Paket-Kennung wie bisher");
+                Ist(probe("Opera.OperaGX", Winget.NichtGefunden, 0, ogArp, ein) == "ok " + erst + liste + dann, "nicht gefunden: Update über den eigenen Eintrag");
+                Ist(probe("Opera.OperaGX", Winget.NichtGefunden, 5, ogArp, ein) == "Fehler " + erst + liste + dann, "scheitert auch das, kommt der Fehler");
+                Ist(probe("Fremd.Paket", Winget.NichtGefunden, 0, ogArp, ein) == "Fehler " + erst + liste, "anderes Paket: kein Update");
+                Ist(probe("Opera.OperaGX", Winget.NichtGefunden, 0, ogArp, new[] { ein[0], ein[0] }) == "Fehler " + erst && probe("Opera.OperaGX", Winget.NichtGefunden, 0, ogArp, new[] { "Anderes" }) == "Fehler " + erst, "nicht eindeutig oder nicht da: kein Update");
+                Ist(probe("Opera.OperaGX", Winget.NichtGefunden, 0, ogArp + "\" & x", ein) == "Fehler " + erst, "unsicherer Schlüsselname: kein Update");
+                Ist(probe("Opera.OperaGX", 7, 0, ogArp, ein) == "Fehler " + erst, "anderer Fehler: kein zweiter Versuch");
+            }
             Ist(Winget.EntferneBefehl(@"ARP\Machine\X64\Probe App 10") == "uninstall --id \"ARP\\Machine\\X64\\Probe App 10\" --exact --silent", "Befehl zum Entfernen");
             foreach (var g in new[] { @"ARP\Machine\X86\{0E3BB569-69D6-4C34-BFF9-C2F81DB5E5F0}", @"ARP\User\X64\Probe: Teil 1 (x64)_is1", @"ARP\Machine\X64\Notepad++", @"ARP\Machine\X64\Büro - de-de" }) Ist(Winget.ArpGueltig(g), "gültig: " + g);
             foreach (var g in new[] { "", "Probe", @"ARP\Machine\X64\", @"ARP\Machine\X64\a\b", @"ARP\Machine\X64\a"" --all ""b", "ARP\\Machine\\X64\\a\n", "ARP\\Machine\\X64\\a\0b", @"ARP\Machine\X64\-a", @"ARP\Machine\X64\%PATH%", @"ARP\Machine\X64\a|b", @"ARP\Andere\X64\a", "x" + @"ARP\Machine\X64\a", @"ARP\Machine\X64\" + new string('a', 300) })
