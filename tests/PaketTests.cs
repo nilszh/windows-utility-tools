@@ -60,6 +60,8 @@ foreach ($f in 'powercfg.exe', 'Get-AppxPackage', 'Remove-AppxPackage', 'Get-App
             }
             public static Paketlauf Starte(string argumente, string eingabe)
             {
+                // In einer UTF-8-Konsole stellt .NET der Eingabe sonst ein unsichtbares Zeichen voran, das niemand tippt.
+                if (Console.InputEncoding.GetPreamble().Length > 0) Console.InputEncoding = new UTF8Encoding(false);
                 var i = new ProcessStartInfo(Ausfuehrer.System32("cmd.exe"), argumente) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8, WorkingDirectory = System.IO.Path.GetTempPath() };
                 using (var p = Process.Start(i))
                 {
