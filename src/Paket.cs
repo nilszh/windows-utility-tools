@@ -1,4 +1,4 @@
-// Macht aus vorgemerkten Änderungen ein Installationspaket: eine einzelne .bat, die ohne WUT auf einem anderen PC läuft.
+// Macht aus einer Auswahl ein Installationspaket: eine einzelne .bat, die ohne WUT auf einem anderen PC läuft.
 // Dasselbe Skript kommt auch in die Windows-ISO. Der Ablauf steht in Paket.ps1, hier entstehen nur die Daten dafür.
 using System;
 using System.Collections.Generic;
@@ -110,33 +110,24 @@ namespace WinUtilityTools
         // Tests setzen hier eine feste Datei ein.
         internal Func<string> paketZiel = null;
 
-        // Was nicht hineinkommt, mit Grund. Gleiche Gründe stehen zusammen.
-        void ZeigWeggelassen(Panel s, IEnumerable<Posten> l)
+        void SeitePaket()
         {
-            foreach (var g in l.GroupBy(p => Paket.Grund(p)))
-            {
-                var t = Text(g.Key, "Leise", false, "FsKlein"); t.Margin = new Thickness(0, 0, 0, 10);
-                s.Children.Add(Text(string.Join(", ", g.Select(p => p.Name())), "Text", true)); s.Children.Add(t);
-            }
+            Kopf(Seite("Installationspaket"), Sprache.T("Choose programs, tweaks, and Windows apps for another PC with Windows 11. WUT puts them into one file that runs there without WUT. It doesn't matter what is already installed or active here.", "Wähle Programme, Tweaks und Windows-Apps für einen anderen PC mit Windows 11. WUT packt sie in eine Datei, die dort auch ohne WUT läuft. Was hier schon installiert oder aktiv ist, spielt keine Rolle."));
+            var los = Knopf(Sprache.T("Save package", "Paket speichern"), () => { var x = PaketSpeichern(); }, "Haupt"); los.IsEnabled = fuerPaket.K.Count > 0;
+            var zeile = Zeile(null, Sprache.T("Your selection", "Deine Auswahl"), Wahlstand(fuerPaket), 0, los); Liste(inhalt).Children.Add(Karte(zeile, true)); var stand = Zeigstand((TextBlock)zeile.Tag, fuerPaket);
+            Auswahlliste(fuerPaket, () => { stand(); los.IsEnabled = fuerPaket.K.Count > 0; });
         }
 
         async Task PaketSpeichern()
         {
-            if (beschaeftigt || auftrag.Count == 0 || decke.Visibility == Visibility.Visible) return;
-            var titel = Sprache.T("Save as installation package", "Als Installationspaket speichern"); var rein = auftrag.Where(p => Paket.Grund(p) == null).ToList(); var raus = auftrag.Except(rein).ToList();
-            var s = new StackPanel(); Action<string> kopf = x => { var t = Text(x, "Text", true, "FsPopup"); t.Margin = new Thickness(0, s.Children.Count == 0 ? 0 : 8, 0, 8); System.Windows.Automation.AutomationProperties.SetHeadingLevel(t, System.Windows.Automation.AutomationHeadingLevel.Level3); s.Children.Add(t); };
-            if (rein.Count > 0)
+            var rein = Gewaehlt(fuerPaket); if (beschaeftigt || rein.Count == 0 || decke.Visibility == Visibility.Visible) return;
+            var titel = Sprache.T("Save installation package", "Installationspaket speichern"); var s = new StackPanel(); s.Children.Add(Text(Sprache.T("WUT saves a file that you can run on another PC with Windows 11, without WUT. Nothing changes on this PC.", "WUT speichert eine Datei, die du auf einem anderen PC mit Windows 11 ausführen kannst, auch ohne WUT. An diesem PC ändert sich nichts.")));
+            var h = Text(Sprache.T("Included", "Kommt hinein") + " (" + rein.Count + ")", "Text", true, "FsPopup"); h.Margin = new Thickness(0, 8, 0, 8); System.Windows.Automation.AutomationProperties.SetHeadingLevel(h, System.Windows.Automation.AutomationHeadingLevel.Level3); s.Children.Add(h);
+            foreach (var p in rein)
             {
-                var e = Text(Sprache.T("WUT saves a file that you can run on another PC with Windows 11, without WUT. Nothing changes on this PC, and your selection stays queued.", "WUT speichert eine Datei, die du auf einem anderen PC mit Windows 11 ausführen kannst, auch ohne WUT. An diesem PC ändert sich nichts, und deine Auswahl bleibt vorgemerkt.")); s.Children.Add(e);
-                kopf(Sprache.T("Included", "Kommt hinein") + " (" + rein.Count + ")");
-                foreach (var p in rein)
-                {
-                    var k = new StackPanel { Orientation = Orientation.Horizontal }; k.Children.Add(Text(p.Name(), "Text", true)); if (p.Risiko > 0) k.Children.Add(Marke(RisikoText(p.Risiko), p.Risiko));
-                    var a = Text(p.Art(), "Leise", false, "FsKlein"); a.Margin = new Thickness(0, 0, 0, 8); s.Children.Add(k); s.Children.Add(a);
-                }
+                var k = new StackPanel { Orientation = Orientation.Horizontal }; k.Children.Add(Text(p.Name(), "Text", true)); if (p.Risiko > 0) k.Children.Add(Marke(RisikoText(p.Risiko), p.Risiko));
+                var a = Text(p.Art(), "Leise", false, "FsKlein"); a.Margin = new Thickness(0, 0, 0, 8); s.Children.Add(k); s.Children.Add(a);
             }
-            if (raus.Count > 0) { kopf(Sprache.T("Not included", "Kommt nicht hinein") + " (" + raus.Count + ")"); ZeigWeggelassen(s, raus); }
-            if (rein.Count == 0) { await Frage(titel, s, null, Sprache.T("Close", "Schließen")); return; }
             s.Children.Add(Hinweis(Sprache.T("The package asks for administrator rights and never restarts the PC by itself.", "Das Paket fragt selbst nach Adminrechten und startet den PC nie von allein neu.")
                 + (rein.Any(p => p.K[0] == 'p') ? Sprache.T(" Programs need the internet. By installing, you accept their license terms.", " Programme brauchen Internet. Beim Installieren stimmst du ihren Lizenzbedingungen zu.") : "")
                 + (rein.Any(p => p.K[0] == 't' || p.K[0] == 'u') ? Sprache.T(" Previous registry values are saved in a file first. Personal settings apply to the account that runs the package.", " Bisherige Registry-Werte werden vorher in einer Datei gesichert. Persönliche Einstellungen gelten für das Konto, das das Paket ausführt.") : "")));

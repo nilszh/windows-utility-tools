@@ -38,10 +38,10 @@ namespace WinUtilityTools
             {
                 var nurSetup = a.Length == 1 && a[0] == "setup"; if (nurSetup) { Quelltext(); foreach (var de in new[] { false, true }) { Sprache.Deutsch = de; Setuptests(); Weg(); Portabel(); Weg(); Selbstupdate(); Weg(); } Console.WriteLine(gut + " bestanden, " + fehler + " fehlgeschlagen"); return fehler == 0 ? 0 : 1; }
                 if (a.Length == 1 && a[0] == "iso") { Texte(); Quelltext(); foreach (var de in new[] { false, true }) { Sprache.Deutsch = de; Isos(); Downloads(); Weg(); } Console.WriteLine(gut + " bestanden, " + fehler + " fehlgeschlagen"); return fehler; }
-                if (a.Length == 1 && a[0] == "paket") { Texte(); Quelltext(); foreach (var de in new[] { false, true }) { Sprache.Deutsch = de; Pakete(); Weg(); } Console.WriteLine(gut + " bestanden, " + fehler + " fehlgeschlagen"); return fehler; }
+                if (a.Length == 1 && a[0] == "paket") { Texte(); Quelltext(); foreach (var de in new[] { false, true }) { Sprache.Deutsch = de; Auswahlen(); Weg(); Pakete(); Weg(); } Console.WriteLine(gut + " bestanden, " + fehler + " fehlgeschlagen"); return fehler; }
                 Sprachwahl(); Texte(); Quelltext(); Zugaenge(); AlterStil();
                 // Alles in beiden Sprachen: Die Logik darf nicht davon abhängen.
-                foreach (var de in new[] { false, true }) { Sprache.Deutsch = de; Listen(); Rueckgaengig(); Skripte(); Kleines(); Umzug(); Sortierung(); Deinstallieren(); Installationsdatum(); Zwischendateien(); Knopftexte(); Updates(); Versionen(); Abfragen(); Direktes(); Ordner(); Isos(); Downloads(); Pakete(); Startpruefung(); Startloeschen(); Weg(); Setuptests(); Weg(); Portabel(); Weg(); Selbstupdate(); Weg(); Erklaerungen(); Weg(); }
+                foreach (var de in new[] { false, true }) { Sprache.Deutsch = de; Listen(); Rueckgaengig(); Skripte(); Kleines(); Umzug(); Sortierung(); Deinstallieren(); Installationsdatum(); Zwischendateien(); Knopftexte(); Updates(); Versionen(); Abfragen(); Direktes(); Ordner(); Isos(); Downloads(); Auswahlen(); Pakete(); Startpruefung(); Startloeschen(); Weg(); Setuptests(); Weg(); Portabel(); Weg(); Selbstupdate(); Weg(); Erklaerungen(); Weg(); }
             }
             finally { Weg(); }
             Console.WriteLine(gut + " bestanden, " + fehler + " fehlgeschlagen");
@@ -1156,7 +1156,7 @@ namespace WinUtilityTools
         {
             var o = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "wut-isotest-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(o); var quelle = System.IO.Path.Combine(o, "Win11.iso"); var ziel = System.IO.Path.Combine(o, "Win11_WUT.iso"); var frei = WindowsIso.Frei; var export = WindowsIso.ExportiereTreiber; var alt = f.oeffne; var ziele = new List<string>();
             WindowsIso.ExportiereTreiber = (z, h) => { throw new InvalidOperationException("Tests exportieren keine echten Treiber."); }; Func<string, string> bild = n => System.IO.Path.Combine(ordner, "ablauf-iso-" + n + ".png");
-            string apps = T("Leave out preinstalled apps", "Vorinstallierte Apps weglassen"), treiber = T("Include the drivers of this PC", "Treiber dieses PCs übernehmen"), tweaks = T("Include queued tweaks", "Vorgemerkte Tweaks einbauen"), erstellen = T("Create ISO", "ISO erstellen"), abbrechen = T("Cancel", "Abbrechen"), frage = T("Create ISO?", "ISO erstellen?");
+            string apps = T("Leave out preinstalled apps", "Vorinstallierte Apps weglassen"), treiber = T("Include the drivers of this PC", "Treiber dieses PCs übernehmen"), erstellen = T("Create ISO", "ISO erstellen"), abbrechen = T("Cancel", "Abbrechen"), frage = T("Create ISO?", "ISO erstellen?");
             Action<string> warteAuf = t => { var ende = DateTime.Now.AddSeconds(20); while (!Steht(f, t) && DateTime.Now < ende) Pumpe(100); Ist(Steht(f, t), "erscheint: " + t); };
             Action los = () => { var l = Alle<System.Windows.Controls.Button>(f).Where(x => x.Content as string == erstellen && x.IsVisible).ToList(); Ist(l.Count == 2, "Knopf in der Nachfrage"); var b = l.Last(); b.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Pumpe(150); }; // auf der Seite dahinter heißt ein Knopf gleich
             try
@@ -1164,12 +1164,12 @@ namespace WinUtilityTools
                 TestIso(quelle, TestInhalt()); File.WriteAllText(System.IO.Path.Combine(o, "falsch.iso"), "x"); f.oeffne = ziele.Add; f.isoZiel = () => ziel;
                 f.Oeffne("Windows-ISO"); Pumpe(150); Ist(Steht(f, T("No file chosen", "Keine Datei gewählt")) && !Steht(f, T("2. Customize", "2. Anpassen")), "ohne ISO nur der erste Schritt"); Klick(f, T("Microsoft website", "Webseite von Microsoft")); Ist(ziele.Count == 1 && ziele[0].StartsWith("https://www.microsoft.com/") && ziele[0].EndsWith("/software-download/windows11"), "Seite von Microsoft: " + string.Join("|", ziele));
                 f.isoQuelle = () => null; Klick(f, T("Choose file", "Datei wählen")); Ist(f.iso == null, "Auswahl abgebrochen"); f.isoQuelle = () => System.IO.Path.Combine(o, "falsch.iso"); Klick(f, T("Choose file", "Datei wählen")); warteAuf(T("not a readable Windows ISO", "keine lesbare Windows-ISO")); Klick(f, T("Close", "Schließen")); Ist(f.iso == null, "falsche ISO nicht übernommen");
-                f.isoQuelle = () => quelle; Klick(f, T("Choose file", "Datei wählen")); warteAuf("Windows 11 Home, Pro"); Ist(Steht(f, "Win11.iso") && !Haken(f, tweaks).IsEnabled && Da(f, erstellen), "ISO übernommen"); Klick(f, apps); Ist(!Da(f, erstellen), "ohne Auswahl nichts zu erstellen"); Klick(f, apps); Ist(Da(f, erstellen), "Knopf wieder an");
+                f.isoQuelle = () => quelle; Klick(f, T("Choose file", "Datei wählen")); warteAuf("Windows 11 Home, Pro"); Ist(Steht(f, "Win11.iso") && f.fuerIso.K.Count == 0 && Steht(f, T("Nothing selected yet", "Noch nichts ausgewählt")) && Da(f, erstellen), "ISO übernommen"); Klick(f, apps); Ist(!Da(f, erstellen), "ohne Auswahl nichts zu erstellen"); Klick(f, apps); Ist(Da(f, erstellen), "Knopf wieder an");
                 // Zwei Tweaks mit Warnung, die auf diesem PC noch aus sind. Vormerken ändert nichts.
-                var offen = f.AlleTweaks.Where(t => t.risiko > 0 && t.reg != null && t.befehl == null && !f.UpdateTweaks.Contains(t) && !TweakKern.Aktiv(t)).OrderByDescending(t => t.risiko).Take(2).ToArray(); Ist(offen.Length == 2, "zwei Tweaks zum Vormerken"); f.Oeffne("Tweaks"); Pumpe(150); foreach (var t in offen) Klick(f, t.Name); f.Oeffne("Windows-ISO"); Pumpe(150); Ist(Haken(f, tweaks).IsEnabled && Haken(f, tweaks).IsChecked == false, "vorgemerkte Tweaks wählbar, aber nicht von selbst dabei");
-                // Ohne den Haken bei den Tweaks kommt keiner davon in die ISO.
+                var offen = f.AlleTweaks.Where(t => t.risiko > 0 && t.reg != null && t.befehl == null && !f.UpdateTweaks.Contains(t) && !TweakKern.Aktiv(t)).OrderByDescending(t => t.risiko).Take(2).ToArray(); Ist(offen.Length == 2, "zwei Tweaks zum Vormerken"); f.Oeffne("Tweaks"); Pumpe(150); foreach (var t in offen) Klick(f, t.Name); f.Oeffne("Windows-ISO"); Pumpe(150); Ist(f.fuerIso.K.Count == 0, "vorgemerkte Tweaks sind nicht von selbst dabei");
+                // Erst mit „Vorgemerkte übernehmen“ kommen sie in die ISO.
                 Klick(f, erstellen); Ist(Steht(f, frage) && Steht(f, "Solitaire") && !offen.Any(t => Steht(f, t.Text)), "Nachfrage ohne Tweaks"); Klick(f, abbrechen); Ist(!File.Exists(ziel), "Abbrechen erstellt nichts");
-                Klick(f, tweaks); Klick(f, treiber); Knips(f, bild("seite")); Klick(f, erstellen); Ist(offen.All(t => Steht(f, t.Text) && Steht(f, Fenster.RisikoText(t.risiko))) && Steht(f, T("Nothing changes on this PC", "An diesem PC ändert sich nichts")) && Fokus(f) == erstellen, "Nachfrage mit Warnung zu riskanten Tweaks"); Knips(f, bild("nachfrage")); Klick(f, abbrechen); Klick(f, treiber);
+                Klick(f, Uebernehmen); Ist(Steht(f, T("Selected: 2 tweaks", "Ausgewählt: 2 Tweaks")), "beide übernommen"); Klick(f, treiber); Knips(f, bild("seite")); Klick(f, erstellen); Ist(offen.All(t => Steht(f, t.Text) && Steht(f, Fenster.RisikoText(t.risiko))) && Steht(f, T("Nothing changes on this PC", "An diesem PC ändert sich nichts")) && Fokus(f) == erstellen, "Nachfrage mit Warnung zu riskanten Tweaks"); Knips(f, bild("nachfrage")); Klick(f, abbrechen); Klick(f, treiber);
                 Klick(f, erstellen); los(); warteAuf(T("The new ISO is ready.", "Die neue ISO ist fertig.")); Knips(f, bild("fertig")); ziele.Clear(); Klick(f, T("Open folder", "Ordner öffnen")); Pumpe(100); Ist(ziele.SequenceEqual(new[] { o }), "Ordner geöffnet: " + string.Join("|", ziele));
                 using (var l = new IsoLeser(ziel)) { var a = System.Text.Encoding.UTF8.GetString(l.Lies(l.Dateien["Autounattend.xml"])); Ist(offen.All(t => a.Contains(RegEintrag.Lies(t.reg[0]).Name)) && a.Contains("Clipchamp.Clipchamp") && !l.Dateien.Keys.Any(k => k.StartsWith("$")), "Auswahl steht in der ISO"); } Ist(Steht(f, T("2 changes", "2 Änderungen")), "Tweaks bleiben vorgemerkt");
                 Einrichtungsablauf(f, ziel, bild, los, warteAuf); Programmablauf(f, ziel, bild, los, warteAuf);
@@ -1177,7 +1177,7 @@ namespace WinUtilityTools
                 var vorher = Summe(ziel); WindowsIso.Frei = x => { while (!stoppGedrueckt) System.Threading.Thread.Sleep(20); return long.MaxValue; }; stoppGedrueckt = false; Klick(f, erstellen); Ist(Steht(f, T("This file will be replaced", "Diese Datei wird ersetzt")), "Nachfrage vor dem Ersetzen"); los(); Pumpe(300); Ist(Steht(f, T("Creating ISO", "ISO wird erstellt")), "Fortschritt"); Knips(f, bild("laeuft")); Klick(f, abbrechen); Ist(Steht(f, T("Cancelling …", "Wird abgebrochen …")), "Abbrechen angenommen"); stoppGedrueckt = true;
                 warteAuf(T("Cancelled. The unfinished file", "Abgebrochen. Die unfertige Datei")); Ist(Summe(ziel) == vorher && Directory.GetFiles(o).Length == 3, "abgebrochen: alte Datei bleibt, nichts Halbes daneben"); Pumpe(200);
                 WindowsIso.Frei = x => 5; Klick(f, erstellen); los(); warteAuf(T("not enough free space", "Speicherplatz reicht nicht")); Knips(f, bild("platz")); Klick(f, T("Close", "Schließen")); f.isoZiel = () => quelle; Klick(f, erstellen); los(); warteAuf(T("can't replace the original", "darf das Original nicht ersetzen")); Klick(f, T("Close", "Schließen"));
-                Klick(f, T("2 changes queued", "2 Änderungen vorgemerkt")); Klick(f, T("Discard all", "Alle verwerfen")); Pumpe(150); Ist(!Haken(f, tweaks).IsEnabled, "ohne Auftrag keine Tweaks");
+                Klick(f, T("2 changes queued", "2 Änderungen vorgemerkt")); Klick(f, T("Discard all", "Alle verwerfen")); Pumpe(150); Ist(f.fuerIso.K.Count == 2 && Steht(f, T("Selected: 2 tweaks", "Ausgewählt: 2 Tweaks")), "die Auswahl hängt nicht am Auftrag"); Klick(f, Auswahlleeren); Ist(f.fuerIso.K.Count == 0, "Auswahl geleert");
             }
             finally { stoppGedrueckt = true; WindowsIso.Frei = frei; WindowsIso.ExportiereTreiber = export; f.oeffne = alt; f.isoQuelle = f.isoZiel = null; f.iso = null; Directory.Delete(o, true); }
         }
@@ -1186,11 +1186,11 @@ namespace WinUtilityTools
         // Die Optionen der Windows-Einrichtung auf der Seite, in der Nachfrage und in der fertigen ISO.
         static void Einrichtungsablauf(Fenster f, string ziel, Func<string, string> bild, Action los, Action<string> warteAuf)
         {
-            var o = Einrichtungsoptionen; string erstellen = T("Create ISO", "ISO erstellen"), abbrechen = T("Cancel", "Abbrechen"), apps = T("Leave out preinstalled apps", "Vorinstallierte Apps weglassen"), tweaks = T("Include queued tweaks", "Vorgemerkte Tweaks einbauen"), leer = T("Enter a name for the account.", "Gib einen Namen für das Konto ein.");
+            var o = Einrichtungsoptionen; string erstellen = T("Create ISO", "ISO erstellen"), abbrechen = T("Cancel", "Abbrechen"), apps = T("Leave out preinstalled apps", "Vorinstallierte Apps weglassen"), leer = T("Enter a name for the account.", "Gib einen Namen für das Konto ein.");
             Ist(o.All(x => Haken(f, x) != null && Haken(f, x).IsChecked == false && Haken(f, x).IsEnabled) && Kontofeld(f) == null, "Einrichtung: alles aus, kein Namensfeld"); Klick(f, erstellen); Ist(!o.Any(x => Alle<System.Windows.Controls.TextBlock>(f).Count(t => t.IsVisible && t.Text == x) > 1), "Nachfrage nennt keine nicht gewählte Option"); Klick(f, abbrechen);
             Klick(f, o[1]); Klick(f, erstellen); Ist(Alle<System.Windows.Controls.TextBlock>(f).Count(t => t.IsVisible && t.Text.Contains(T("Windows then asks for a name itself", "fragt Windows danach selbst nach einem Namen"))) == 2, "ohne Konto erklärt die Nachfrage, dass Windows nach einem Namen fragt"); Klick(f, abbrechen); Klick(f, o[1]);
             // Jede Option für sich reicht für eine neue ISO. Nur das Konto braucht erst einen Namen.
-            Klick(f, apps); Klick(f, tweaks); Ist(!Da(f, erstellen), "nichts gewählt"); foreach (var x in o) { Klick(f, x); Ist(Da(f, erstellen) == (x != o[0]), "allein wählbar: " + x); Klick(f, x); Ist(!Da(f, erstellen), "wieder aus: " + x); }
+            Klick(f, apps); Klick(f, Auswahlleeren); Ist(!Da(f, erstellen), "nichts gewählt"); foreach (var x in o) { Klick(f, x); Ist(Da(f, erstellen) == (x != o[0]), "allein wählbar: " + x); Klick(f, x); Ist(!Da(f, erstellen), "wieder aus: " + x); }
             Klick(f, o[0]); Pumpe(80); var feld = Kontofeld(f); Ist(feld != null && Steht(f, leer), "Namensfeld mit Hinweis"); var gesagt = new List<string>(); var echt = Zugang.Gesagt; Zugang.Gesagt = gesagt.Add;
             try
             {
@@ -1204,7 +1204,7 @@ namespace WinUtilityTools
             Ist(Alle<System.Windows.Controls.TextBlock>(f).Count(t => t.IsVisible && t.Text.Contains(T("Windows then asks for a name itself", "fragt Windows danach selbst nach einem Namen"))) == 1, "mit Konto steht das nur auf der Seite"); Knips(f, bild("einrichtung")); los(); warteAuf(T("The new ISO is ready.", "Die neue ISO ist fertig.")); Klick(f, T("Close", "Schließen"));
             using (var l = new IsoLeser(ziel)) Ist(System.Text.Encoding.UTF8.GetString(l.Lies(l.Dateien["Autounattend.xml"])) == WindowsIso.Antwortdatei(new IsoWahl { Konto = "Max Muster", OhneInternet = true, Datenschutz = true, OhneVerschluesselung = true, OhnePruefung = true }, "amd64"), "Auswahl der Einrichtung steht in der ISO");
             var ort = Fenster.Einstellungen.Substring(5); using (var k = Registry.CurrentUser.OpenSubKey(ort)) Ist(!k.GetValueNames().Any(v => (k.GetValue(v) + "").Contains("Muster")), "Name steht in keiner Einstellung");
-            foreach (var x in o) Klick(f, x); Klick(f, apps); Klick(f, tweaks); Ist(Kontofeld(f) == null && Da(f, erstellen), "wieder wie vorher");
+            foreach (var x in o) Klick(f, x); Klick(f, apps); Klick(f, Uebernehmen); Ist(Kontofeld(f) == null && Da(f, erstellen), "wieder wie vorher");
         }
         static volatile bool stoppGedrueckt; // hält das Erstellen an, bis der Test auf Abbrechen gedrückt hat
 
@@ -1228,9 +1228,9 @@ namespace WinUtilityTools
             foreach (var a in Fenster.Akzente.Keys) { f.Stelle(a, false); Kontrast(f, a); }
             f.Stelle("Türkis", false);
             foreach (var n in f.SeitenNamen) { f.Oeffne(n); Pumpe(120); Knips(f, System.IO.Path.Combine(ordner, "seite-" + n + ".png")); }
-            // Die ISO-Seite mit einer erfundenen Datei, ohne und mit vorgemerkten Tweaks.
+            // Die ISO-Seite mit einer erfundenen Datei, zuerst ohne Auswahl.
             f.iso = new IsoInfo { Pfad = @"C:\ISO\" + T("Win11_25H2_English_x64.iso", "Win11_25H2_German_x64.iso"), Groesse = 7730941133, Architektur = "amd64", Editionen = "Home|Home N|Home Single Language|Education|Education N|Pro|Pro N|Pro Education|Pro for Workstations".Split('|').Select(e => "Windows 11 " + e).ToArray() };
-            f.Oeffne("Windows-ISO"); Pumpe(120); var c = Haken(f, T("Include queued tweaks", "Vorgemerkte Tweaks einbauen")); Ist(c != null && !c.IsEnabled && c.IsChecked == false && Haken(f, T("Leave out preinstalled apps", "Vorinstallierte Apps weglassen")).IsChecked == true && Haken(f, T("Include the drivers of this PC", "Treiber dieses PCs übernehmen")).IsChecked == false, "ISO: Vorauswahl wie im Mockup"); Knips(f, System.IO.Path.Combine(ordner, "iso.png"));
+            f.Oeffne("Windows-ISO"); Pumpe(120); Ist(f.fuerIso.K.Count == 0 && Da(f, Allesauf) && Haken(f, T("Leave out preinstalled apps", "Vorinstallierte Apps weglassen")).IsChecked == true && Haken(f, T("Include the drivers of this PC", "Treiber dieses PCs übernehmen")).IsChecked == false, "ISO: Vorauswahl wie im Mockup"); Knips(f, System.IO.Path.Combine(ordner, "iso.png")); Auswahlbilder(f, System.IO.Path.Combine(ordner, "auswahl"));
             // Mit allen Optionen der Einrichtung, in einem hohen Fenster ganz zu sehen.
             f.Height = 1500; foreach (var x in Einrichtungsoptionen) Klick(f, x); Kontofeld(f).Text = "Max Muster"; Pumpe(150); Lesbar(f, "einrichtung"); Knips(f, System.IO.Path.Combine(ordner, "einrichtung.png")); foreach (var x in Einrichtungsoptionen) Klick(f, x); Ist(Kontofeld(f) == null, "Namensfeld wieder zu"); f.Height = 800; Pumpe(100);
             // Jede Seite im kleinsten Fenster.
@@ -1272,7 +1272,7 @@ namespace WinUtilityTools
             var warte = DateTime.Now.AddSeconds(90); do Pumpe(300); while (!f.Bereit && DateTime.Now < warte);
             var pc = f.aufDemPc; var inst = f.installiert; var da = f.vorhandeneApps; var up = f.updates; var auto = f.autostart; f.OhneLadefehler();
             Func<string, Color> farbe = k => Farbton((Brush)f.Resources[k]);
-            Func<List<System.Windows.Controls.Border>> boxen = () => Alle<System.Windows.Controls.Border>(f).Where(x => x.IsVisible && !(x.TemplatedParent is System.Windows.Controls.Button) && x.CornerRadius == (CornerRadius)f.Resources["Rz"] && x.BorderThickness == new Thickness(1) && x.Padding == (Thickness)f.Resources["Zp"]).ToList();
+            Func<List<System.Windows.Controls.Border>> boxen = () => Alle<System.Windows.Controls.Border>(f).Where(x => x.IsVisible && !(x.TemplatedParent is System.Windows.Controls.Button) && x.CornerRadius == (CornerRadius)f.Resources["R2"] && x.BorderThickness == new Thickness(1) && x.Padding == (Thickness)f.Resources["Zp"]).ToList();
             Func<string, System.Windows.Controls.Border> box = name => { DependencyObject o = Haken(f, name); var h = o as System.Windows.Controls.CheckBox; if (h != null && h.Style == f.FindResource("ZeileHaken")) return Alle<System.Windows.Controls.Border>(h).First(); while (!(o is System.Windows.Controls.Border) || ((FrameworkElement)o).Style != f.FindResource("Zeile")) o = VisualTreeHelper.GetParent(o); return (System.Windows.Controls.Border)o; };
             Action<string, bool, string> zustand = (name, an, rot) =>
             {
@@ -1300,7 +1300,7 @@ namespace WinUtilityTools
                 Ist(orte.All(o => !orte.Any(p => p != o && p.IntersectsWith(o))), "Abstand zwischen den Boxen: " + seite);
             }
             // Ohne eigene Rahmen im Rahmen: ein einzelner Eintrag auf einer Fläche.
-            f.Oeffne("Windows-ISO"); Pumpe(150); Ist(boxen().Count == 11, "kein doppelter Rahmen um einzelne Karten");
+            f.Oeffne("Windows-ISO"); Pumpe(150); Ist(boxen().Count == 9, "kein doppelter Rahmen um einzelne Karten");
 
             // Windows-Apps
             f.Oeffne("Windows-Apps"); Pumpe(200); Ist(Steht(f, T("Remove Windows apps", "Windows-Apps entfernen")) && warnung(T("removed for all users. You can get them back from the Microsoft Store.", "für alle Benutzer entfernt. Über den Microsoft Store bekommst du sie zurück.")), "Windows-Apps als Entfernen gekennzeichnet");

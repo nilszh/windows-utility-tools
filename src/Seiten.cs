@@ -25,7 +25,7 @@ namespace WinUtilityTools
         static readonly Tuple<Func<string>, string[]>[] Gruppen =
         {
             Tuple.Create<Func<string>, string[]>(() => Sprache.T("Programs", "Programme"), new[] { "Programme", "Deinstallieren", "Programm-Updates", "Windows-Apps", "Autostart" }),
-            Tuple.Create<Func<string>, string[]>(() => Sprache.T("Windows", "Windows"), new[] { "Tweaks", "Windows Update", "Werkzeuge", "Aufräumen", "Windows-ISO" }),
+            Tuple.Create<Func<string>, string[]>(() => Sprache.T("Windows", "Windows"), new[] { "Tweaks", "Windows Update", "Werkzeuge", "Aufräumen", "Installationspaket", "Windows-ISO" }),
             Tuple.Create<Func<string>, string[]>(() => Sprache.T("Your PC", "Dein PC"), new[] { "Hardware", "Verlauf", "Wiederherstellung" })
         }; // Die Einstellungen öffnet das Zahnrad unten links, siehe Unten.cs.
         string Seite(string schluessel) { return Info[schluessel].Name(); }
@@ -46,6 +46,7 @@ namespace WinUtilityTools
                     { "Windows Update", new SeitenInfo { Name = () => Sprache.T("Windows Update", "Windows Update"), Kenn = "u:", Icon = "M12 3 L19 6 V11 C19 16 16 19 12 21 8 19 5 16 5 11 V6 Z M9 12l2 2 4-4", Kurz = () => Sprache.T("Mode: ", "Modus: ") + UpdateModus().Name } },
                     { "Werkzeuge", new SeitenInfo { Name = () => Sprache.T("Tools", "Werkzeuge"), Icon = "M20 7 A4.5 4.5 0 0 1 14 12 L8 20 4 16 12 10 A4.5 4.5 0 0 1 17 4 L14.5 6.5 17.5 9.5 Z" } },
                     { "Aufräumen", new SeitenInfo { Name = () => Sprache.T("Cleanup", "Aufräumen"), Kenn = "c:", Icon = "M5 7h14 M10 4h4 M7 7l1 13h8l1-13 M10 11v5 M14 11v5", Kurz = () => muellFertig ? Groesse(muell.Sum(x => x.Groesse)) + Sprache.T(" can be deleted", " löschbar") : Sprache.T("Measuring …", "Wird gemessen …") } },
+                    { "Installationspaket", new SeitenInfo { Name = () => Sprache.T("Installation package", "Installationspaket"), Icon = "M4 8 L12 4 L20 8 V16 L12 20 L4 16 Z M4 8 L12 12 L20 8 M12 12 V20" } },
                     { "Windows-ISO", new SeitenInfo { Name = () => Sprache.T("Windows ISO", "Windows-ISO"), Icon = "M12 3 A9 9 0 1 0 12.01 3 Z M12 10 A2 2 0 1 0 12.01 10 Z" } },
                     { "Hardware", new SeitenInfo { Name = () => Sprache.T("Hardware", "Hardware"), Icon = "M7 7h10v10H7z M10 3v4 M14 3v4 M10 17v4 M14 17v4 M3 10h4 M3 14h4 M17 10h4 M17 14h4", Kurz = () => { if (geraete == null) return Sprache.T("Reading …", "Wird gelesen …"); var n = geraete.Count(g => g.Fehlt); return n == 0 ? Sprache.T("All devices have drivers", "Alle Geräte haben Treiber") : Sprache.Anzahl(n, "device without a driver", "devices without drivers", "Gerät ohne Treiber", "Geräte ohne Treiber"); } } },
                     { "Verlauf", new SeitenInfo { Name = () => Sprache.T("History", "Verlauf"), Icon = "M12 4 A8 8 0 1 0 12.01 4 Z M12 8v4l3 2" } },
@@ -62,7 +63,7 @@ namespace WinUtilityTools
                 return seiten ?? (seiten = new Dictionary<string, Action>
                 {
                     { "Übersicht", SeiteUebersicht }, { "Programme", SeiteProgramme }, { "Deinstallieren", SeiteDeinstallieren }, { "Programm-Updates", SeiteUpdates }, { "Windows-Apps", SeiteApps }, { "Autostart", SeiteAutostart },
-                    { "Tweaks", SeiteTweaks }, { "Windows Update", SeiteWindowsUpdate }, { "Werkzeuge", SeiteWerkzeuge }, { "Aufräumen", SeiteAufraeumen }, { "Windows-ISO", SeiteIso },
+                    { "Tweaks", SeiteTweaks }, { "Windows Update", SeiteWindowsUpdate }, { "Werkzeuge", SeiteWerkzeuge }, { "Aufräumen", SeiteAufraeumen }, { "Installationspaket", SeitePaket }, { "Windows-ISO", SeiteIso },
                     { "Hardware", SeiteHardware }, { "Verlauf", SeiteVerlauf }, { "Wiederherstellung", SeiteWiederherstellung }, { "Einstellungen", SeiteEinstellungen }
                 });
             }
@@ -130,7 +131,7 @@ namespace WinUtilityTools
                 foreach (var p in programme.Values.SelectMany(x => x)) d["p:" + p[0]] = Symbole.Lade(Symbole.PfadFuer(p[1]));
                 foreach (var a in apps) d["a:" + a[0]] = Symbole.App(a[0]);
                 return d;
-            }, x => { foreach (var k in x) if (k.Value != null) bilder[k.Key] = k.Value; LadeNetzIcons(); }, "Programme", "Windows-Apps");
+            }, x => { foreach (var k in x) if (k.Value != null) bilder[k.Key] = k.Value; LadeNetzIcons(); }, "Programme", "Windows-Apps", "Installationspaket", "Windows-ISO");
         }
         // Vorgemerktes, das sich inzwischen erledigt hat, fällt aus dem Auftrag.
         void Bereinige()
@@ -143,7 +144,7 @@ namespace WinUtilityTools
         void LadeNetzIcons()
         {
             var fehlt = iconQuellen.Where(x => !bilder.ContainsKey("p:" + x.Key)).ToList(); if (fehlt.Count == 0) return;
-            Lade("Icons (Internet)", () => Symbole.Netz(fehlt.Select(x => x.Value)), d => { ImageSource b; foreach (var x in fehlt) if (d.TryGetValue(x.Value, out b)) bilder["p:" + x.Key] = b; }, "Programme", "Programm-Updates");
+            Lade("Icons (Internet)", () => Symbole.Netz(fehlt.Select(x => x.Value)), d => { ImageSource b; foreach (var x in fehlt) if (d.TryGetValue(x.Value, out b)) bilder["p:" + x.Key] = b; }, "Programme", "Programm-Updates", "Installationspaket", "Windows-ISO");
         }
         static bool Admin() { using (var i = System.Security.Principal.WindowsIdentity.GetCurrent()) return new System.Security.Principal.WindowsPrincipal(i).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator); }
 
