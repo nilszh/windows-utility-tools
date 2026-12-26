@@ -174,7 +174,12 @@ namespace WinUtilityTools
         internal static long Bauplatz(long esd) { return esd * 3; }
         public static long Platz(IsoStand s) { return s.Was.Groesse - s.Sicher + Bauplatz(s.Was.Groesse); }
         public static long Platz(Fassung f) { return f.Groesse + Bauplatz(f.Groesse); }
-        public static void PruefePlatz(string ordner, long braucht) { WindowsIso.PruefePlatz(ordner, braucht, true); }
+        public static void PruefePlatz(string ordner, long braucht)
+        {
+            // Beim Bauen kommen noch Ordner und Dateinamen dazu, und Windows erlaubt nur 260 Zeichen. Das soll sich nicht erst nach dem Download zeigen.
+            if (ordner.Length > 190) throw new Meldung("The path of this folder is too long. Please choose a folder closer to the root of the drive.", "Der Pfad dieses Ordners ist zu lang. Bitte wähle einen Ordner weiter oben auf dem Laufwerk.");
+            WindowsIso.PruefePlatz(ordner, braucht, true);
+        }
 
         public static IsoStand Beginne(Fassung f, string ziel)
         {
